@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WALERON: WW2 — ZS GAMES</title>
+  <style>
+    :root {
+      --olive-dark: rgba(20, 25, 19, 0.88);
+      --olive-mid: rgba(33, 41, 30, 0.92);
+      --olive-border: rgba(168, 184, 150, 0.35);
+      --amber: #e2b857;
+      --crimson: #e03c3c;
+      --white: #f4f6f0;
+      --muted: #b6bfa9;
+    }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #1a2118;
+      color: var(--white);
+      font-family: 'Segoe UI', 'Roboto Condensed', Tahoma, sans-serif;
+    }
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      z-index: 1;
+    }
+
+    /* ==================== LOADING OVERLAY ==================== */
+    #loading-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: radial-gradient(circle at 50% 35%, #2a3426 0%, #111610 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 32px;
+      transition: opacity 0.35s ease;
+    }
+    #loading-screen.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .load-studio {
+      letter-spacing: 5px;
+      font-size: 12px;
+      color: var(--amber);
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    .load-title {
+      font-size: 46px;
+      font-weight: 900;
+      letter-spacing: 4px;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+      text-shadow: 0 4px 18px rgba(0,0,0,0.6);
+    }
+    .load-chapter-name {
+      font-size: 18px;
+      color: #d6dec8;
+      letter-spacing: 1.5px;
+      margin-bottom: 14px;
+      text-align: center;
+    }
+    .load-brief {
+      max-width: 680px;
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--muted);
+      text-align: center;
+      margin-bottom: 28px;
+    }
+    .progress-outer {
+      width: min(560px, 88vw);
+      height: 14px;
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.28);
+      padding: 2px;
+      position: relative;
+    }
+    .progress-inner {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #9ab86c, #e2b857);
+      transition: width 0.12s ease-out;
+    }
+    .load-meta {
+      width: min(560px, 88vw);
+      display: flex;
+      justify-content: space-between;
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--muted);
+      font-family: Consolas, monospace;
+    }
+
+    /* ==================== MAIN MENU & MODALS ==================== */
+    .menu-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: linear-gradient(110deg, rgba(14,18,13,0.92) 0%, rgba(22,28,20,0.72) 55%, rgba(14,18,13,0.85) 100%);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 42px 58px;
+    }
+    .menu-overlay.hidden {
+      display: none !important;
+    }
+    .menu-left {
+      max-width: 460px;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .studio-tag {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 4px;
+      color: var(--amber);
+      border-left: 3px solid var(--amber);
+      padding-left: 10px;
+    }
+    .main-logo {
+      font-size: 54px;
+      font-weight: 900;
+      letter-spacing: 3px;
+      line-height: 1.02;
+      color: var(--white);
+      text-shadow: 0 4px 20px rgba(0,0,0,0.7);
+    }
+    .main-sub {
+      font-size: 13px;
+      letter-spacing: 1.4px;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+    .lang-bar {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .lang-btn {
+      padding: 6px 14px;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.22);
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 12px;
+      letter-spacing: 1px;
+      cursor: pointer;
+    }
+    .lang-btn.active {
+      background: var(--amber);
+      color: #141811;
+      border-color: var(--amber);
+    }
+    .mil-btn {
+      position: relative;
+      text-align: left;
+      padding: 13px 18px;
+      background: var(--olive-dark);
+      border: 1px solid var(--olive-border);
+      border-left: 4px solid var(--amber);
+      color: var(--white);
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 1.5px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .mil-btn:hover {
+      background: rgba(58, 72, 50, 0.94);
+      border-left-width: 8px;
+      transform: translateX(3px);
+    }
+    .mil-btn.primary {
+      background: linear-gradient(90deg, rgba(84,102,58,0.95), rgba(44,54,36,0.95));
+      border-color: #c8d8a8;
+    }
+
+    .menu-right-panel {
+      width: min(740px, 56vw);
+      max-height: 84vh;
+      overflow-y: auto;
+      background: rgba(18, 23, 17, 0.92);
+      border: 1px solid rgba(255,255,255,0.22);
+      padding: 24px;
+      position: relative;
+    }
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid rgba(255,255,255,0.16);
+      padding-bottom: 12px;
+      margin-bottom: 16px;
+    }
+    .panel-title {
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      color: var(--amber);
+    }
+    .chapters-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(205px, 1fr));
+      gap: 10px;
+    }
+    .chapter-card {
+      background: rgba(32, 40, 29, 0.86);
+      border: 1px solid rgba(255,255,255,0.18);
+      padding: 12px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .chapter-card:hover:not(.locked) {
+      border-color: var(--amber);
+      background: rgba(52, 65, 45, 0.95);
+    }
+    .chapter-card.locked {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .ch-num {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--amber);
+      letter-spacing: 1.5px;
+    }
+    .ch-name {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--white);
+    }
+    .ch-meta {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .setting-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 11px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+      font-size: 13px;
+    }
+    .qual-group {
+      display: flex;
+      gap: 6px;
+    }
+    .qual-btn {
+      padding: 6px 12px;
+      background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(255,255,255,0.22);
+      color: var(--white);
+      font-weight: 700;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .qual-btn.active {
+      background: var(--amber);
+      color: #151912;
+      border-color: var(--amber);
+    }
+    .telemetry-pill {
+      font-family: Consolas, monospace;
+      font-size: 12px;
+      padding: 4px 10px;
+      background: rgba(74, 138, 68, 0.28);
+      border: 1px solid #7cd474;
+      color: #a8f5a0;
+      font-weight: 700;
+    }
+
+    /* ==================== IN-GAME TACTICAL HUD ==================== */
+    #hud-root {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      pointer-events: none;
+    }
+    #hud-root.hidden {
+      display: none !important;
+    }
+
+    /* Top-Left Radar & WASM/FPS Telemetry */
+    .hud-top-left {
+      position: absolute;
+      top: 18px;
+      left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    #radar-canvas {
+      width: 138px;
+      height: 138px;
+      background: rgba(16, 22, 15, 0.82);
+      border: 1.5px solid rgba(240, 245, 232, 0.5);
+      border-radius: 50%;
+    }
+    .perf-strip {
+      display: flex;
+      gap: 8px;
+      font-family: Consolas, monospace;
+      font-size: 11px;
+      background: rgba(16, 20, 15, 0.82);
+      border: 1px solid rgba(255,255,255,0.22);
+      padding: 4px 8px;
+      color: #b9f5ad;
+    }
+
+    /* Top-Center Objective Banner */
+    .hud-top-center {
+      position: absolute;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(18, 23, 17, 0.84);
+      border: 1px solid rgba(255,255,255,0.25);
+      border-top: 3px solid var(--amber);
+      padding: 8px 22px;
+      min-width: 340px;
+      text-align: center;
+    }
+    .obj-chapter {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      color: var(--amber);
+      text-transform: uppercase;
+    }
+    .obj-text {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--white);
+      margin-top: 2px;
+    }
+
+    /* Countdown Timer for Ch.13 Demolition Finale */
+    #countdown-banner {
+      position: absolute;
+      top: 86px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(145, 22, 22, 0.92);
+      border: 2px solid #ff8c8c;
+      padding: 8px 24px;
+      font-size: 20px;
+      font-weight: 900;
+      letter-spacing: 2px;
+      color: #fff;
+      text-shadow: 0 2px 8px rgba(0,0,0,0.8);
+    }
+    #countdown-banner.hidden {
+      display: none;
+    }
+
+    /* Radio Comms Subtitle Box */
+    #radio-box {
+      position: absolute;
+      top: 90px;
+      right: 22px;
+      max-width: 340px;
+      background: rgba(18, 24, 17, 0.88);
+      border-left: 3px solid var(--amber);
+      border-top: 1px solid rgba(255,255,255,0.2);
+      border-right: 1px solid rgba(255,255,255,0.2);
+      border-bottom: 1px solid rgba(255,255,255,0.2);
+      padding: 10px 14px;
+      transition: opacity 0.25s ease;
+    }
+    #radio-box.hidden {
+      opacity: 0;
+    }
+    .radio-sender {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 1.5px;
+      color: var(--amber);
+      margin-bottom: 3px;
+    }
+    .radio-msg {
+      font-size: 13px;
+      line-height: 1.4;
+      color: #eef2e6;
+    }
+
+    /* Bottom-Left Soldier Vitals */
+    .hud-bottom-left {
+      position: absolute;
+      bottom: 22px;
+      left: 22px;
+      width: 248px;
+      background: var(--olive-dark);
+      padding: 12px 14px;
+      position: absolute;
+    }
+    .corner-tl, .corner-tr, .corner-bl, .corner-br {
+      position: absolute;
+      width: 9px;
+      height: 9px;
+      border-color: rgba(244, 246, 240, 0.9);
+      border-style: solid;
+      pointer-events: none;
+    }
+    .corner-tl { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
+    .corner-tr { top: -1px; right: -1px; border-width: 2px 2px 0 0; }
+    .corner-bl { bottom: -1px; left: -1px; border-width: 0 0 2px 2px; }
+    .corner-br { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
+
+    .vital-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+    .vital-label {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 1.5px;
+      color: var(--muted);
+    }
+    .vital-num {
+      font-size: 22px;
+      font-weight: 900;
+      font-family: Consolas, monospace;
+    }
+    .bar-track {
+      width: 100%;
+      height: 8px;
+      background: rgba(255,255,255,0.12);
+      margin-bottom: 8px;
+    }
+    .bar-fill-hp {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #7bc96f, #b5e87c);
+      transition: width 0.15s ease;
+    }
+    .bar-fill-stam {
+      height: 100%;
+      width: 100%;
+      background: var(--amber);
+    }
+
+    /* ==================== AUTHENTIC BATTLEFIELD / COD BOTTOM-RIGHT TACTICAL HUD ==================== */
+    .hud-bottom-right {
+      position: absolute;
+      bottom: 22px;
+      right: 22px;
+      width: 288px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    /* Top Row directly above weapon panel: [G] Frag Grenade + [T] Smoke Bomb */
+    .tactical-equipment-row {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+    .equip-chip {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      background: var(--olive-dark);
+      border: 1px solid rgba(255,255,255,0.2);
+      padding: 5px 11px;
+    }
+    .equip-key {
+      font-size: 10px;
+      font-weight: 800;
+      padding: 1px 5px;
+      background: rgba(255,255,255,0.16);
+      color: var(--white);
+      font-family: Consolas, monospace;
+    }
+    .equip-svg {
+      width: 17px;
+      height: 17px;
+      fill: #ffffff;
+    }
+    .equip-count {
+      font-size: 16px;
+      font-weight: 900;
+      font-family: Consolas, monospace;
+      color: #ffffff;
+    }
+
+    /* Bracketed Weapon Slots ([1] Primary & [2] Secondary Pistol underneath) */
+    .weapon-slot-box {
+      position: relative;
+      background: rgba(20, 25, 19, 0.72);
+      border: 1px solid rgba(255,255,255,0.14);
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      transition: all 0.16s ease;
+      opacity: 0.62;
+    }
+    .weapon-slot-box.secondary-slot {
+      padding: 7px 14px;
+    }
+    .weapon-slot-box .corner-tl,
+    .weapon-slot-box .corner-tr,
+    .weapon-slot-box .corner-bl,
+    .weapon-slot-box .corner-br {
+      border-color: rgba(255,255,255,0.35);
+      width: 8px;
+      height: 8px;
+      transition: all 0.16s ease;
+    }
+    .weapon-slot-box.active {
+      background: rgba(24, 31, 22, 0.92);
+      border-color: rgba(255,255,255,0.34);
+      box-shadow: inset 0 0 22px rgba(170, 205, 130, 0.12);
+      opacity: 1;
+      transform: translateX(-4px);
+    }
+    .weapon-slot-box.active .corner-tl,
+    .weapon-slot-box.active .corner-tr,
+    .weapon-slot-box.active .corner-bl,
+    .weapon-slot-box.active .corner-br {
+      border-color: #ffffff;
+      width: 11px;
+      height: 11px;
+    }
+
+    .wpn-left {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .wpn-slot-header {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .wpn-key-tag {
+      font-size: 10px;
+      font-weight: 900;
+      padding: 1px 5px;
+      background: rgba(255,255,255,0.18);
+      color: #fff;
+      font-family: Consolas, monospace;
+    }
+    .weapon-slot-box.active .wpn-key-tag {
+      background: #ffffff;
+      color: #141912;
+    }
+    .wpn-name {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: #e6ecd9;
+      text-transform: uppercase;
+    }
+    .wpn-silhouette {
+      width: 112px;
+      height: 30px;
+      fill: #ffffff;
+      opacity: 0.92;
+    }
+    .secondary-slot .wpn-silhouette {
+      width: 72px;
+      height: 22px;
+    }
+    .wpn-ammo-block {
+      text-align: right;
+      font-family: Consolas, 'Segoe UI', monospace;
+    }
+    .ammo-mag {
+      font-size: 32px;
+      font-weight: 900;
+      line-height: 1;
+      color: #ffffff;
+    }
+    .secondary-slot .ammo-mag {
+      font-size: 22px;
+    }
+    .ammo-res {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .ammo-warning {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--amber);
+      text-align: right;
+      min-height: 14px;
+    }
+
+    /* ==================== CROSSHAIR, HITMARKER, SCOPE & WAYPOINT ==================== */
+    #crosshair {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 0;
+      height: 0;
+    }
+    .ch-line {
+      position: absolute;
+      background: rgba(255,255,255,0.9);
+      box-shadow: 0 0 3px rgba(0,0,0,0.85);
+    }
+    .ch-top { width: 2px; height: 9px; left: -1px; top: -16px; }
+    .ch-bot { width: 2px; height: 9px; left: -1px; top: 7px; }
+    .ch-lft { width: 9px; height: 2px; top: -1px; left: -16px; }
+    .ch-rgt { width: 9px; height: 2px; top: -1px; left: 7px; }
+    .ch-dot { width: 2px; height: 2px; left: -1px; top: -1px; background: #fff; }
+
+    #hitmarker {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 24px;
+      height: 24px;
+      transform: translate(-50%, -50%) scale(0.8);
+      opacity: 0;
+      transition: opacity 0.06s linear;
+    }
+    #hitmarker.show {
+      opacity: 1;
+    }
+    #hitmarker line {
+      stroke: #ffffff;
+      stroke-width: 2.4;
+    }
+    #hitmarker.headshot line {
+      stroke: #ff3535;
+      stroke-width: 3.1;
+    }
+
+    /* ZF4 Sniper Scope Overlay */
+    #sniper-scope {
+      position: fixed;
+      inset: 0;
+      z-index: 18;
+      pointer-events: none;
+      background: radial-gradient(circle at 50% 50%, transparent 25%, rgba(0,0,0,0.45) 26.5%, rgba(6,8,6,0.97) 29%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #sniper-scope.hidden {
+      display: none;
+    }
+
+    /* 3D Floating Objective Waypoint */
+    #waypoint-marker {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      pointer-events: none;
+    }
+    #waypoint-marker.hidden {
+      display: none;
+    }
+    .wp-diamond {
+      width: 14px;
+      height: 14px;
+      background: var(--amber);
+      border: 2px solid #fff;
+      transform: rotate(45deg);
+      box-shadow: 0 0 10px rgba(0,0,0,0.8);
+    }
+    .wp-dist {
+      margin-top: 5px;
+      font-size: 11px;
+      font-weight: 800;
+      background: rgba(15,19,14,0.85);
+      padding: 1px 6px;
+      border: 1px solid rgba(255,255,255,0.25);
+      color: var(--amber);
+      font-family: Consolas, monospace;
+    }
+
+    /* Interaction Prompt [E] */
+    #interact-prompt {
+      position: absolute;
+      top: 60%;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(18, 24, 17, 0.9);
+      border: 1px solid var(--amber);
+      padding: 7px 16px;
+      font-size: 14px;
+      font-weight: 800;
+      color: #fff;
+      letter-spacing: 0.8px;
+    }
+    #interact-prompt.hidden {
+      display: none;
+    }
+
+    /* Damage Vignette & Explosion Flash */
+    #damage-vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 15;
+      pointer-events: none;
+      box-shadow: inset 0 0 110px rgba(210, 25, 25, 0);
+      transition: box-shadow 0.15s ease;
+    }
+    #white-flash {
+      position: fixed;
+      inset: 0;
+      z-index: 55;
+      background: #fff6e0;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="damage-vignette"></div>
+  <div id="white-flash"></div>
+
+  <!-- ZF4 Sniper Reticle -->
+  <div id="sniper-scope" class="hidden">
+    <svg width="520" height="520" viewBox="0 0 520 520">
+      <line x1="0" y1="260" x2="235" y2="260" stroke="#111" stroke-width="3.5" />
+      <line x1="285" y1="260" x2="520" y2="260" stroke="#111" stroke-width="3.5" />
+      <line x1="260" y1="262" x2="260" y2="520" stroke="#111" stroke-width="4" />
+      <polygon points="260,257 256,266 264,266" fill="#111" />
+      <line x1="235" y1="260" x2="285" y2="260" stroke="#111" stroke-width="1.2" />
+    </svg>
+  </div>
+
+  <!-- Loading Screen (0% -> 100%) -->
+  <div id="loading-screen">
+    <div class="load-studio" id="load-studio">ZS GAMES TAQDIM ETADI</div>
+    <div class="load-title">WALERON: WW2</div>
+    <div class="load-chapter-name" id="load-chapter-name">FRONT SEKTORI YUKLANMOQDA...</div>
+    <div class="load-brief" id="load-brief">3D .GLB modellar va xarita tayyorlanmoqda</div>
+    <div class="progress-outer">
+      <div class="progress-inner" id="load-bar"></div>
+    </div>
+    <div class="load-meta">
+      <span id="load-asset-file">waleron_physics.wasm</span>
+      <span id="load-pct">0%</span>
+    </div>
+  </div>
+
+  <!-- Main Menu -->
+  <div id="main-menu" class="menu-overlay hidden">
+    <div class="menu-left">
+      <div class="studio-tag" id="ui-studio">ZS GAMES TAQDIM ETADI</div>
+      <div class="main-logo">WALERON: WW2</div>
+      <div class="main-sub" id="ui-subtitle">1941–1945 • GENERAL SHTAYNER IZIDAN 13 QISMLI HARBIY KAMPANIYA</div>
+
+      <div class="lang-bar">
+        <button class="lang-btn active" data-lang="UZ">UZ</button>
+        <button class="lang-btn" data-lang="RU">RU</button>
+        <button class="lang-btn" data-lang="EN">EN</button>
+      </div>
+
+      <button class="mil-btn primary" id="btn-continue">KAMPANIYANI DAVOM ETTIRISH</button>
+      <button class="mil-btn" id="btn-new-game">YANGI O‘YIN (1-QISM: POLIGON)</button>
+      <button class="mil-btn" id="btn-chapters">13 QISM TANLASH</button>
+      <button class="mil-btn" id="btn-settings">SOZLAMALAR VA GRAFIKA</button>
+      <button class="mil-btn" id="btn-controls">BOSHQARUV TUGMALARI</button>
+    </div>
+
+    <div class="menu-right-panel" id="menu-right-panel"></div>
+  </div>
+
+  <!-- Pause / Mission Result Modal -->
+  <div id="pause-modal" class="menu-overlay hidden" style="justify-content:center;">
+    <div class="menu-left" style="background:rgba(18,23,17,0.95); padding:32px; border:1px solid rgba(255,255,255,0.28); max-width:540px;">
+      <div class="studio-tag">WALERON: WW2 // ZS GAMES</div>
+      <div class="main-logo" id="modal-title" style="font-size:32px;">O‘YIN TO‘XTATILDI</div>
+      <div class="main-sub" id="modal-desc" style="font-size:14px; line-height:1.55;"></div>
+      <button class="mil-btn primary" id="btn-modal-primary">DAVOM ETTIRISH</button>
+      <button class="mil-btn" id="btn-modal-restart">QAYTA BOSHLASH</button>
+      <button class="mil-btn" id="btn-modal-menu">ASOSIY MENYU</button>
+    </div>
+  </div>
+
+  <!-- In-Game Tactical HUD -->
+  <div id="hud-root" class="hidden">
+    <div class="hud-top-left">
+      <canvas id="radar-canvas" width="138" height="138"></canvas>
+      <div class="perf-strip">
+        <span id="hud-fps">60 FPS</span>
+        <span>|</span>
+        <span id="hud-wasm">WASM: ACTIVE</span>
+      </div>
+    </div>
+
+    <div class="hud-top-center">
+      <div class="obj-chapter" id="hud-chapter-label">01-QISM • 1941 HARBIY POLIGON</div>
+      <div class="obj-text" id="hud-obj-text">Qurol sinovidan o‘ting</div>
+    </div>
+
+    <div id="countdown-banner" class="hidden">BUNKER PORTLASHIGACHA: 35.0s</div>
+
+    <div id="radio-box" class="hidden">
+      <div class="radio-sender" id="radio-sender">SHTAB RADIOSI</div>
+      <div class="radio-msg" id="radio-msg"></div>
+    </div>
+
+    <div id="waypoint-marker" class="hidden">
+      <div class="wp-diamond"></div>
+      <div class="wp-dist" id="wp-dist">45m</div>
+    </div>
+
+    <div id="crosshair">
+      <div class="ch-line ch-top" id="ch-t"></div>
+      <div class="ch-line ch-bot" id="ch-b"></div>
+      <div class="ch-line ch-lft" id="ch-l"></div>
+      <div class="ch-line ch-rgt" id="ch-r"></div>
+      <div class="ch-line ch-dot"></div>
+    </div>
+
+    <svg id="hitmarker" viewBox="0 0 24 24">
+      <line x1="3" y1="3" x2="9" y2="9" />
+      <line x1="21" y1="3" x2="15" y2="9" />
+      <line x1="3" y1="21" x2="9" y2="15" />
+      <line x1="21" y1="21" x2="15" y2="15" />
+    </svg>
+
+    <div id="interact-prompt" class="hidden">[E] Qurolni olish</div>
+
+    <!-- Bottom-Left Soldier Health & Stamina -->
+    <div class="hud-bottom-left">
+      <div class="corner-tl"></div><div class="corner-tr"></div>
+      <div class="corner-bl"></div><div class="corner-br"></div>
+      <div class="vital-row">
+        <span class="vital-label" id="lbl-hp">JON</span>
+        <span class="vital-num" id="hud-hp-num">100</span>
+      </div>
+      <div class="bar-track"><div class="bar-fill-hp" id="hud-hp-bar"></div></div>
+      <div class="vital-row" style="margin-bottom:4px;">
+        <span class="vital-label" id="lbl-stam">CHIDAM</span>
+        <span class="vital-label" id="hud-stance">TIK</span>
+      </div>
+      <div class="bar-track" style="height:5px; margin-bottom:0;"><div class="bar-fill-stam" id="hud-stam-bar"></div></div>
+    </div>
+
+    <!-- Authentic Battlefield/COD Bottom-Right Tactical Military HUD -->
+    <div class="hud-bottom-right">
+      <div class="ammo-warning" id="hud-ammo-warn"></div>
+
+      <!-- Top Row directly above weapon panel: [G] Frag Grenade + [T] Smoke Bomb -->
+      <div class="tactical-equipment-row">
+        <div class="equip-chip">
+          <span class="equip-key">[G]</span>
+          <!-- Crisp white F-1 Frag Grenade SVG icon -->
+          <svg class="equip-svg" viewBox="0 0 24 24">
+            <path d="M10 2h5v2h2v2h-2v1.2C17.4 8 19 10.4 19 13.5 19 17.6 16.1 21 12.5 21S6 17.6 6 13.5c0-3.1 1.6-5.5 4-6.3V4H8V2h2zm-1.5 9.5v2h3v-2h-3zm5 0v2h3v-2h-3zm-5 4v2h3v-2h-3zm5 0v2h3v-2h-3z"/>
+          </svg>
+          <span class="equip-count" id="hud-frag-count">3</span>
+        </div>
+
+        <div class="equip-chip">
+          <span class="equip-key">[T]</span>
+          <!-- Crisp white Smoke Canister SVG icon -->
+          <svg class="equip-svg" viewBox="0 0 24 24">
+            <path d="M9 2h6v2h2v2h-2v1h2a1 1 0 011 1v12a2 2 0 01-2 2H8a2 2 0 01-2-2V8a1 1 0 011-1h2V4h0V2zm-1 8v2h8v-2H8zm0 5v2h8v-2H8z"/>
+          </svg>
+          <span class="equip-count" id="hud-smoke-count">2</span>
+        </div>
+      </div>
+
+      <!-- Slot [1] Primary Weapon Panel with White L-Shaped Tactical Corner Brackets -->
+      <div class="weapon-slot-box active" id="hud-slot-1">
+        <div class="corner-tl"></div><div class="corner-tr"></div>
+        <div class="corner-bl"></div><div class="corner-br"></div>
+        <div class="wpn-left">
+          <div class="wpn-slot-header">
+            <span class="wpn-key-tag">[1]</span>
+            <span class="wpn-name" id="hud-w1-name">MP-40</span>
+          </div>
+          <svg class="wpn-silhouette" id="hud-w1-svg" viewBox="0 0 140 36"></svg>
+        </div>
+        <div class="wpn-ammo-block">
+          <div class="ammo-mag" id="hud-w1-mag">32</div>
+          <div class="ammo-res" id="hud-w1-res">/ 160</div>
+        </div>
+      </div>
+
+      <!-- Slot [2] Secondary Pistol Panel tucked directly underneath Slot 1 -->
+      <div class="weapon-slot-box secondary-slot" id="hud-slot-2">
+        <div class="corner-tl"></div><div class="corner-tr"></div>
+        <div class="corner-bl"></div><div class="corner-br"></div>
+        <div class="wpn-left">
+          <div class="wpn-slot-header">
+            <span class="wpn-key-tag">[2]</span>
+            <span class="wpn-name" id="hud-w2-name">COLT M1911</span>
+          </div>
+          <svg class="wpn-silhouette" id="hud-w2-svg" viewBox="0 0 90 28"></svg>
+        </div>
+        <div class="wpn-ammo-block">
+          <div class="ammo-mag" id="hud-w2-mag">7</div>
+          <div class="ammo-res" id="hud-w2-res">/ 56</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

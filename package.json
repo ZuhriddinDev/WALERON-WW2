@@ -1,0 +1,17 @@
+{
+  "name": "waleron-ww2",
+  "version": "1.0.0",
+  "description": "WALERON: WW2 — 13-Chapter Low-Poly WWII FPS by ZS GAMES",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5173",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 5173"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  }
+}
