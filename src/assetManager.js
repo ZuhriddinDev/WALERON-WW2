@@ -1,6 +1,6 @@
 // src/assetManager.js
-// Centralized GLB/GLTF Loader, DRACO Decoder, KHR_materials_pbrSpecularGlossiness Converter,
-// Synty / BattleBit Low-Poly Flat-Shaded Material Normalizer, and THREE.Box3 Auto-Scaler
+// Centralized GLB/GLTF Loader, DRACO Decoder, KHR_materials_pbrSpecularGlossiness Fix,
+// Anti-White-Weapon Gunmetal/Walnut PBR Calibrator, Flat-Shaded BattleBit Stylizer & THREE.Box3 Auto-Scaler
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -32,14 +32,16 @@ function downscaleTextureIfNeeded(tex, maxDim = 512) {
     tex.needsUpdate = true;
     tex.userData = { ...(tex.userData || {}), downscaled: true };
   } catch (_) {
-    // Keep original texture if canvas draw fails
+    // Keep original texture
   }
 }
 
-function stylizeLowPolyMaterial(mat, maxTexDim = 512) {
+const WOOD_HINTS = /wood|stock|grip|handle|handguard|furniture|walnut|oak|brown|butt|forend/i;
+const STEEL_HINTS = /steel|metal|iron|barrel|bolt|mag|drum|receiver|sight|trigger|muzzle|slide|gun|black|dark|chrome|brass/i;
+
+function stylizeLowPolyMaterial(mat, maxTexDim = 512, isWeapon = false, meshName = '', meshIdx = 0) {
   if (!mat) return mat;
 
-  // Convert unlit basic materials (e.g. KHR_materials_unlit) into lit matte flat-shaded standard materials
   let stdMat = mat;
   if (mat.isMeshBasicMaterial) {
     stdMat = new THREE.MeshStandardMaterial({
@@ -53,6 +55,7 @@ function stylizeLowPolyMaterial(mat, maxTexDim = 512) {
     });
   }
 
+  // Ensure crisp sRGB color space on all diffuse textures
   if (stdMat.map) {
     stdMat.map.colorSpace = THREE.SRGBColorSpace;
     downscaleTextureIfNeeded(stdMat.map, maxTexDim);
@@ -60,20 +63,51 @@ function stylizeLowPolyMaterial(mat, maxTexDim = 512) {
   if (stdMat.normalMap) downscaleTextureIfNeeded(stdMat.normalMap, maxTexDim);
   if (stdMat.roughnessMap) downscaleTextureIfNeeded(stdMat.roughnessMap, maxTexDim);
   if (stdMat.metalnessMap) downscaleTextureIfNeeded(stdMat.metalnessMap, maxTexDim);
-  if (stdMat.emissiveMap) downscaleTextureIfNeeded(stdMat.emissiveMap, maxTexDim);
 
-  // Enforce Synty POLYGON War / BattleBit Low-Poly Flat-Shaded matte aesthetic
+  // Eliminate blown-out emissive glow that causes washed-out white surfaces
+  if (stdMat.emissive && !stdMat.emissiveMap) {
+    stdMat.emissive.setHex(0x000000);
+    stdMat.emissiveIntensity = 0;
+  }
+
+  // Enforce Synty POLYGON War / BattleBit Low-Poly Flat-Shaded aesthetic
   if ('flatShading' in stdMat) stdMat.flatShading = true;
-  if ('roughness' in stdMat) stdMat.roughness = Math.max(0.74, stdMat.roughness ?? 0.82);
-  if ('metalness' in stdMat) stdMat.metalness = Math.min(0.24, stdMat.metalness ?? 0.1);
-  if ('envMapIntensity' in stdMat) stdMat.envMapIntensity = 0.75;
 
-  // Prevent overly dark albedo multipliers so no model looks pitch black
-  if (stdMat.color) {
-    const lum = stdMat.color.r * 0.299 + stdMat.color.g * 0.587 + stdMat.color.b * 0.114;
-    if (!stdMat.map && lum < 0.04) {
-      stdMat.color.offsetHSL(0, 0, 0.08);
+  if (isWeapon) {
+    const label = `${stdMat.name || ''} ${meshName || ''}`;
+    const hasMap = Boolean(stdMat.map);
+    const col = stdMat.color || new THREE.Color(0xffffff);
+    const lum = col.r * 0.299 + col.g * 0.587 + col.b * 0.114;
+
+    if (!hasMap && (lum > 0.62 || (col.r > 0.72 && col.g > 0.72 && col.b > 0.72))) {
+      // FIX WHITE / WASHED-OUT .GLB WEAPON BUG:
+      // Calibrate untextured bright white materials to oiled dark gunmetal steel or rich dark walnut wood!
+      const isWood = WOOD_HINTS.test(label) || (!STEEL_HINTS.test(label) && meshIdx % 4 === 1);
+      if (isWood) {
+        stdMat.color.setHex(0x4c301c); // Rich dark walnut wood
+        stdMat.metalness = 0.08;
+        stdMat.roughness = 0.72;
+      } else {
+        stdMat.color.setHex(0x2d3239); // Dark oiled gunmetal steel
+        stdMat.metalness = 0.48;
+        stdMat.roughness = 0.50;
+      }
+    } else if (!hasMap) {
+      // Preserve intentional dark wood / metal diffuseFactor colors while calibrating PBR ranges
+      const isWarmWood = col.r > col.b * 1.25 && col.r > 0.18;
+      stdMat.metalness = isWarmWood ? 0.08 : 0.44;
+      stdMat.roughness = isWarmWood ? 0.70 : 0.52;
+    } else {
+      // Textured weapon: calibrate metalness/roughness & prevent blown-out brightness
+      stdMat.metalness = 0.36;
+      stdMat.roughness = 0.58;
+      if (lum > 0.92) stdMat.color.setHex(0xd8d8d6);
     }
+    stdMat.envMapIntensity = 0.55;
+  } else {
+    if ('roughness' in stdMat) stdMat.roughness = Math.max(0.74, stdMat.roughness ?? 0.84);
+    if ('metalness' in stdMat) stdMat.metalness = Math.min(0.24, stdMat.metalness ?? 0.1);
+    if ('envMapIntensity' in stdMat) stdMat.envMapIntensity = 0.65;
   }
 
   stdMat.needsUpdate = true;
@@ -86,7 +120,6 @@ function autoOrientWeapon(innerGroup) {
   const size = new THREE.Vector3();
   box.getSize(size);
 
-  // Sort axes: longest -> Z (barrel), middle -> Y (grip-to-sight), shortest -> X (width)
   const dims = [
     { axis: 'x', val: size.x },
     { axis: 'y', val: size.y },
@@ -96,22 +129,15 @@ function autoOrientWeapon(innerGroup) {
   const longest = dims[0].axis;
   const middle = dims[1].axis;
 
-  // Build basis swap rotation if longest isn't already Z
   const rotHolder = new THREE.Group();
   rotHolder.add(innerGroup);
 
   if (longest === 'x') {
-    // Barrel along X -> rotate Y by +90 deg so X becomes -Z/+Z
     innerGroup.rotation.y = Math.PI / 2;
-    if (middle === 'z') {
-      innerGroup.rotation.z = Math.PI / 2;
-    }
+    if (middle === 'z') innerGroup.rotation.z = Math.PI / 2;
   } else if (longest === 'y') {
-    // Rigged guns with longest along Y -> pitch -90 deg around X so Y aligns with Z
     innerGroup.rotation.x = -Math.PI / 2;
-    if (middle === 'x') {
-      innerGroup.rotation.z = Math.PI / 2;
-    }
+    if (middle === 'x') innerGroup.rotation.z = Math.PI / 2;
   } else if (longest === 'z' && middle === 'x') {
     innerGroup.rotation.z = Math.PI / 2;
   }
@@ -121,35 +147,40 @@ function autoOrientWeapon(innerGroup) {
   const minZ = b2.min.z;
   const maxZ = b2.max.z;
   const lenZ = Math.max(0.001, maxZ - minZ);
+  const midY = (b2.min.y + b2.max.y) * 0.5;
 
-  // Sample vertex Y-spread near -Z end vs +Z end: muzzle end has much smaller vertical spread than stock/grip end
-  let minYNegZ = Infinity, maxYNegZ = -Infinity, cntNeg = 0;
-  let minYPosZ = Infinity, maxYPosZ = -Infinity, cntPos = 0;
+  // Compare outermost 14% tip cross-section (muzzle barrel is always slender, stock/grip end is taller!)
+  let minYNeg = Infinity, maxYNeg = -Infinity, cntNeg = 0;
+  let minYPos = Infinity, maxYPos = -Infinity, cntPos = 0;
+  let topCount = 0, botCount = 0;
   const v = new THREE.Vector3();
 
   rotHolder.traverse((obj) => {
     if (!obj.isMesh || !obj.geometry?.attributes?.position) return;
     const pos = obj.geometry.attributes.position;
-    const step = Math.max(1, Math.floor(pos.count / 400));
+    const step = Math.max(1, Math.floor(pos.count / 500));
     for (let i = 0; i < pos.count; i += step) {
       v.fromBufferAttribute(pos, i).applyMatrix4(obj.matrixWorld);
       const t = (v.z - minZ) / lenZ;
-      if (t < 0.22) {
-        if (v.y < minYNegZ) minYNegZ = v.y;
-        if (v.y > maxYNegZ) maxYNegZ = v.y;
+      if (t < 0.16) {
+        if (v.y < minYNeg) minYNeg = v.y;
+        if (v.y > maxYNeg) maxYNeg = v.y;
         cntNeg++;
-      } else if (t > 0.78) {
-        if (v.y < minYPosZ) minYPosZ = v.y;
-        if (v.y > maxYPosZ) maxYPosZ = v.y;
+      } else if (t > 0.84) {
+        if (v.y < minYPos) minYPos = v.y;
+        if (v.y > maxYPos) maxYPos = v.y;
         cntPos++;
       }
+      if (v.y > midY) topCount++;
+      else botCount++;
     }
   });
 
-  const spreadNeg = cntNeg > 2 ? maxYNegZ - minYNegZ : 1;
-  const spreadPos = cntPos > 2 ? maxYPosZ - minYPosZ : 1;
-  // In Three.js FPS camera space, forward is -Z, so the thinner muzzle end should be at -Z!
-  if (spreadNeg > spreadPos * 1.12) {
+  const spreadNeg = cntNeg > 1 ? maxYNeg - minYNeg : 1;
+  const spreadPos = cntPos > 1 ? maxYPos - minYPos : 1;
+
+  // Slender muzzle MUST point forward (-Z in Three.js FPS camera space!)
+  if (spreadNeg > spreadPos * 1.06) {
     rotHolder.rotation.y = Math.PI;
   }
 
@@ -158,8 +189,8 @@ function autoOrientWeapon(innerGroup) {
 
 export class AssetManager {
   constructor() {
-    this.cache = new Map();       // key -> { root, dimensions, animations, hasSkinnedMesh, spec }
-    this.inFlight = new Map();    // key -> Promise
+    this.cache = new Map();
+    this.inFlight = new Map();
     this.failedKeys = new Set();
     this.maxTextureDim = 512;
 
@@ -169,24 +200,31 @@ export class AssetManager {
     this.gltfLoader = new GLTFLoader();
     this.gltfLoader.setDRACOLoader(this.dracoLoader);
 
-    // Register KHR_materials_pbrSpecularGlossiness converter plugin so legacy Sketchfab GLBs load with 0 warnings
-    this.gltfLoader.register(() => ({
+    // Fixed KHR_materials_pbrSpecularGlossiness plugin that preserves diffuseFactor colors!
+    this.gltfLoader.register((parser) => ({
       name: 'KHR_materials_pbrSpecularGlossiness',
       getMaterialType() {
         return THREE.MeshStandardMaterial;
       },
-      extendParams(materialParams, materialDef, parser) {
-        const ext = materialDef.extensions && materialDef.extensions.KHR_materials_pbrSpecularGlossiness;
+      extendMaterialParams(materialIndex, materialParams) {
+        const materialDef = parser.json.materials[materialIndex];
+        const ext = materialDef?.extensions?.KHR_materials_pbrSpecularGlossiness;
         if (!ext) return Promise.resolve();
+
         materialParams.color = new THREE.Color(1, 1, 1);
         materialParams.opacity = 1.0;
         if (Array.isArray(ext.diffuseFactor)) {
-          materialParams.color.fromArray(ext.diffuseFactor);
-          materialParams.opacity = ext.diffuseFactor[3] !== undefined ? ext.diffuseFactor[3] : 1.0;
+          materialParams.color.setRGB(
+            ext.diffuseFactor[0],
+            ext.diffuseFactor[1],
+            ext.diffuseFactor[2]
+          );
+          if (ext.diffuseFactor[3] !== undefined) materialParams.opacity = ext.diffuseFactor[3];
         }
-        const gloss = ext.glossinessFactor !== undefined ? ext.glossinessFactor : 0.25;
-        materialParams.roughness = Math.max(0.72, 1.0 - gloss * 0.45);
-        materialParams.metalness = 0.12;
+        const gloss = ext.glossinessFactor !== undefined ? ext.glossinessFactor : 0.3;
+        materialParams.roughness = Math.max(0.55, 1.0 - gloss * 0.45);
+        materialParams.metalness = 0.25;
+
         const pending = [];
         if (ext.diffuseTexture !== undefined) {
           pending.push(parser.assignTexture(materialParams, 'map', ext.diffuseTexture, THREE.SRGBColorSpace));
@@ -228,8 +266,7 @@ export class AssetManager {
           resolve(entry);
         },
         undefined,
-        (err) => {
-          console.warn(`[AssetManager] Fallback geometry for ${key} (${spec.path}):`, err);
+        () => {
           this.failedKeys.add(key);
           const fallback = this._createProceduralFallback(key, spec);
           this.cache.set(key, fallback);
@@ -255,21 +292,27 @@ export class AssetManager {
       }
     });
 
-    const castShadows = meshCount <= 260;
+    const isWeapon = spec.category === 'weapon';
+    const castShadows = !isWeapon && meshCount <= 140;
+    let mIdx = 0;
+
     rawScene.traverse((child) => {
       if (!child.isMesh) return;
+      const idx = mIdx++;
       if (Array.isArray(child.material)) {
-        child.material = child.material.map((m) => stylizeLowPolyMaterial(m, this.maxTextureDim));
+        child.material = child.material.map((m) =>
+          stylizeLowPolyMaterial(m, this.maxTextureDim, isWeapon, child.name, idx)
+        );
       } else {
-        child.material = stylizeLowPolyMaterial(child.material, this.maxTextureDim);
+        child.material = stylizeLowPolyMaterial(child.material, this.maxTextureDim, isWeapon, child.name, idx);
       }
       child.castShadow = castShadows;
-      child.receiveShadow = true;
+      child.receiveShadow = !isWeapon;
       child.frustumCulled = true;
     });
 
     let aligned = rawScene;
-    if (spec.category === 'weapon') {
+    if (isWeapon) {
       aligned = autoOrientWeapon(rawScene);
     } else if (spec.category === 'vehicle') {
       rawScene.updateMatrixWorld(true);
@@ -310,13 +353,11 @@ export class AssetManager {
     normBox.getSize(normSize);
     normBox.getCenter(normCenter);
 
-    if (spec.category === 'weapon') {
-      // Center grip/receiver near origin for FPS viewmodel & weapon rack placement
+    if (isWeapon) {
       aligned.position.x -= normCenter.x;
       aligned.position.y -= normCenter.y;
       aligned.position.z -= normCenter.z;
     } else {
-      // Exact ground contact: bottom rests cleanly at y = 0, centered on X and Z!
       aligned.position.x -= normCenter.x;
       aligned.position.z -= normCenter.z;
       aligned.position.y -= normBox.min.y;
@@ -344,15 +385,13 @@ export class AssetManager {
     const h = spec.targetHeight || (spec.targetSpan ? spec.targetSpan * 0.5 : 1.8);
     const w = spec.targetSpan || 1.0;
     const mat = new THREE.MeshStandardMaterial({
-      color: 0x5c664e,
+      color: 0x4b5442,
       roughness: 0.85,
       metalness: 0.1,
       flatShading: true,
     });
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w * 0.6, h, w), mat);
     if (spec.category !== 'weapon') mesh.position.y = h * 0.5;
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
     group.add(mesh);
     return {
       key,
@@ -369,40 +408,30 @@ export class AssetManager {
     const unique = [...new Set(keys.filter((k) => ASSET_MANIFEST[k]))];
     const total = unique.length;
     if (total === 0) {
-      if (onProgress) onProgress(100, 'Ready', 0, 0);
+      if (onProgress) onProgress(100);
       return;
     }
 
     let completed = 0;
-    const concurrency = 5;
+    const concurrency = 6;
     let cursor = 0;
 
     const worker = async () => {
       while (cursor < total) {
         const idx = cursor++;
         const key = unique[idx];
-        const fileName = ASSET_MANIFEST[key].path.split('/').pop();
-        if (onProgress) {
-          const pct = Math.min(99, Math.round((completed / total) * 100));
-          onProgress(pct, fileName, completed, total);
-        }
         await this.loadAsset(key);
         completed++;
-        if (onProgress) {
-          const pct = Math.round((completed / total) * 100);
-          onProgress(pct, fileName, completed, total);
-        }
+        if (onProgress) onProgress(Math.round((completed / total) * 100));
       }
     };
 
     const workers = [];
-    for (let i = 0; i < Math.min(concurrency, total); i++) {
-      workers.push(worker());
-    }
+    for (let i = 0; i < Math.min(concurrency, total); i++) workers.push(worker());
     await Promise.all(workers);
   }
 
-  startBackgroundPrefetch(onAssetLoaded = null) {
+  startSilentBackgroundPreload() {
     if (this._prefetchRunning) return;
     this._prefetchRunning = true;
 
@@ -413,27 +442,15 @@ export class AssetManager {
         return;
       }
       await this.loadAsset(nextKey);
-      if (onAssetLoaded) onAssetLoaded(this.cache.size, ALL_ASSET_KEYS.length, nextKey);
-      setTimeout(step, 80);
+      setTimeout(step, 90);
     };
-    setTimeout(step, 500);
-  }
-
-  async loadAll92Assets(onProgress = null) {
-    await this.loadBatch(ALL_ASSET_KEYS, onProgress);
-    return {
-      total: ALL_ASSET_KEYS.length,
-      loaded: this.cache.size,
-      failed: [...this.failedKeys],
-    };
+    setTimeout(step, 600);
   }
 
   cloneAsset(key) {
     const entry = this.cache.get(key);
     if (!entry) return null;
-    const clone = entry.hasSkinnedMesh
-      ? SkeletonUtils.clone(entry.root)
-      : entry.root.clone(true);
+    const clone = entry.hasSkinnedMesh ? SkeletonUtils.clone(entry.root) : entry.root.clone(true);
     return {
       object: clone,
       dimensions: { ...entry.dimensions },

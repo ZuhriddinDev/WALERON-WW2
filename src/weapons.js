@@ -1,409 +1,112 @@
 // src/weapons.js
-// First-Person .GLB WWII Weapon System, Recoil/ADS/Scope Physics, Brass Casings,
-// F-1/M24 Frag Grenades [G] and Vision-Blocking 3D Matte Smoke Screens [T]
+// First-Person .GLB WWII Weapon System with 3D Low-Poly Uniformed Arms & Gloved Hands,
+// Unrestricted Slot [1] & Slot [2] (ANY weapon in either slot!), Full-Auto Rapid Fire,
+// True Iron-Sight ADS / ZF4 Scope, Frag [G] & Vision-Blocking Smoke [T] Grenades
 
 import * as THREE from 'three';
 
 export const WEAPON_CATALOG = {
   mp40: {
-    id: 'mp40',
-    name: 'MP-40',
-    assetKey: 'wpn_mp40',
-    slot: 1,
-    weaponClass: 'smg',
-    auto: true,
-    rpm: 520,
-    damage: 28,
-    muzzleVel: 390,
-    magSize: 32,
-    reserveMax: 192,
-    reloadTime: 1.85,
-    recoilPitch: 0.019,
-    recoilYaw: 0.01,
-    recoilKick: 0.042,
-    hipSpread: 0.026,
-    adsSpread: 0.006,
-    adsFov: 56,
-    vmScale: 0.56,
-    vmOffset: [0.22, -0.22, -0.44],
-    adsOffset: [0.0, -0.155, -0.36],
+    id: 'mp40', name: 'MP-40', assetKey: 'wpn_mp40', weaponClass: 'smg',
+    auto: true, rpm: 550, damage: 29, muzzleVel: 410, magSize: 32, reserveMax: 192, reloadTime: 1.8,
+    recoilPitch: 0.017, recoilYaw: 0.009, recoilKick: 0.04, hipSpread: 0.024, adsSpread: 0.005, adsFov: 54,
+    vmScale: 0.56, vmOffset: [0.22, -0.22, -0.44], adsOffset: [0.0, -0.148, -0.35],
   },
   ppsh41: {
-    id: 'ppsh41',
-    name: 'PPSh-41',
-    assetKey: 'wpn_ppsh41_lp',
-    slot: 1,
-    weaponClass: 'smg',
-    auto: true,
-    rpm: 860,
-    damage: 23,
-    muzzleVel: 460,
-    magSize: 71,
-    reserveMax: 284,
-    reloadTime: 2.3,
-    recoilPitch: 0.017,
-    recoilYaw: 0.013,
-    recoilKick: 0.036,
-    hipSpread: 0.034,
-    adsSpread: 0.009,
-    adsFov: 56,
-    vmScale: 0.56,
-    vmOffset: [0.22, -0.21, -0.46],
-    adsOffset: [0.0, -0.15, -0.37],
+    id: 'ppsh41', name: 'PPSh-41', assetKey: 'wpn_ppsh41_lp', weaponClass: 'smg',
+    auto: true, rpm: 880, damage: 24, muzzleVel: 460, magSize: 71, reserveMax: 284, reloadTime: 2.25,
+    recoilPitch: 0.015, recoilYaw: 0.012, recoilKick: 0.034, hipSpread: 0.032, adsSpread: 0.007, adsFov: 54,
+    vmScale: 0.56, vmOffset: [0.22, -0.21, -0.46], adsOffset: [0.0, -0.145, -0.36],
   },
   ppsh41_hd: {
-    id: 'ppsh41_hd',
-    name: 'PPSh-41 GUARDS',
-    assetKey: 'wpn_ppsh41_hd',
-    slot: 1,
-    weaponClass: 'smg',
-    auto: true,
-    rpm: 850,
-    damage: 25,
-    muzzleVel: 470,
-    magSize: 71,
-    reserveMax: 284,
-    reloadTime: 2.25,
-    recoilPitch: 0.016,
-    recoilYaw: 0.012,
-    recoilKick: 0.036,
-    hipSpread: 0.032,
-    adsSpread: 0.008,
-    adsFov: 56,
-    vmScale: 0.56,
-    vmOffset: [0.22, -0.21, -0.46],
-    adsOffset: [0.0, -0.15, -0.37],
+    id: 'ppsh41_hd', name: 'PPSh-41 GUARDS', assetKey: 'wpn_ppsh41_hd', weaponClass: 'smg',
+    auto: true, rpm: 860, damage: 26, muzzleVel: 470, magSize: 71, reserveMax: 284, reloadTime: 2.2,
+    recoilPitch: 0.015, recoilYaw: 0.011, recoilKick: 0.034, hipSpread: 0.03, adsSpread: 0.0065, adsFov: 54,
+    vmScale: 0.56, vmOffset: [0.22, -0.21, -0.46], adsOffset: [0.0, -0.145, -0.36],
   },
   m1_garand: {
-    id: 'm1_garand',
-    name: 'M1 GARAND',
-    assetKey: 'wpn_m1_garand',
-    slot: 1,
-    weaponClass: 'rifle',
-    auto: false,
-    isGarand: true,
-    rpm: 260,
-    damage: 64,
-    muzzleVel: 780,
-    magSize: 8,
-    reserveMax: 96,
-    reloadTime: 1.9,
-    recoilPitch: 0.042,
-    recoilYaw: 0.012,
-    recoilKick: 0.068,
-    hipSpread: 0.022,
-    adsSpread: 0.0025,
-    adsFov: 50,
-    vmScale: 0.56,
-    vmOffset: [0.21, -0.21, -0.48],
-    adsOffset: [0.0, -0.145, -0.38],
+    id: 'm1_garand', name: 'M1 GARAND', assetKey: 'wpn_m1_garand', weaponClass: 'rifle',
+    auto: false, isGarand: true, rpm: 280, damage: 66, muzzleVel: 780, magSize: 8, reserveMax: 96, reloadTime: 1.85,
+    recoilPitch: 0.038, recoilYaw: 0.011, recoilKick: 0.064, hipSpread: 0.02, adsSpread: 0.0022, adsFov: 48,
+    vmScale: 0.56, vmOffset: [0.21, -0.21, -0.47], adsOffset: [0.0, -0.142, -0.36],
   },
   kar98k: {
-    id: 'kar98k',
-    name: 'KAR98K',
-    assetKey: 'wpn_kar98k',
-    slot: 1,
-    weaponClass: 'rifle',
-    auto: false,
-    boltAction: true,
-    rpm: 62,
-    damage: 96,
-    muzzleVel: 840,
-    magSize: 5,
-    reserveMax: 60,
-    reloadTime: 2.25,
-    recoilPitch: 0.062,
-    recoilYaw: 0.014,
-    recoilKick: 0.088,
-    hipSpread: 0.028,
-    adsSpread: 0.0012,
-    adsFov: 48,
-    vmScale: 0.56,
-    vmOffset: [0.21, -0.21, -0.5],
-    adsOffset: [0.0, -0.145, -0.39],
+    id: 'kar98k', name: 'KAR98K', assetKey: 'wpn_kar98k', weaponClass: 'rifle',
+    auto: false, boltAction: true, rpm: 64, damage: 98, muzzleVel: 850, magSize: 5, reserveMax: 60, reloadTime: 2.2,
+    recoilPitch: 0.056, recoilYaw: 0.012, recoilKick: 0.082, hipSpread: 0.026, adsSpread: 0.001, adsFov: 46,
+    vmScale: 0.56, vmOffset: [0.21, -0.21, -0.49], adsOffset: [0.0, -0.142, -0.38],
   },
   kar98k_zf4: {
-    id: 'kar98k_zf4',
-    name: 'KAR98K ZF4',
-    assetKey: 'wpn_kar98k_zf4',
-    slot: 1,
-    weaponClass: 'sniper',
-    auto: false,
-    boltAction: true,
-    scoped: true,
-    rpm: 56,
-    damage: 115,
-    muzzleVel: 920,
-    magSize: 5,
-    reserveMax: 50,
-    reloadTime: 2.4,
-    recoilPitch: 0.068,
-    recoilYaw: 0.012,
-    recoilKick: 0.09,
-    hipSpread: 0.04,
-    adsSpread: 0.0004,
-    adsFov: 22,
-    vmScale: 0.56,
-    vmOffset: [0.22, -0.21, -0.48],
-    adsOffset: [0.0, -0.15, -0.35],
+    id: 'kar98k_zf4', name: 'KAR98K ZF4', assetKey: 'wpn_kar98k_zf4', weaponClass: 'sniper',
+    auto: false, boltAction: true, scoped: true, rpm: 58, damage: 118, muzzleVel: 920, magSize: 5, reserveMax: 50, reloadTime: 2.35,
+    recoilPitch: 0.062, recoilYaw: 0.011, recoilKick: 0.085, hipSpread: 0.038, adsSpread: 0.0003, adsFov: 20,
+    vmScale: 0.56, vmOffset: [0.22, -0.21, -0.48], adsOffset: [0.0, -0.145, -0.35],
   },
   thompson_m1a1: {
-    id: 'thompson_m1a1',
-    name: 'THOMPSON M1A1',
-    assetKey: 'wpn_thompson_m1a1',
-    slot: 1,
-    weaponClass: 'smg',
-    auto: true,
-    rpm: 680,
-    damage: 31,
-    muzzleVel: 380,
-    magSize: 30,
-    reserveMax: 180,
-    reloadTime: 1.9,
-    recoilPitch: 0.021,
-    recoilYaw: 0.012,
-    recoilKick: 0.044,
-    hipSpread: 0.028,
-    adsSpread: 0.0065,
-    adsFov: 56,
-    vmScale: 0.56,
-    vmOffset: [0.22, -0.21, -0.45],
-    adsOffset: [0.0, -0.15, -0.36],
+    id: 'thompson_m1a1', name: 'THOMPSON M1A1', assetKey: 'wpn_thompson_m1a1', weaponClass: 'smg',
+    auto: true, rpm: 700, damage: 32, muzzleVel: 390, magSize: 30, reserveMax: 180, reloadTime: 1.85,
+    recoilPitch: 0.019, recoilYaw: 0.011, recoilKick: 0.042, hipSpread: 0.026, adsSpread: 0.0055, adsFov: 54,
+    vmScale: 0.56, vmOffset: [0.22, -0.21, -0.45], adsOffset: [0.0, -0.145, -0.35],
   },
   thompson_1928: {
-    id: 'thompson_1928',
-    name: 'THOMPSON M1928',
-    assetKey: 'wpn_thompson_1928',
-    slot: 1,
-    weaponClass: 'smg',
-    auto: true,
-    rpm: 740,
-    damage: 30,
-    muzzleVel: 385,
-    magSize: 50,
-    reserveMax: 200,
-    reloadTime: 2.15,
-    recoilPitch: 0.02,
-    recoilYaw: 0.013,
-    recoilKick: 0.044,
-    hipSpread: 0.03,
-    adsSpread: 0.007,
-    adsFov: 56,
-    vmScale: 0.56,
-    vmOffset: [0.22, -0.21, -0.45],
-    adsOffset: [0.0, -0.15, -0.36],
+    id: 'thompson_1928', name: 'THOMPSON M1928', assetKey: 'wpn_thompson_1928', weaponClass: 'smg',
+    auto: true, rpm: 750, damage: 31, muzzleVel: 395, magSize: 50, reserveMax: 200, reloadTime: 2.1,
+    recoilPitch: 0.018, recoilYaw: 0.012, recoilKick: 0.042, hipSpread: 0.028, adsSpread: 0.006, adsFov: 54,
+    vmScale: 0.56, vmOffset: [0.22, -0.21, -0.45], adsOffset: [0.0, -0.145, -0.35],
   },
   m1_carbine: {
-    id: 'm1_carbine',
-    name: 'M1 CARBINE',
-    assetKey: 'wpn_m1_carbine',
-    slot: 1,
-    weaponClass: 'rifle',
-    auto: false,
-    rpm: 360,
-    damage: 44,
-    muzzleVel: 610,
-    magSize: 15,
-    reserveMax: 135,
-    reloadTime: 1.65,
-    recoilPitch: 0.026,
-    recoilYaw: 0.009,
-    recoilKick: 0.045,
-    hipSpread: 0.02,
-    adsSpread: 0.003,
-    adsFov: 52,
-    vmScale: 0.56,
-    vmOffset: [0.21, -0.2, -0.45],
-    adsOffset: [0.0, -0.145, -0.36],
+    id: 'm1_carbine', name: 'M1 CARBINE', assetKey: 'wpn_m1_carbine', weaponClass: 'rifle',
+    auto: true, rpm: 420, damage: 44, muzzleVel: 610, magSize: 15, reserveMax: 150, reloadTime: 1.6,
+    recoilPitch: 0.022, recoilYaw: 0.009, recoilKick: 0.04, hipSpread: 0.018, adsSpread: 0.0028, adsFov: 50,
+    vmScale: 0.56, vmOffset: [0.21, -0.2, -0.45], adsOffset: [0.0, -0.142, -0.35],
   },
   springfield: {
-    id: 'springfield',
-    name: 'M1903 SPRINGFIELD',
-    assetKey: 'wpn_springfield',
-    slot: 1,
-    weaponClass: 'rifle',
-    auto: false,
-    boltAction: true,
-    rpm: 64,
-    damage: 98,
-    muzzleVel: 850,
-    magSize: 5,
-    reserveMax: 60,
-    reloadTime: 2.2,
-    recoilPitch: 0.06,
-    recoilYaw: 0.013,
-    recoilKick: 0.085,
-    hipSpread: 0.026,
-    adsSpread: 0.0012,
-    adsFov: 48,
-    vmScale: 0.56,
-    vmOffset: [0.21, -0.21, -0.49],
-    adsOffset: [0.0, -0.145, -0.38],
+    id: 'springfield', name: 'M1903 SPRINGFIELD', assetKey: 'wpn_springfield', weaponClass: 'rifle',
+    auto: false, boltAction: true, rpm: 64, damage: 98, muzzleVel: 850, magSize: 5, reserveMax: 60, reloadTime: 2.15,
+    recoilPitch: 0.056, recoilYaw: 0.012, recoilKick: 0.08, hipSpread: 0.024, adsSpread: 0.001, adsFov: 46,
+    vmScale: 0.56, vmOffset: [0.21, -0.21, -0.49], adsOffset: [0.0, -0.142, -0.37],
   },
   bren: {
-    id: 'bren',
-    name: 'BREN MK II LMG',
-    assetKey: 'wpn_bren',
-    slot: 1,
-    weaponClass: 'lmg',
-    auto: true,
-    rpm: 500,
-    damage: 42,
-    muzzleVel: 740,
-    magSize: 30,
-    reserveMax: 210,
-    reloadTime: 2.5,
-    recoilPitch: 0.025,
-    recoilYaw: 0.011,
-    recoilKick: 0.052,
-    hipSpread: 0.032,
-    adsSpread: 0.0045,
-    adsFov: 53,
-    vmScale: 0.54,
-    vmOffset: [0.23, -0.23, -0.48],
-    adsOffset: [0.02, -0.17, -0.38],
+    id: 'bren', name: 'BREN MK II LMG', assetKey: 'wpn_bren', weaponClass: 'lmg',
+    auto: true, rpm: 520, damage: 43, muzzleVel: 740, magSize: 30, reserveMax: 210, reloadTime: 2.45,
+    recoilPitch: 0.022, recoilYaw: 0.01, recoilKick: 0.048, hipSpread: 0.03, adsSpread: 0.0042, adsFov: 52,
+    vmScale: 0.54, vmOffset: [0.23, -0.23, -0.48], adsOffset: [0.015, -0.165, -0.38],
   },
   owen: {
-    id: 'owen',
-    name: 'OWEN SMG',
-    assetKey: 'wpn_owen',
-    slot: 1,
-    weaponClass: 'smg',
-    auto: true,
-    rpm: 700,
-    damage: 27,
-    muzzleVel: 410,
-    magSize: 33,
-    reserveMax: 198,
-    reloadTime: 1.85,
-    recoilPitch: 0.018,
-    recoilYaw: 0.01,
-    recoilKick: 0.038,
-    hipSpread: 0.025,
-    adsSpread: 0.006,
-    adsFov: 56,
-    vmScale: 0.56,
-    vmOffset: [0.22, -0.22, -0.44],
-    adsOffset: [0.02, -0.16, -0.35],
+    id: 'owen', name: 'OWEN SMG', assetKey: 'wpn_owen', weaponClass: 'smg',
+    auto: true, rpm: 700, damage: 28, muzzleVel: 410, magSize: 33, reserveMax: 198, reloadTime: 1.8,
+    recoilPitch: 0.017, recoilYaw: 0.009, recoilKick: 0.036, hipSpread: 0.024, adsSpread: 0.0055, adsFov: 54,
+    vmScale: 0.56, vmOffset: [0.22, -0.22, -0.44], adsOffset: [0.015, -0.155, -0.35],
   },
   browning_m1917: {
-    id: 'browning_m1917',
-    name: 'BROWNING M1917',
-    assetKey: 'wpn_browning_m1917',
-    slot: 1,
-    weaponClass: 'lmg',
-    auto: true,
-    rpm: 540,
-    damage: 45,
-    muzzleVel: 760,
-    magSize: 100,
-    reserveMax: 300,
-    reloadTime: 3.1,
-    recoilPitch: 0.026,
-    recoilYaw: 0.014,
-    recoilKick: 0.056,
-    hipSpread: 0.038,
-    adsSpread: 0.0065,
-    adsFov: 54,
-    vmScale: 0.44,
-    vmOffset: [0.24, -0.25, -0.48],
-    adsOffset: [0.0, -0.18, -0.38],
+    id: 'browning_m1917', name: 'BROWNING M1917', assetKey: 'wpn_browning_m1917', weaponClass: 'lmg',
+    auto: true, rpm: 560, damage: 46, muzzleVel: 760, magSize: 100, reserveMax: 300, reloadTime: 3.0,
+    recoilPitch: 0.024, recoilYaw: 0.013, recoilKick: 0.052, hipSpread: 0.036, adsSpread: 0.006, adsFov: 52,
+    vmScale: 0.44, vmOffset: [0.24, -0.25, -0.48], adsOffset: [0.0, -0.175, -0.38],
   },
   pzb39: {
-    id: 'pzb39',
-    name: 'PzB-39 ANTI-TANK',
-    assetKey: 'wpn_pzb39',
-    slot: 1,
-    weaponClass: 'at_rifle',
-    auto: false,
-    boltAction: true,
-    antiArmor: true,
-    rpm: 38,
-    damage: 240,
-    muzzleVel: 1100,
-    magSize: 5,
-    reserveMax: 30,
-    reloadTime: 2.8,
-    recoilPitch: 0.11,
-    recoilYaw: 0.02,
-    recoilKick: 0.14,
-    hipSpread: 0.045,
-    adsSpread: 0.0018,
-    adsFov: 44,
-    vmScale: 0.46,
-    vmOffset: [0.23, -0.23, -0.52],
-    adsOffset: [0.0, -0.16, -0.4],
+    id: 'pzb39', name: 'PzB-39 ANTI-TANK', assetKey: 'wpn_pzb39', weaponClass: 'at_rifle',
+    auto: false, boltAction: true, antiArmor: true, rpm: 40, damage: 245, muzzleVel: 1120, magSize: 5, reserveMax: 30, reloadTime: 2.75,
+    recoilPitch: 0.095, recoilYaw: 0.018, recoilKick: 0.13, hipSpread: 0.042, adsSpread: 0.0015, adsFov: 42,
+    vmScale: 0.46, vmOffset: [0.23, -0.23, -0.52], adsOffset: [0.0, -0.155, -0.39],
   },
-
-  // ==================== SECONDARY PISTOLS (SLOT [2]) ====================
   m1911: {
-    id: 'm1911',
-    name: 'COLT M1911',
-    assetKey: 'wpn_m1911',
-    slot: 2,
-    weaponClass: 'pistol',
-    auto: false,
-    rpm: 340,
-    damage: 38,
-    muzzleVel: 310,
-    magSize: 7,
-    reserveMax: 70,
-    reloadTime: 1.35,
-    recoilPitch: 0.032,
-    recoilYaw: 0.01,
-    recoilKick: 0.045,
-    hipSpread: 0.02,
-    adsSpread: 0.004,
-    adsFov: 60,
-    vmScale: 0.65,
-    vmOffset: [0.18, -0.19, -0.36],
-    adsOffset: [0.0, -0.14, -0.3],
+    id: 'm1911', name: 'COLT M1911', assetKey: 'wpn_m1911', weaponClass: 'pistol',
+    auto: false, rpm: 360, damage: 40, muzzleVel: 320, magSize: 7, reserveMax: 70, reloadTime: 1.3,
+    recoilPitch: 0.028, recoilYaw: 0.009, recoilKick: 0.042, hipSpread: 0.018, adsSpread: 0.0035, adsFov: 58,
+    vmScale: 0.68, vmOffset: [0.18, -0.19, -0.35], adsOffset: [0.0, -0.135, -0.28],
   },
   colt_comp: {
-    id: 'colt_comp',
-    name: 'M1911 COMPENSATOR',
-    assetKey: 'wpn_colt_comp',
-    slot: 2,
-    weaponClass: 'pistol',
-    auto: false,
-    rpm: 390,
-    damage: 42,
-    muzzleVel: 335,
-    magSize: 9,
-    reserveMax: 81,
-    reloadTime: 1.4,
-    recoilPitch: 0.022,
-    recoilYaw: 0.008,
-    recoilKick: 0.035,
-    hipSpread: 0.017,
-    adsSpread: 0.003,
-    adsFov: 60,
-    vmScale: 0.65,
-    vmOffset: [0.18, -0.19, -0.36],
-    adsOffset: [0.0, -0.14, -0.3],
+    id: 'colt_comp', name: 'M1911 COMPENSATOR', assetKey: 'wpn_colt_comp', weaponClass: 'pistol',
+    auto: false, rpm: 400, damage: 44, muzzleVel: 345, magSize: 9, reserveMax: 81, reloadTime: 1.35,
+    recoilPitch: 0.02, recoilYaw: 0.007, recoilKick: 0.032, hipSpread: 0.016, adsSpread: 0.0028, adsFov: 58,
+    vmScale: 0.68, vmOffset: [0.18, -0.19, -0.35], adsOffset: [0.0, -0.135, -0.28],
   },
   mauser_c96: {
-    id: 'mauser_c96',
-    name: 'MAUSER C96',
-    assetKey: 'wpn_mauser_c96',
-    slot: 2,
-    weaponClass: 'pistol',
-    auto: false,
-    rpm: 430,
-    damage: 35,
-    muzzleVel: 420,
-    magSize: 10,
-    reserveMax: 90,
-    reloadTime: 1.55,
-    recoilPitch: 0.026,
-    recoilYaw: 0.009,
-    recoilKick: 0.04,
-    hipSpread: 0.019,
-    adsSpread: 0.0035,
-    adsFov: 58,
-    vmScale: 0.62,
-    vmOffset: [0.18, -0.19, -0.37],
-    adsOffset: [0.0, -0.14, -0.3],
+    id: 'mauser_c96', name: 'MAUSER C96', assetKey: 'wpn_mauser_c96', weaponClass: 'pistol',
+    auto: true, rpm: 480, damage: 36, muzzleVel: 420, magSize: 10, reserveMax: 100, reloadTime: 1.5,
+    recoilPitch: 0.022, recoilYaw: 0.009, recoilKick: 0.036, hipSpread: 0.019, adsSpread: 0.0035, adsFov: 56,
+    vmScale: 0.64, vmOffset: [0.18, -0.19, -0.36], adsOffset: [0.0, -0.135, -0.29],
   },
 };
 
@@ -417,12 +120,13 @@ export class WeaponSystem {
     this.hud = hud;
     this.onExplosion = onExplosion;
 
-    this.activeSlot = 1; // 1 = Primary, 2 = Secondary Pistol
-    this.unlockedPrimaries = ['mp40', 'm1_garand', 'kar98k'];
-    this.primaryIndex = 0;
+    this.activeSlot = 1; // 1 or 2 — BOTH slots hold ANY weapon!
+    this.unlockedArsenal = ['mp40', 'm1_garand', 'kar98k'];
+    this.arsenalCursor = 0;
 
-    this.primaryState = null;
-    this.secondaryState = null;
+    this.slot1State = null;
+    this.slot2State = null;
+    this.baseFov = Number(localStorage.getItem('waleron_fov') || 74);
 
     this.fragCount = 3;
     this.smokeCount = 2;
@@ -439,15 +143,18 @@ export class WeaponSystem {
     this.recoilTilt = 0;
     this.dynamicSpread = 0;
     this.bobPhase = 0;
+    this.visible = true;
 
-    // Camera viewmodel holder
+    // First-person camera viewmodel rig (3D Arms/Hands + .GLB Firearm)
     this.vmRoot = new THREE.Group();
     this.camera.add(this.vmRoot);
     this.currentVmMesh = null;
+    this.fpArmsGroup = this._buildFirstPersonArms();
+    this.vmRoot.add(this.fpArmsGroup);
 
     // Muzzle flash star + point light
     const flashMat = new THREE.MeshBasicMaterial({
-      color: 0xffe08a,
+      color: 0xffdf80,
       transparent: true,
       opacity: 0,
       depthTest: false,
@@ -455,11 +162,10 @@ export class WeaponSystem {
     this.muzzleFlashMesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 0), flashMat);
     this.vmRoot.add(this.muzzleFlashMesh);
 
-    this.muzzleLight = new THREE.PointLight(0xffb85c, 0, 9);
+    this.muzzleLight = new THREE.PointLight(0xffb452, 0, 9);
     this.vmRoot.add(this.muzzleLight);
     this.flashTimer = 0;
 
-    // Active brass casings, tracer lines, thrown grenades, and billowing 3D smoke clouds
     this.casings = [];
     this.tracers = [];
     this.grenades = [];
@@ -474,29 +180,82 @@ export class WeaponSystem {
     });
     this._smokeGeo = new THREE.IcosahedronGeometry(1.0, 1);
     this._smokeMat = new THREE.MeshStandardMaterial({
-      color: 0xd8ddd6,
+      color: 0xd5dbd3,
       roughness: 0.96,
       metalness: 0.0,
       flatShading: true,
       transparent: true,
-      opacity: 0.86,
+      opacity: 0.88,
     });
+  }
+
+  _buildFirstPersonArms() {
+    // Stylized Low-Poly WWII Uniformed Arms & Gloved Hands gripping the weapon!
+    const arms = new THREE.Group();
+    const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x4b5438, roughness: 0.86, flatShading: true });
+    const cuffMat = new THREE.MeshStandardMaterial({ color: 0x39402b, roughness: 0.88, flatShading: true });
+    const gloveMat = new THREE.MeshStandardMaterial({ color: 0x3b2c22, roughness: 0.78, flatShading: true });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xc99c7c, roughness: 0.82, flatShading: true });
+
+    // Right Arm (Trigger / Pistol Grip Hand)
+    this.rightArm = new THREE.Group();
+    const rForearm = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.085, 0.34), sleeveMat);
+    rForearm.position.set(0.05, -0.1, 0.25);
+    rForearm.rotation.set(0.22, -0.18, 0.1);
+    const rCuff = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.05), cuffMat);
+    rCuff.position.set(0.02, -0.065, 0.09);
+    const rHand = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.072, 0.095), gloveMat);
+    rHand.position.set(0.005, -0.055, 0.03);
+    const rThumb = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.025, 0.05), skinMat);
+    rThumb.position.set(-0.022, -0.025, 0.01);
+    this.rightArm.add(rForearm, rCuff, rHand, rThumb);
+
+    // Left Arm (Forend / Barrel Support Hand)
+    this.leftArm = new THREE.Group();
+    const lForearm = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.082, 0.38), sleeveMat);
+    lForearm.position.set(-0.18, -0.13, 0.06);
+    lForearm.rotation.set(0.18, 0.56, -0.15);
+    const lCuff = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.088, 0.05), cuffMat);
+    lCuff.position.set(-0.06, -0.08, -0.12);
+    lCuff.rotation.y = 0.45;
+    const lHand = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.068, 0.095), gloveMat);
+    lHand.position.set(-0.015, -0.062, -0.19);
+    this.leftArm.add(lForearm, lCuff, lHand);
+
+    arms.add(this.rightArm, this.leftArm);
+    arms.traverse((c) => {
+      if (c.isMesh) {
+        c.castShadow = false;
+        c.frustumCulled = false;
+      }
+    });
+    return arms;
+  }
+
+  setBaseFov(fov) {
+    this.baseFov = THREE.MathUtils.clamp(fov, 60, 100);
+    localStorage.setItem('waleron_fov', String(this.baseFov));
+  }
+
+  setVisible(vis) {
+    this.visible = vis;
+    this.vmRoot.visible = vis;
+    if (!vis) {
+      this.isAds = false;
+      this.hud.setScopeVisible(false);
+    }
   }
 
   _makeWeaponState(weaponId) {
     const def = WEAPON_CATALOG[weaponId] || WEAPON_CATALOG.mp40;
-    return {
-      ...def,
-      mag: def.magSize,
-      reserve: def.reserveMax,
-    };
+    return { ...def, mag: def.magSize, reserve: def.reserveMax };
   }
 
-  equipLoadout(primaryId = 'mp40', secondaryId = 'm1911', extraPrimaries = [], frags = 3, smokes = 2) {
-    this.unlockedPrimaries = [...new Set([primaryId, ...extraPrimaries])];
-    this.primaryIndex = 0;
-    this.primaryState = this._makeWeaponState(primaryId);
-    this.secondaryState = this._makeWeaponState(secondaryId);
+  equipLoadout(slot1Id = 'mp40', slot2Id = 'm1911', extraArsenal = [], frags = 3, smokes = 2) {
+    this.unlockedArsenal = [...new Set([slot1Id, slot2Id, ...extraArsenal])];
+    this.arsenalCursor = 0;
+    this.slot1State = this._makeWeaponState(slot1Id);
+    this.slot2State = this._makeWeaponState(slot2Id);
     this.fragCount = frags;
     this.smokeCount = smokes;
     this.activeSlot = 1;
@@ -505,44 +264,40 @@ export class WeaponSystem {
     this._rebuildViewmodel();
   }
 
+  // UNRESTRICTED 2-WEAPON SLOTS: Picking up ANY weapon puts it into the active slot [1] or [2]!
   pickupWeapon(weaponId) {
     const def = WEAPON_CATALOG[weaponId];
     if (!def) return;
-    if (def.slot === 2) {
-      this.secondaryState = this._makeWeaponState(weaponId);
-      this.activeSlot = 2;
+    if (!this.unlockedArsenal.includes(weaponId)) {
+      this.unlockedArsenal.push(weaponId);
+    }
+    const newState = this._makeWeaponState(weaponId);
+    if (this.activeSlot === 1) {
+      this.slot1State = newState;
     } else {
-      if (!this.unlockedPrimaries.includes(weaponId)) {
-        this.unlockedPrimaries.push(weaponId);
-      }
-      this.primaryIndex = this.unlockedPrimaries.indexOf(weaponId);
-      this.primaryState = this._makeWeaponState(weaponId);
-      this.activeSlot = 1;
+      this.slot2State = newState;
     }
     this.isReloading = false;
+    this.reloadTimer = 0;
     this.audio.playBoltCycle();
     this._rebuildViewmodel();
   }
 
-  cyclePrimary() {
-    if (this.unlockedPrimaries.length <= 1) return;
-    this.primaryIndex = (this.primaryIndex + 1) % this.unlockedPrimaries.length;
-    const nextId = this.unlockedPrimaries[this.primaryIndex];
-    this.primaryState = this._makeWeaponState(nextId);
-    this.activeSlot = 1;
-    this.isReloading = false;
-    this.audio.playBoltCycle();
-    this._rebuildViewmodel();
+  cycleActiveArsenal() {
+    if (this.unlockedArsenal.length <= 1) return;
+    this.arsenalCursor = (this.arsenalCursor + 1) % this.unlockedArsenal.length;
+    const nextId = this.unlockedArsenal[this.arsenalCursor];
+    this.pickupWeapon(nextId);
   }
 
   resupplyAll() {
-    if (this.primaryState) {
-      this.primaryState.mag = this.primaryState.magSize;
-      this.primaryState.reserve = this.primaryState.reserveMax;
+    if (this.slot1State) {
+      this.slot1State.mag = this.slot1State.magSize;
+      this.slot1State.reserve = this.slot1State.reserveMax;
     }
-    if (this.secondaryState) {
-      this.secondaryState.mag = this.secondaryState.magSize;
-      this.secondaryState.reserve = this.secondaryState.reserveMax;
+    if (this.slot2State) {
+      this.slot2State.mag = this.slot2State.magSize;
+      this.slot2State.reserve = this.slot2State.reserveMax;
     }
     this.fragCount = Math.max(this.fragCount, 4);
     this.smokeCount = Math.max(this.smokeCount, 3);
@@ -550,8 +305,7 @@ export class WeaponSystem {
   }
 
   switchSlot(slot) {
-    if (slot !== 1 && slot !== 2) return;
-    if (this.activeSlot === slot) return;
+    if ((slot !== 1 && slot !== 2) || this.activeSlot === slot) return;
     this.activeSlot = slot;
     this.isReloading = false;
     this.reloadTimer = 0;
@@ -562,7 +316,7 @@ export class WeaponSystem {
   }
 
   getActiveWeapon() {
-    return this.activeSlot === 1 ? this.primaryState : this.secondaryState;
+    return this.activeSlot === 1 ? this.slot1State : this.slot2State;
   }
 
   _rebuildViewmodel() {
@@ -576,7 +330,7 @@ export class WeaponSystem {
     const cloned = this.assetManager.cloneAsset(wpn.assetKey);
     if (cloned) {
       this.currentVmMesh = cloned.object;
-      this.currentVmMesh.scale.setScalar(wpn.vmScale || 0.55);
+      this.currentVmMesh.scale.setScalar(wpn.vmScale || 0.56);
       this.currentVmMesh.traverse((c) => {
         if (c.isMesh) {
           c.castShadow = false;
@@ -584,6 +338,15 @@ export class WeaponSystem {
         }
       });
       this.vmRoot.add(this.currentVmMesh);
+    }
+
+    // Calibrate left support hand position for pistol (compact 2-hand grip) vs rifle/SMG/LMG (extended forend grip)
+    if (wpn.weaponClass === 'pistol') {
+      this.leftArm.position.set(0.03, -0.01, 0.17);
+      this.rightArm.position.set(0, -0.01, 0.02);
+    } else {
+      this.leftArm.position.set(0, 0, 0);
+      this.rightArm.position.set(0, 0, 0.04);
     }
   }
 
@@ -610,39 +373,83 @@ export class WeaponSystem {
     this.audio.playGrenadePin();
     const assetKey = kind === 'frag' ? 'wpn_m24_grenade' : 'map_m43_grenade_frag';
     const cloned = this.assetManager.cloneAsset(assetKey);
-    let mesh;
-    if (cloned) {
-      mesh = cloned.object;
-    } else {
-      mesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.05, 0.05, 0.22, 8),
-        new THREE.MeshStandardMaterial({ color: kind === 'frag' ? 0x4b5838 : 0x7a8078, flatShading: true })
-      );
-    }
+    const mesh = cloned
+      ? cloned.object
+      : new THREE.Mesh(
+          new THREE.CylinderGeometry(0.05, 0.05, 0.22, 8),
+          new THREE.MeshStandardMaterial({ color: kind === 'frag' ? 0x4b5838 : 0x7a8078, flatShading: true })
+        );
 
     const dir = new THREE.Vector3();
-    this.camera.getWorldDirection(dir);
     const start = new THREE.Vector3();
+    this.camera.getWorldDirection(dir);
     this.camera.getWorldPosition(start);
-    start.addScaledVector(dir, 0.7);
-    start.y -= 0.12;
+    start.addScaledVector(dir, 0.72);
+    start.y -= 0.1;
 
     mesh.position.copy(start);
     this.scene.add(mesh);
 
-    const vel = dir.multiplyScalar(19.5);
-    vel.y += 4.6;
+    const vel = dir.multiplyScalar(20.5);
+    vel.y += 4.8;
 
     this.grenades.push({
       kind,
+      owner: 'player',
       mesh,
       vel,
-      fuse: kind === 'frag' ? 2.5 : 1.7,
+      fuse: kind === 'frag' ? 2.5 : 1.65,
       bounced: false,
     });
   }
 
+  // Spawn an enemy-thrown M24 frag grenade aimed toward the player (triggers red HUD warning!)
+  spawnEnemyGrenade(origin, targetPos) {
+    const cloned = this.assetManager.cloneAsset('wpn_m24_grenade');
+    const mesh = cloned
+      ? cloned.object
+      : new THREE.Mesh(
+          new THREE.CylinderGeometry(0.05, 0.05, 0.24, 6),
+          new THREE.MeshStandardMaterial({ color: 0x3b4432, flatShading: true })
+        );
+    mesh.position.copy(origin);
+    this.scene.add(mesh);
+
+    const toTarget = new THREE.Vector3().subVectors(targetPos, origin);
+    const horizDist = Math.hypot(toTarget.x, toTarget.z);
+    const flightTime = THREE.MathUtils.clamp(horizDist / 16.5, 0.8, 2.0);
+    const vel = new THREE.Vector3(
+      toTarget.x / flightTime,
+      (toTarget.y + 0.5 * 13.5 * flightTime * flightTime) / flightTime,
+      toTarget.z / flightTime
+    );
+
+    this.grenades.push({
+      kind: 'frag',
+      owner: 'enemy',
+      mesh,
+      vel,
+      fuse: flightTime + 1.35,
+      bounced: false,
+    });
+  }
+
+  getNearestIncomingEnemyGrenade(playerPos) {
+    let best = null;
+    let bestD = 12.0;
+    for (const g of this.grenades) {
+      if (g.owner !== 'enemy') continue;
+      const d = g.mesh.position.distanceTo(playerPos);
+      if (d < bestD) {
+        bestD = d;
+        best = { pos: g.mesh.position, dist: d };
+      }
+    }
+    return best;
+  }
+
   tryFire(onRecoilCamera) {
+    if (!this.visible) return;
     const wpn = this.getActiveWeapon();
     if (!wpn || this.isReloading || this.fireCooldown > 0) return;
     if (!wpn.auto && this.semiLatch) return;
@@ -662,34 +469,25 @@ export class WeaponSystem {
     if (wpn.boltAction) this.audio.playBoltCycle();
     if (wpn.isGarand && wpn.mag === 0) this.audio.playGarandPing();
 
-    // Recoil kick & dynamic spread
-    this.recoilBack = Math.min(0.16, this.recoilBack + wpn.recoilKick);
-    this.recoilTilt = Math.min(0.24, this.recoilTilt + wpn.recoilPitch * 2.2);
-    this.dynamicSpread = Math.min(0.055, this.dynamicSpread + wpn.hipSpread * 0.35);
+    this.recoilBack = Math.min(0.15, this.recoilBack + wpn.recoilKick);
+    this.recoilTilt = Math.min(0.22, this.recoilTilt + wpn.recoilPitch * 2.1);
+    this.dynamicSpread = Math.min(0.05, this.dynamicSpread + wpn.hipSpread * 0.32);
 
-    const adsMult = 1 - this.adsFactor * 0.42;
+    const adsMult = 1 - this.adsFactor * 0.45;
     if (onRecoilCamera) {
-      onRecoilCamera(
-        wpn.recoilPitch * adsMult,
-        (Math.random() - 0.5) * 2 * wpn.recoilYaw * adsMult
-      );
+      onRecoilCamera(wpn.recoilPitch * adsMult, (Math.random() - 0.5) * 2 * wpn.recoilYaw * adsMult);
     }
 
-    // Muzzle flash
-    this.flashTimer = 0.048;
-    const muzzleOffset = new THREE.Vector3(
-      this.vmRoot.position.x,
-      this.vmRoot.position.y + 0.04,
-      this.vmRoot.position.z - 0.42
-    );
-    this.muzzleFlashMesh.position.copy(muzzleOffset);
+    this.flashTimer = 0.045;
+    this.muzzleFlashMesh.position.set(0, 0.04, -0.45);
     this.muzzleFlashMesh.rotation.z = Math.random() * Math.PI;
     this.muzzleFlashMesh.material.opacity = 0.95;
-    this.muzzleLight.position.copy(muzzleOffset);
-    this.muzzleLight.intensity = 3.6;
+    this.muzzleLight.position.set(0, 0.04, -0.45);
+    this.muzzleLight.intensity = 3.8;
 
-    // Spawn ballistic projectile in WASM engine
-    const spread = THREE.MathUtils.lerp(wpn.hipSpread, wpn.adsSpread, this.adsFactor) + this.dynamicSpread * (1 - this.adsFactor * 0.8);
+    const spread =
+      THREE.MathUtils.lerp(wpn.hipSpread, wpn.adsSpread, this.adsFactor) +
+      this.dynamicSpread * (1 - this.adsFactor * 0.85);
     const origin = new THREE.Vector3();
     const forward = new THREE.Vector3();
     this.camera.getWorldPosition(origin);
@@ -708,35 +506,35 @@ export class WeaponSystem {
       vy: forward.y * wpn.muzzleVel,
       vz: forward.z * wpn.muzzleVel,
       life: 1.8,
-      gravityScale: wpn.weaponClass === 'sniper' || wpn.weaponClass === 'at_rifle' ? 0.35 : 0.85,
+      gravityScale: wpn.weaponClass === 'sniper' || wpn.weaponClass === 'at_rifle' ? 0.32 : 0.82,
       damage: wpn.damage,
       owner: 'player',
       weaponClass: wpn.weaponClass,
       antiArmor: Boolean(wpn.antiArmor),
     });
 
-    this._spawnTracer(origin.clone().addScaledVector(forward, 0.8), forward, wpn.muzzleVel);
+    this._spawnTracer(origin.clone().addScaledVector(forward, 0.85), forward, wpn.muzzleVel);
     this._ejectBrassCasing();
 
     if (wpn.mag === 0 && wpn.reserve > 0) {
       setTimeout(() => {
         if (this.getActiveWeapon() === wpn && wpn.mag === 0) this.startReload();
-      }, 240);
+      }, 220);
     }
   }
 
   _spawnTracer(start, dir, speed, color = 0xffe49c) {
-    const len = Math.min(5.5, speed * 0.01);
+    const len = Math.min(5.8, speed * 0.011);
     const end = start.clone().addScaledVector(dir, len);
     const geo = new THREE.BufferGeometry().setFromPoints([start, end]);
-    const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.85 });
+    const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.88 });
     const line = new THREE.Line(geo, mat);
     this.scene.add(line);
-    this.tracers.push({ line, dir: dir.clone(), speed: Math.min(240, speed * 0.55), life: 0.14 });
+    this.tracers.push({ line, dir: dir.clone(), speed: Math.min(250, speed * 0.55), life: 0.14 });
   }
 
   spawnExternalTracer(start, dir, color = 0xff7b4a) {
-    this._spawnTracer(start, dir, 310, color);
+    this._spawnTracer(start, dir, 320, color);
   }
 
   _ejectBrassCasing() {
@@ -751,30 +549,30 @@ export class WeaponSystem {
 
     const vel = right.multiplyScalar(1.8 + Math.random() * 1.1);
     vel.y += 1.6 + Math.random() * 0.8;
-    this.casings.push({ mesh, vel, life: 0.75 });
+    this.casings.push({ mesh, vel, life: 0.72 });
   }
 
   _detonateSmokeScreen(pos) {
     this.audio.playSmokeHiss();
-    this.wasm.addSmokeVolume(pos.x, pos.y + 1.6, pos.z, 7.5, 14.5);
+    this.wasm.addSmokeVolume(pos.x, pos.y + 1.8, pos.z, 8.2, 15.0);
 
-    for (let i = 0; i < 16; i++) {
-      const ang = (i / 16) * Math.PI * 2 + Math.random() * 0.4;
-      const rad = Math.random() * 3.8;
+    for (let i = 0; i < 18; i++) {
+      const ang = (i / 18) * Math.PI * 2 + Math.random() * 0.4;
+      const rad = Math.random() * 4.2;
       const puff = new THREE.Mesh(this._smokeGeo, this._smokeMat.clone());
       puff.position.set(
         pos.x + Math.cos(ang) * rad,
-        pos.y + 0.8 + Math.random() * 1.6,
+        pos.y + 0.8 + Math.random() * 1.8,
         pos.z + Math.sin(ang) * rad
       );
       puff.scale.setScalar(0.5);
       this.scene.add(puff);
       this.smokePuffs.push({
         mesh: puff,
-        targetScale: 2.3 + Math.random() * 1.9,
-        vy: 0.22 + Math.random() * 0.25,
+        targetScale: 2.5 + Math.random() * 2.1,
+        vy: 0.22 + Math.random() * 0.24,
         age: 0,
-        maxAge: 14.0 + Math.random() * 1.5,
+        maxAge: 14.5 + Math.random() * 1.5,
       });
     }
   }
@@ -798,62 +596,57 @@ export class WeaponSystem {
     if (!wpn) return;
 
     if (this.fireCooldown > 0) this.fireCooldown -= dt;
-    this.dynamicSpread = Math.max(0, this.dynamicSpread - dt * 0.085);
+    this.dynamicSpread = Math.max(0, this.dynamicSpread - dt * 0.09);
 
-    if (this.isReloading) {
-      this.reloadTimer -= dt;
-      if (this.reloadTimer <= 0) {
-        this.isReloading = false;
-        const needed = wpn.magSize - wpn.mag;
-        const take = Math.min(needed, wpn.reserve);
-        wpn.mag += take;
-        wpn.reserve -= take;
+    if (this.visible) {
+      if (this.isReloading) {
+        this.reloadTimer -= dt;
+        if (this.reloadTimer <= 0) {
+          this.isReloading = false;
+          const needed = wpn.magSize - wpn.mag;
+          const take = Math.min(needed, wpn.reserve);
+          wpn.mag += take;
+          wpn.reserve -= take;
+        }
+      } else if (this.isFiringHeld) {
+        this.tryFire(onRecoilCamera);
       }
-    } else if (this.isFiringHeld) {
-      this.tryFire(onRecoilCamera);
+
+      const wantAds = this.isAds && !this.isReloading && !sprinting;
+      this.adsFactor = THREE.MathUtils.lerp(this.adsFactor, wantAds ? 1 : 0, Math.min(1, dt * 14));
+      const targetFov = THREE.MathUtils.lerp(this.baseFov, wpn.adsFov || 52, this.adsFactor);
+      if (Math.abs(this.camera.fov - targetFov) > 0.05) {
+        this.camera.fov = targetFov;
+        this.camera.updateProjectionMatrix();
+      }
+
+      const showSniperScope = Boolean(wpn.scoped) && this.adsFactor > 0.82;
+      this.hud.setScopeVisible(showSniperScope);
+      this.vmRoot.visible = !showSniperScope;
+
+      this.recoilBack = THREE.MathUtils.lerp(this.recoilBack, 0, Math.min(1, dt * 15));
+      this.recoilTilt = THREE.MathUtils.lerp(this.recoilTilt, 0, Math.min(1, dt * 13));
+
+      if (moveSpeed > 0.4) this.bobPhase += dt * (sprinting ? 13 : 8.5);
+      const bobAmp = (moveSpeed > 0.4 ? (sprinting ? 0.017 : 0.008) : 0.0018) * (1 - this.adsFactor * 0.85);
+      const bobX = Math.cos(this.bobPhase * 0.5) * bobAmp;
+      const bobY = Math.abs(Math.sin(this.bobPhase)) * bobAmp;
+
+      const tx = THREE.MathUtils.lerp(wpn.vmOffset[0], wpn.adsOffset[0], this.adsFactor) + bobX;
+      const ty =
+        THREE.MathUtils.lerp(wpn.vmOffset[1], wpn.adsOffset[1], this.adsFactor) -
+        bobY -
+        (this.isReloading ? 0.14 : 0);
+      const tz = THREE.MathUtils.lerp(wpn.vmOffset[2], wpn.adsOffset[2], this.adsFactor) + this.recoilBack;
+
+      this.vmRoot.position.set(tx, ty, tz);
+      this.vmRoot.rotation.set(
+        this.recoilTilt - (this.isReloading ? 0.46 : sprinting ? 0.12 : 0),
+        sprinting && !this.isAds ? 0.25 : 0,
+        bobX * 1.3
+      );
     }
 
-    // ADS interpolation & FOV zoom
-    const wantAds = this.isAds && !this.isReloading && !sprinting;
-    this.adsFactor = THREE.MathUtils.lerp(this.adsFactor, wantAds ? 1 : 0, Math.min(1, dt * 13));
-    const targetFov = THREE.MathUtils.lerp(72, wpn.adsFov || 54, this.adsFactor);
-    if (Math.abs(this.camera.fov - targetFov) > 0.05) {
-      this.camera.fov = targetFov;
-      this.camera.updateProjectionMatrix();
-    }
-
-    const showSniperScope = Boolean(wpn.scoped) && this.adsFactor > 0.82;
-    this.hud.setScopeVisible(showSniperScope);
-    if (this.currentVmMesh) {
-      this.currentVmMesh.visible = !showSniperScope;
-    }
-
-    // Viewmodel sway, walk bob, recoil recovery & reload dip
-    this.recoilBack = THREE.MathUtils.lerp(this.recoilBack, 0, Math.min(1, dt * 14));
-    this.recoilTilt = THREE.MathUtils.lerp(this.recoilTilt, 0, Math.min(1, dt * 12));
-
-    if (moveSpeed > 0.4) {
-      this.bobPhase += dt * (sprinting ? 13 : 8.5);
-    }
-    const bobAmp = (moveSpeed > 0.4 ? (sprinting ? 0.018 : 0.009) : 0.002) * (1 - this.adsFactor * 0.8);
-    const bobX = Math.cos(this.bobPhase * 0.5) * bobAmp;
-    const bobY = Math.abs(Math.sin(this.bobPhase)) * bobAmp;
-
-    const tx = THREE.MathUtils.lerp(wpn.vmOffset[0], wpn.adsOffset[0], this.adsFactor) + bobX;
-    const ty =
-      THREE.MathUtils.lerp(wpn.vmOffset[1], wpn.adsOffset[1], this.adsFactor) -
-      bobY -
-      (this.isReloading ? 0.14 : 0);
-    const tz = THREE.MathUtils.lerp(wpn.vmOffset[2], wpn.adsOffset[2], this.adsFactor) + this.recoilBack;
-
-    this.vmRoot.position.set(tx, ty, tz);
-    this.vmRoot.rotation.set(
-      this.recoilTilt - (this.isReloading ? 0.45 : sprinting ? 0.14 : 0),
-      sprinting && !this.isAds ? 0.28 : 0,
-      bobX * 1.4
-    );
-
-    // Muzzle flash fade
     if (this.flashTimer > 0) {
       this.flashTimer -= dt;
       if (this.flashTimer <= 0) {
@@ -862,7 +655,6 @@ export class WeaponSystem {
       }
     }
 
-    // Update brass casings
     for (let i = this.casings.length - 1; i >= 0; i--) {
       const c = this.casings[i];
       c.life -= dt;
@@ -876,7 +668,6 @@ export class WeaponSystem {
       }
     }
 
-    // Update tracers
     for (let i = this.tracers.length - 1; i >= 0; i--) {
       const tr = this.tracers[i];
       tr.life -= dt;
@@ -888,11 +679,35 @@ export class WeaponSystem {
       }
     }
 
-    // Update thrown Frag [G] & Smoke [T] grenades
+    // Update Frag & Smoke Grenades with wall + ground bounce physics!
+    const stepDir = new THREE.Vector3();
     for (let i = this.grenades.length - 1; i >= 0; i--) {
       const g = this.grenades[i];
       g.fuse -= dt;
       g.vel.y -= 13.5 * dt;
+
+      const stepLen = g.vel.length() * dt;
+      if (stepLen > 0.001) {
+        stepDir.copy(g.vel).normalize();
+        const wallHit = this.wasm.raycastWorld(
+          g.mesh.position.x,
+          g.mesh.position.y,
+          g.mesh.position.z,
+          stepDir.x,
+          stepDir.y,
+          stepDir.z,
+          stepLen + 0.14
+        );
+        if (wallHit) {
+          const n = wallHit.normal;
+          const dot = g.vel.x * n.x + g.vel.y * n.y + g.vel.z * n.z;
+          g.vel.x = (g.vel.x - 2 * dot * n.x) * 0.48;
+          g.vel.y = (g.vel.y - 2 * dot * n.y) * 0.48;
+          g.vel.z = (g.vel.z - 2 * dot * n.z) * 0.48;
+          this.audio.playFootstep('concrete', false);
+        }
+      }
+
       g.mesh.position.addScaledVector(g.vel, dt);
       g.mesh.rotation.x += dt * 7;
       g.mesh.rotation.z += dt * 5;
@@ -900,9 +715,9 @@ export class WeaponSystem {
       const groundY = getTerrainHeight(g.mesh.position.x, g.mesh.position.z) + 0.12;
       if (g.mesh.position.y < groundY) {
         g.mesh.position.y = groundY;
-        g.vel.y *= -0.35;
-        g.vel.x *= 0.62;
-        g.vel.z *= 0.62;
+        g.vel.y *= -0.36;
+        g.vel.x *= 0.6;
+        g.vel.z *= 0.6;
         if (!g.bounced) {
           g.bounced = true;
           this.audio.playFootstep('concrete', false);
@@ -914,14 +729,13 @@ export class WeaponSystem {
         this.scene.remove(g.mesh);
         this.grenades.splice(i, 1);
         if (g.kind === 'frag') {
-          if (this.onExplosion) this.onExplosion(pos, 8.5, 165, 'player');
+          if (this.onExplosion) this.onExplosion(pos, 9.0, 175, g.owner);
         } else {
           this._detonateSmokeScreen(pos);
         }
       }
     }
 
-    // Update billowing 3D matte smoke puffs
     for (let i = this.smokePuffs.length - 1; i >= 0; i--) {
       const s = this.smokePuffs[i];
       s.age += dt;
@@ -930,24 +744,22 @@ export class WeaponSystem {
         this.smokePuffs.splice(i, 1);
         continue;
       }
-      const grow = Math.min(1, s.age / 1.4);
-      const sc = THREE.MathUtils.lerp(0.5, s.targetScale, grow);
-      s.mesh.scale.setScalar(sc);
+      const grow = Math.min(1, s.age / 1.35);
+      s.mesh.scale.setScalar(THREE.MathUtils.lerp(0.5, s.targetScale, grow));
       s.mesh.position.y += s.vy * dt * (1 - grow * 0.6);
       s.mesh.rotation.y += dt * 0.25;
       if (s.age > s.maxAge - 2.4) {
-        s.mesh.material.opacity = Math.max(0, ((s.maxAge - s.age) / 2.4) * 0.86);
+        s.mesh.material.opacity = Math.max(0, ((s.maxAge - s.age) / 2.4) * 0.88);
       }
     }
 
-    // Crosshair & HUD sync
     const spreadPx =
       (THREE.MathUtils.lerp(wpn.hipSpread, wpn.adsSpread, this.adsFactor) + this.dynamicSpread) * 420 +
       (moveSpeed > 0.5 ? 5 : 0);
     this.hud.updateCrosshairSpread(spreadPx, this.adsFactor);
     this.hud.updateWeaponsHUD(
-      this.primaryState,
-      this.secondaryState,
+      this.slot1State,
+      this.slot2State,
       this.activeSlot,
       this.fragCount,
       this.smokeCount,

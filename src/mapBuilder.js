@@ -146,7 +146,7 @@ export class WW2MapBuilder {
 
   _buildLowPolyTerrain(chapter, rand) {
     const size = chapter.mapSize;
-    const segs = Math.round(size / 3.5);
+    const segs = Math.round(size / 5.5);
     const geo = new THREE.PlaneGeometry(size, size, segs, segs);
     geo.rotateX(-Math.PI / 2);
 
@@ -262,7 +262,54 @@ export class WW2MapBuilder {
         1.0
       );
     }
+    // Automatically register mountable Heavy MGs & Field Artillery cannons for Battlefield-style [E] Mounting!
+    if (cloned.spec.mountable) {
+      this.vehicles.registerEmplacement({
+        assetKey,
+        mesh: obj,
+        x,
+        y,
+        z,
+        mountType: cloned.spec.mountable,
+      });
+    }
     return obj;
+  }
+
+  spawnDroppedLoot(weaponId, pos, withGrenade = false) {
+    const def = WEAPON_CATALOG[weaponId];
+    if (!def) return;
+    const y = this.getTerrainHeight(pos.x, pos.z);
+    const group = new THREE.Group();
+    group.position.set(pos.x, y + 0.16, pos.z);
+
+    const cloned = this.assetManager.cloneAsset(def.assetKey);
+    if (cloned) {
+      const gun = cloned.object;
+      gun.rotation.z = Math.PI * 0.5;
+      gun.rotation.y = Math.random() * Math.PI * 2;
+      group.add(gun);
+    }
+
+    // Subtle glowing tactical loot ring so players spot dropped enemy weapons/grenades easily
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.45, 0.58, 12),
+      new THREE.MeshBasicMaterial({ color: 0xe2b453, side: THREE.DoubleSide, transparent: true, opacity: 0.72 })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = -0.1;
+    group.add(ring);
+
+    this.mapGroup.add(group);
+    this.interactables.push({
+      type: 'dropped_loot',
+      weaponId,
+      withGrenade,
+      extraLabel: withGrenade ? `${def.name} + F-1` : def.name,
+      pos: new THREE.Vector3(pos.x, y + 0.5, pos.z),
+      radius: 2.8,
+      mesh: group,
+    });
   }
 
   addWarmLantern(x, y, z, color = 0xffb662, intensity = 3.2, distance = 22) {
@@ -982,11 +1029,15 @@ export class WW2MapBuilder {
       this._scatterPerimeterForestAndRocks(ch, rand, 28, 28);
     }
 
-    // ==================== SPAWN ALLIED SQUADMATES & GERMAN FORCES ====================
-    for (let s = 0; s < (ch.squadCount || 0); s++) {
+    // ==================== SPAWN FULL ALLIED ARMY PLATOON (12-16+ SOLDIERS) & GERMAN CLASSES ====================
+    const allyCount = ch.squadCount || 12;
+    for (let s = 0; s < allyCount; s++) {
+      const lane = (s % 4) - 1.5;
+      const rank = Math.floor(s / 4);
       this.soldiers.spawnSquadmate({
-        x: playerSpawn.x - 4 + s * 4,
-        z: playerSpawn.z - 6,
+        x: playerSpawn.x + lane * 8.5,
+        z: playerSpawn.z - 6 - rank * 5.0,
+        squadIndex: s,
         getTerrainHeight: (x, z) => this.getTerrainHeight(x, z),
       });
     }
@@ -994,20 +1045,21 @@ export class WW2MapBuilder {
     const eCount = ch.enemyCount || 0;
     for (let e = 0; e < eCount; e++) {
       const t = (e + 1) / (eCount + 1);
-      let ex = (rand() - 0.5) * 48;
+      let ex = (rand() - 0.5) * 52;
       let ez = THREE.MathUtils.lerp(playerSpawn.z - 42, objectivePos.z + 6, t);
 
       if (ch.id === 4 && Math.abs(ez) < 28) {
-        ex = (rand() - 0.5) * 9; // Keep bridge defenders on bridge deck
+        ex = (rand() - 0.5) * 9;
       }
       if (ch.id === 13 && ez < -26) {
-        ex = (rand() - 0.5) * 24; // Inside Shtayner's concrete bunker halls!
+        ex = (rand() - 0.5) * 24;
       }
 
       this.soldiers.spawnEnemy({
         x: ex,
         z: ez,
-        hp: ch.id >= 11 ? 115 : 95,
+        classIndex: e,
+        hpOverride: ch.id >= 11 ? 115 : null,
         getTerrainHeight: (x, z) => this.getTerrainHeight(x, z),
       });
     }
@@ -1018,11 +1070,8 @@ export class WW2MapBuilder {
       bossUnit = this.soldiers.spawnEnemy({
         x: 0,
         z: -88,
-        modelKey: 'soldier_gebirgsjager',
-        weaponKey: 'wpn_mp40',
-        hp: 420,
+        hpOverride: 460,
         isBoss: true,
-        patrolRadius: 6,
         getTerrainHeight: (x, z) => this.getTerrainHeight(x, z),
       });
     }
