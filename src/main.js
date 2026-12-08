@@ -197,28 +197,21 @@ class WaleronWW2Game {
   }
 
   async boot() {
-    this.hud.showLoading(this.i18n.t('loadingTitle'), '');
-    this.hud.updateLoadingProgress(5);
+    // INSTANT SUB-SECOND MAIN MENU BOOT!
+    // Only initialize tiny 1.8 KB WASM physics binary (~5ms), show AAA Banner Menu IMMEDIATELY,
+    // and silently preload Chapter 1 & core assets in the background while player is in the menu!
     await this.wasm.init();
-
-    // Silently load core battlefield backdrop & bootcamp assets with sleek progress bar
-    const bootChapter = CAMPAIGN_CHAPTERS[0];
-    await this.assetManager.loadBatch(bootChapter.assets, (pct) => {
-      this.hud.updateLoadingProgress(Math.max(10, pct));
-    });
-
-    this._applyChapterAtmosphere(bootChapter);
-    this.mapBuilder.buildChapter(bootChapter);
-    this.yawObject.position.set(16, 6.2, 62);
-    this.yawObject.rotation.y = 0.28;
-    this.pitchObject.rotation.x = -0.07;
 
     this.hud.hideLoading();
     this.state = 'MENU';
     this.hud.showMainMenu();
 
-    // Silently preload remaining .glb assets in the background (zero UI clutter!)
-    this.assetManager.startSilentBackgroundPreload();
+    // Priority silent background preload (smallest core weapons & Ch.01 Poligon first!)
+    const priorityAssets = [
+      ...CAMPAIGN_CHAPTERS[0].assets,
+      ...CAMPAIGN_CHAPTERS[1].assets,
+    ];
+    this.assetManager.startSilentBackgroundPreload(priorityAssets);
 
     this.lastFrameTime = performance.now();
     requestAnimationFrame((t) => this._loop(t));
@@ -1170,14 +1163,7 @@ class WaleronWW2Game {
     this.sunLight.target.position.copy(this.yawObject.position);
 
     if (this.state === 'MENU') {
-      const t = now * 0.00022;
-      this.yawObject.position.x = Math.sin(t) * 18;
-      this.yawObject.position.z = 58 + Math.cos(t) * 12;
-      this.yawObject.rotation.y = Math.sin(t * 0.7) * 0.25;
-      this.wasm.step(dt, 0.8, 0.3, this.yawObject.position.x, this.yawObject.position.z, 44);
-      this.vehicles.update(dt, this.yawObject.position, null, (x, z) => this.mapBuilder.getTerrainHeight(x, z));
-      this._syncWasmParticlesToInstancedMesh();
-      this.renderer.render(this.scene, this.camera);
+      // Main Menu uses crisp full-screen waleron-banner.jpg — skip heavy 3D menu rendering so background GLB prefetch is 100% smooth & fast!
       return;
     }
 

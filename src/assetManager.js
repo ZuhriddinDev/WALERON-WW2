@@ -413,7 +413,7 @@ export class AssetManager {
     }
 
     let completed = 0;
-    const concurrency = 6;
+    const concurrency = 8;
     let cursor = 0;
 
     const worker = async () => {
@@ -431,20 +431,26 @@ export class AssetManager {
     await Promise.all(workers);
   }
 
-  startSilentBackgroundPreload() {
+  startSilentBackgroundPreload(priorityKeys = []) {
     if (this._prefetchRunning) return;
     this._prefetchRunning = true;
 
+    const ordered = [...new Set([...priorityKeys, ...ALL_ASSET_KEYS])].filter((k) => ASSET_MANIFEST[k]);
+    let idx = 0;
+
     const step = async () => {
-      const nextKey = ALL_ASSET_KEYS.find((k) => !this.cache.has(k) && !this.inFlight.has(k));
-      if (!nextKey) {
+      while (idx < ordered.length && (this.cache.has(ordered[idx]) || this.inFlight.has(ordered[idx]))) {
+        idx++;
+      }
+      if (idx >= ordered.length) {
         this._prefetchRunning = false;
         return;
       }
+      const nextKey = ordered[idx++];
       await this.loadAsset(nextKey);
-      setTimeout(step, 90);
+      setTimeout(step, 55);
     };
-    setTimeout(step, 600);
+    setTimeout(step, 250);
   }
 
   cloneAsset(key) {
