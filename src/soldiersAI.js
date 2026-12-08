@@ -9,20 +9,77 @@ import { resolveRigBones } from './assetManager.js';
 import { pickRandomFactionWeapon, WEAPON_CATALOG } from './weapons.js';
 
 const AXIS_ROLE_BLUEPRINTS = [
-  { role: 'rifleman', modelKey: 'soldier_axis_infantry', wpnCat: 'rifle', hp: 95, rpmDelay: 1.25, range: 95, dmg: 12 },
-  { role: 'smg', modelKey: 'soldier_axis_classic', wpnCat: 'smg', hp: 100, rpmDelay: 0.42, range: 68, dmg: 8 },
+  { role: 'rifleman', modelKey: 'soldier_axis_sniper', wpnCat: 'rifle', hp: 95, rpmDelay: 1.25, range: 95, dmg: 12 },
+  { role: 'smg', modelKey: 'soldier_axis_officer', wpnCat: 'smg', hp: 100, rpmDelay: 0.42, range: 68, dmg: 8 },
   { role: 'sniper', modelKey: 'soldier_axis_sniper', wpnCat: 'sniper', hp: 85, rpmDelay: 2.1, range: 150, dmg: 24 },
-  { role: 'heavy_mg', modelKey: 'soldier_axis_heavy_mg', wpnCat: 'lmg', hp: 135, rpmDelay: 0.26, range: 88, dmg: 9 },
-  { role: 'grenadier', modelKey: 'soldier_axis_infantry', wpnCat: 'smg', hp: 105, rpmDelay: 0.65, range: 72, dmg: 9, throwsGrenades: true, throwsSmoke: true },
+  { role: 'heavy_mg', modelKey: 'soldier_axis_officer', wpnCat: 'lmg', hp: 135, rpmDelay: 0.26, range: 88, dmg: 9 },
+  { role: 'grenadier', modelKey: 'soldier_axis_sniper', wpnCat: 'smg', hp: 105, rpmDelay: 0.65, range: 72, dmg: 9, throwsGrenades: true, throwsSmoke: true },
   { role: 'flamethrower', modelKey: 'soldier_axis_flamer', wpnCat: 'flamer', hp: 245, rpmDelay: 0.14, range: 16, dmg: 14, isFlamer: true },
 ];
 
 const ALLIED_ROLE_BLUEPRINTS = [
   { role: 'officer', modelKey: 'soldier_allied_officer', wpnCat: 'smg', hp: 120, rpmDelay: 0.55, throwsSmoke: true },
-  { role: 'rifleman', modelKey: 'soldier_allied_infantry', wpnCat: 'rifle', hp: 100, rpmDelay: 0.95, throwsGrenades: true },
-  { role: 'heavy_mg', modelKey: 'soldier_allied_mg', wpnCat: 'lmg', hp: 115, rpmDelay: 0.32 },
-  { role: 'smg', modelKey: 'soldier_allied_classic', wpnCat: 'smg', hp: 100, rpmDelay: 0.52, throwsSmoke: true },
+  { role: 'rifleman', modelKey: 'soldier_allied_officer', wpnCat: 'rifle', hp: 100, rpmDelay: 0.95, throwsGrenades: true },
+  { role: 'heavy_mg', modelKey: 'soldier_allied_officer', wpnCat: 'lmg', hp: 115, rpmDelay: 0.32 },
+  { role: 'smg', modelKey: 'soldier_allied_officer', wpnCat: 'smg', hp: 100, rpmDelay: 0.52, throwsSmoke: true },
 ];
+
+const _tmpV1 = new THREE.Vector3();
+const _tmpV2 = new THREE.Vector3();
+const _tmpQ1 = new THREE.Quaternion();
+const _tmpQ2 = new THREE.Quaternion();
+const _tmpQ3 = new THREE.Quaternion();
+const _tmpS1 = new THREE.Vector3();
+
+// Aims a bone's local +Y axis (bone->child direction) to match desiredDirWorld in character-root space
+function aimBoneWorldDir(bone, desiredDirWorld) {
+  if (!bone || !bone.parent) return;
+  bone.parent.updateMatrixWorld(true);
+  bone.updateMatrixWorld(true);
+  bone.getWorldQuaternion(_tmpQ1);
+  _tmpV1.set(0, 1, 0).applyQuaternion(_tmpQ1).normalize();
+  _tmpV2.copy(desiredDirWorld).normalize();
+  if (_tmpV1.dot(_tmpV2) < -0.999) {
+    _tmpQ2.setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI);
+  } else {
+    _tmpQ2.setFromUnitVectors(_tmpV1, _tmpV2);
+  }
+  _tmpQ2.multiply(_tmpQ1); // desired world quaternion
+  bone.parent.getWorldQuaternion(_tmpQ3).invert();
+  bone.quaternion.copy(_tmpQ3.multiply(_tmpQ2));
+  bone.updateMatrixWorld(true);
+}
+
+// Records a bone's posed quaternion and its parent-local equivalent of character +X/+Y/+Z axes
+function captureBonePoseBasis(bone) {
+  if (!bone || !bone.parent) return;
+  bone.parent.updateMatrixWorld(true);
+  bone.parent.getWorldQuaternion(_tmpQ1).invert();
+  bone.userData.poseQuat = bone.quaternion.clone();
+  bone.userData.posePos = bone.position.clone();
+  bone.userData.charX = new THREE.Vector3(1, 0, 0).applyQuaternion(_tmpQ1).normalize();
+  bone.userData.charY = new THREE.Vector3(0, 1, 0).applyQuaternion(_tmpQ1).normalize();
+  bone.userData.charZ = new THREE.Vector3(0, 0, 1).applyQuaternion(_tmpQ1).normalize();
+}
+
+// Applies a clean character-space axis rotation ON TOP of the bone's saved poseQuat (never corrupts rest bind!)
+function applyBoneCharRot(bone, rx = 0, ry = 0, rz = 0) {
+  if (!bone || !bone.userData?.poseQuat) return;
+  _tmpQ1.identity();
+  if (rx !== 0) {
+    _tmpQ2.setFromAxisAngle(bone.userData.charX, rx);
+    _tmpQ1.premultiply(_tmpQ2);
+  }
+  if (ry !== 0) {
+    _tmpQ2.setFromAxisAngle(bone.userData.charY, ry);
+    _tmpQ1.premultiply(_tmpQ2);
+  }
+  if (rz !== 0) {
+    _tmpQ2.setFromAxisAngle(bone.userData.charZ, rz);
+    _tmpQ1.premultiply(_tmpQ2);
+  }
+  bone.quaternion.copy(_tmpQ1).multiply(bone.userData.poseQuat);
+}
 
 export class SoldiersAIManager {
   constructor({ scene, assetManager, wasm, audio, vehicles, onDropLoot, onAiGrenade, onFlamePuff, onExplosion, onAllyFallen }) {
@@ -127,48 +184,83 @@ export class SoldiersAIManager {
 
     const group = new THREE.Group();
     const y = getTerrainHeight ? getTerrainHeight(x, z) : 0;
-    group.position.set(x, y, z);
 
     const body = cloned.object;
     if (isBoss) body.scale.multiplyScalar(1.1);
     group.add(body);
+    // Keep group at world origin (identity) while computing exact bone poses & hand-bone weapon mount!
+    group.updateMatrixWorld(true);
 
     const isRigged = Boolean(cloned.hasSkinnedMesh);
     const bones = isRigged ? resolveRigBones(body) : {};
+    const hasArmBones = Boolean(isRigged && bones.rightArm && bones.rightForeArm && bones.rightHand && bones.leftArm && bones.leftForeArm);
 
-    // Attach .GLB Weapon with clear, unmistakable 2-HANDED COMBAT GRIP on EVERY soldier!
+    // Attach .GLB Weapon directly to real RightHand bone with procedural 2-handed aiming stance!
     const wpnClone = this.assetManager.cloneAsset(weaponDef.assetKey);
+    const isPistol = weaponDef.weaponClass === 'pistol';
     let weaponRig = new THREE.Group();
     let muzzleFlash = null;
 
-    if (isRigged && bones.spine2) {
-      // Pose Mixamo skeleton arms forward into natural 2-handed chest aiming stance
-      const isPistol = weaponDef.weaponClass === 'pistol';
-      if (bones.rightShoulder) bones.rightShoulder.rotation.set(0, 0, -0.12);
-      if (bones.rightArm) bones.rightArm.rotation.set(1.15, 0.22, -0.25);
-      if (bones.rightForeArm) bones.rightForeArm.rotation.set(0.2, -0.65, 0.12);
-      if (bones.leftShoulder) bones.leftShoulder.rotation.set(0, 0, 0.12);
-      if (bones.leftArm) bones.leftArm.rotation.set(1.18, isPistol ? -0.25 : -0.48, 0.25);
-      if (bones.leftForeArm) bones.leftForeArm.rotation.set(0.2, isPistol ? 0.65 : 0.88, -0.1);
+    if (hasArmBones) {
+      // 1. Pose Right Arm & Right Forearm into shoulder-braced trigger grip (RightHand near z ~ 0.30, y ~ 1.32)
+      aimBoneWorldDir(bones.rightArm, new THREE.Vector3(-0.28, -0.62, 0.73));
+      aimBoneWorldDir(bones.rightForeArm, new THREE.Vector3(0.42, 0.44, 0.80));
+      group.updateMatrixWorld(true);
 
-      // Attach weapon cleanly in chest-forward space so gun ALWAYS points straight forward between both hands!
-      weaponRig.position.set(0.05, isBoss ? 1.38 : 1.28, 0.36);
+      // 2. Measure exact RightHand world position, then extend Left Arm + Left Forearm onto the rifle forend (~20cm ahead!)
+      const rhPos = new THREE.Vector3();
+      bones.rightHand.getWorldPosition(rhPos);
+      aimBoneWorldDir(bones.leftArm, new THREE.Vector3(-0.34, -0.14, 0.93));
+      group.updateMatrixWorld(true);
+
+      const lElbowPos = new THREE.Vector3();
+      bones.leftForeArm.getWorldPosition(lElbowPos);
+      const forendTarget = rhPos.clone().add(new THREE.Vector3(0.0, 0.015, isPistol ? 0.04 : 0.24));
+      const leftForeDir = forendTarget.sub(lElbowPos);
+      if (leftForeDir.lengthSq() > 0.0001) {
+        aimBoneWorldDir(bones.leftForeArm, leftForeDir);
+      }
+      group.updateMatrixWorld(true);
+
+      // 3. Attach weaponRig directly to bones.rightHand with exact world-scale & world-orientation compensation!
+      bones.rightHand.getWorldQuaternion(_tmpQ1);
+      bones.rightHand.getWorldScale(_tmpS1);
+      const invScale = 1 / Math.max(0.001, _tmpS1.x);
+      weaponRig.scale.setScalar(invScale);
+      // Cancel RightHand's bone roll so weaponRig's +Z points straight forward (+Z) and +Y points straight up (+Y)
+      weaponRig.quaternion.copy(_tmpQ1).invert();
+      weaponRig.position.set(0, 0, 0);
+
       if (wpnClone) {
         const gun = wpnClone.object;
-        gun.scale.setScalar(0.92);
+        gun.scale.setScalar(0.94);
+        // Normalized weapons point muzzle toward -Z; rotate Y by PI so muzzle points +Z (forward)
         gun.rotation.set(0, Math.PI, 0);
-        gun.position.set(0, 0, 0.12);
+        // Place grip/receiver right in RightHand palm so forend extends straight through LeftHand!
+        gun.position.set(0, 0.025, isPistol ? 0.07 : 0.17);
         weaponRig.add(gun);
       }
-      group.add(weaponRig);
+      bones.rightHand.add(weaponRig);
+
+      // 4. Save clean combat pose basis for all animated bones (legs, spine, arms, hips)
+      for (const bk of ['hips', 'spine', 'spine1', 'spine2', 'rightArm', 'rightForeArm', 'leftArm', 'leftForeArm', 'leftUpLeg', 'leftLeg', 'rightUpLeg', 'rightLeg']) {
+        if (bones[bk]) captureBonePoseBasis(bones[bk]);
+      }
+
+      // Muzzle flash mounted directly on weaponRig at real barrel tip!
+      muzzleFlash = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.11, 0),
+        new THREE.MeshBasicMaterial({ color: classDef.isFlamer ? 0xff7b1c : 0xffe07a, transparent: true, opacity: 0 })
+      );
+      muzzleFlash.position.set(0, 0.05, isPistol ? 0.28 : 0.66);
+      weaponRig.add(muzzleFlash);
     } else {
-      // Full Shoulder-to-Hand 2-Handed Combat Arm Rig for static soldier models
+      // Full Shoulder-to-Hand 2-Handed Combat Arm Rig for static (0-bone) soldier models
       weaponRig.position.set(0.05, isBoss ? 1.38 : 1.27, 0.34);
       const sleeveColor = faction === 'axis' ? (isBoss ? 0x2f3136 : 0x454f48) : 0x626348;
       const sleeveMat = new THREE.MeshStandardMaterial({ color: sleeveColor, roughness: 0.85, flatShading: true });
       const gloveMat = new THREE.MeshStandardMaterial({ color: 0x362a21, roughness: 0.8, flatShading: true });
 
-      // Right upper arm + forearm + gloved grip hand
       const rUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.044, 0.26, 6), sleeveMat);
       rUpper.position.set(0.20, 0.06, -0.22);
       rUpper.rotation.set(0.65, 0, -0.22);
@@ -178,7 +270,6 @@ export class SoldiersAIManager {
       const rHand = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.075, 0.085), gloveMat);
       rHand.position.set(0.02, -0.045, 0.03);
 
-      // Left upper arm + forearm + gloved barrel-support hand
       const lUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.044, 0.26, 6), sleeveMat);
       lUpper.position.set(-0.24, 0.05, -0.20);
       lUpper.rotation.set(0.75, 0, 0.26);
@@ -197,15 +288,17 @@ export class SoldiersAIManager {
         weaponRig.add(gun);
       }
       group.add(weaponRig);
+
+      muzzleFlash = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.11, 0),
+        new THREE.MeshBasicMaterial({ color: classDef.isFlamer ? 0xff7b1c : 0xffe07a, transparent: true, opacity: 0 })
+      );
+      muzzleFlash.position.set(0.06, 1.28, 0.92);
+      group.add(muzzleFlash);
     }
 
-    // Muzzle flash sprite (and glowing orange flame light for Flamethrower Trooper!)
-    muzzleFlash = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.11, 0),
-      new THREE.MeshBasicMaterial({ color: classDef.isFlamer ? 0xff7b1c : 0xffe07a, transparent: true, opacity: 0 })
-    );
-    muzzleFlash.position.set(0.06, 1.28, 0.92);
-    group.add(muzzleFlash);
+    // Move soldier group to final battlefield spawn coordinates AFTER bone posing & weapon mount
+    group.position.set(x, y, z);
 
     let flameLight = null;
     if (classDef.isFlamer) {
@@ -233,8 +326,10 @@ export class SoldiersAIManager {
       weaponDef,
       isBoss,
       isFlamer: Boolean(classDef.isFlamer),
-      isRigged,
+      isRigged: hasArmBones,
       bones,
+      crouchLerp: 0,
+      strideLerp: 0,
       squadIndex,
       classDef,
       group,
@@ -423,29 +518,41 @@ export class SoldiersAIManager {
   }
 
   _animateSoldierRig(u, dt, isMoving) {
-    // Skeletal Mixamo animation OR clean procedural body locomotion + hit flinch + crouch!
-    if (u.isRigged && u.bones.hips) {
+    // Real skeletal bone animation (pose-relative character-space rotations — NEVER corrupts bind pose!)
+    if (u.isRigged && u.bones.hips && u.bones.rightArm) {
       const b = u.bones;
-      if (isMoving) {
-        u.walkPhase += dt * 9.5;
-        const swing = Math.sin(u.walkPhase) * 0.55;
-        if (b.leftUpLeg) b.leftUpLeg.rotation.x = swing;
-        if (b.rightUpLeg) b.rightUpLeg.rotation.x = -swing;
-        if (b.leftLeg) b.leftLeg.rotation.x = Math.max(0, -swing * 0.8);
-        if (b.rightLeg) b.rightLeg.rotation.x = Math.max(0, swing * 0.8);
-        if (b.spine) b.spine.rotation.y = Math.sin(u.walkPhase) * 0.06;
-      } else {
-        if (b.leftUpLeg) b.leftUpLeg.rotation.x = THREE.MathUtils.lerp(b.leftUpLeg.rotation.x, u.crouching ? -0.65 : 0, dt * 8);
-        if (b.rightUpLeg) b.rightUpLeg.rotation.x = THREE.MathUtils.lerp(b.rightUpLeg.rotation.x, u.crouching ? -0.65 : 0, dt * 8);
-        if (b.leftLeg) b.leftLeg.rotation.x = THREE.MathUtils.lerp(b.leftLeg.rotation.x, u.crouching ? 1.15 : 0, dt * 8);
-        if (b.rightLeg) b.rightLeg.rotation.x = THREE.MathUtils.lerp(b.rightLeg.rotation.x, u.crouching ? 1.15 : 0, dt * 8);
+      u.crouchLerp = THREE.MathUtils.lerp(u.crouchLerp, u.crouching ? 1 : 0, Math.min(1, dt * 9));
+      u.strideLerp = THREE.MathUtils.lerp(u.strideLerp, isMoving ? 1 : 0, Math.min(1, dt * 10));
+      u.walkPhase += dt * (isMoving ? 9.6 : 1.8);
+
+      const swing = Math.sin(u.walkPhase) * 0.62 * u.strideLerp;
+      const crouchThigh = -0.68 * u.crouchLerp;
+      const crouchKnee = 1.18 * u.crouchLerp;
+
+      // Leg stride: negative charX swings thigh forward (+Z), positive charX bends knee backward (-Z)
+      applyBoneCharRot(b.leftUpLeg, crouchThigh - swing, 0, 0);
+      applyBoneCharRot(b.rightUpLeg, crouchThigh + swing, 0, 0);
+      applyBoneCharRot(b.leftLeg, crouchKnee + Math.max(0, swing * 0.95), 0, 0);
+      applyBoneCharRot(b.rightLeg, crouchKnee + Math.max(0, -swing * 0.95), 0, 0);
+
+      // Subtle hip bounce on walk + drop height on crouch
+      if (b.hips.userData?.posePos) {
+        const dropY = -0.18 * u.crouchLerp + Math.abs(Math.sin(u.walkPhase)) * 0.025 * u.strideLerp;
+        b.hips.position.copy(b.hips.userData.posePos).addScaledVector(b.hips.userData.charY, dropY);
       }
-      if (b.spine1) {
-        const flinchPitch = u.flinchTimer > 0 ? -0.25 : u.crouching ? 0.24 : 0;
-        b.spine1.rotation.x = THREE.MathUtils.lerp(b.spine1.rotation.x, flinchPitch - u.recoilKick * 0.8, dt * 14);
-      }
-      u.weaponRig.position.y = u.crouching ? 1.0 : u.isBoss ? 1.38 : 1.28;
-      u.weaponRig.position.z = 0.36 - u.recoilKick;
+
+      // Spine twist on stride + crouch lean + hit flinch + firing recoil
+      const breath = Math.sin(u.walkPhase) * 0.025 * (1 - u.strideLerp);
+      const flinchPitch = u.flinchTimer > 0 ? -0.26 : 0;
+      const recoilPitch = -u.recoilKick * 2.2;
+      applyBoneCharRot(b.spine, 0.16 * u.crouchLerp, Math.sin(u.walkPhase) * 0.09 * u.strideLerp, 0);
+      applyBoneCharRot(b.spine1, flinchPitch + recoilPitch * 0.5, 0, 0);
+      applyBoneCharRot(b.spine2, breath + recoilPitch * 0.5, 0, 0);
+
+      // Subtle combat arm sway + real firing recoil on both aiming arms (weapon is child of RightHand!)
+      const armBob = Math.sin(u.walkPhase * 2) * 0.035 * u.strideLerp + breath;
+      applyBoneCharRot(b.rightArm, recoilPitch * 1.4 + armBob, 0, 0);
+      applyBoneCharRot(b.leftArm, recoilPitch * 1.4 + armBob, 0, 0);
     } else {
       const targetScaleY = u.crouching ? 0.78 : 1.0;
       u.body.scale.y = THREE.MathUtils.lerp(u.body.scale.y, targetScaleY * (u.isBoss ? 1.1 : 1), Math.min(1, dt * 8));
@@ -499,9 +606,20 @@ export class SoldiersAIManager {
         if (u.dead) {
           if (u.deathFall < 1.52) {
             u.deathFall = Math.min(1.52, u.deathFall + dt * 5.8);
+            const t = u.deathFall / 1.52;
             u.body.rotation.x = -u.deathFall;
-            if (!u.isRigged) u.weaponRig.visible = false;
             u.body.position.y = 0.12;
+            if (u.isRigged && u.bones.rightArm) {
+              // Collapse limbs naturally on death
+              applyBoneCharRot(u.bones.rightArm, 0.75 * t, 0, -0.55 * t);
+              applyBoneCharRot(u.bones.leftArm, 0.70 * t, 0, 0.65 * t);
+              applyBoneCharRot(u.bones.leftUpLeg, -0.25 * t, 0, 0.15 * t);
+              applyBoneCharRot(u.bones.rightUpLeg, -0.18 * t, 0, -0.15 * t);
+              applyBoneCharRot(u.bones.leftLeg, 0.45 * t, 0, 0);
+              applyBoneCharRot(u.bones.rightLeg, 0.35 * t, 0, 0);
+            } else {
+              u.weaponRig.visible = false;
+            }
           }
           continue;
         }

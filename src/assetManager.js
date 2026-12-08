@@ -308,7 +308,8 @@ export class AssetManager {
       }
       child.castShadow = castShadows;
       child.receiveShadow = !isWeapon;
-      child.frustumCulled = true;
+      // Never frustum-cull SkinnedMesh because procedural bone poses move vertices outside bind-pose bounds
+      child.frustumCulled = !child.isSkinnedMesh;
     });
 
     let aligned = rawScene;
@@ -365,6 +366,22 @@ export class AssetManager {
 
     pivotRoot.updateMatrixWorld(true);
 
+    // Collect real skeleton metadata for rigged characters
+    let boneNames = [];
+    if (hasSkinnedMesh) {
+      const seenBones = new Set();
+      pivotRoot.traverse((obj) => {
+        if (obj.isSkinnedMesh && obj.skeleton?.bones) {
+          for (const b of obj.skeleton.bones) {
+            if (!seenBones.has(b.name)) {
+              seenBones.add(b.name);
+              boneNames.push(b.name);
+            }
+          }
+        }
+      });
+    }
+
     return {
       key,
       spec,
@@ -376,6 +393,7 @@ export class AssetManager {
       },
       animations: gltf.animations || [],
       hasSkinnedMesh,
+      boneNames,
       meshCount,
     };
   }
@@ -456,12 +474,19 @@ export class AssetManager {
   cloneAsset(key) {
     const entry = this.cache.get(key);
     if (!entry) return null;
+    // CRITICAL: Always use SkeletonUtils.clone() for rigged/skinned characters so each instance has an independent skeleton!
     const clone = entry.hasSkinnedMesh ? SkeletonUtils.clone(entry.root) : entry.root.clone(true);
+    if (entry.hasSkinnedMesh) {
+      clone.traverse((c) => {
+        if (c.isSkinnedMesh) c.frustumCulled = false;
+      });
+    }
     return {
       object: clone,
       dimensions: { ...entry.dimensions },
       animations: entry.animations,
       hasSkinnedMesh: entry.hasSkinnedMesh,
+      boneNames: entry.boneNames || [],
       spec: entry.spec,
     };
   }
@@ -470,33 +495,57 @@ export class AssetManager {
 export function resolveRigBones(root) {
   const bones = {};
   const matchers = [
-    ['hips', /hips$/i],
-    ['spine', /spine$/i],
-    ['spine1', /spine1$/i],
-    ['spine2', /spine2$|chest$/i],
-    ['head', /head$/i],
-    ['leftShoulder', /leftshoulder$/i],
-    ['leftArm', /leftarm$|leftupperarm$/i],
-    ['leftForeArm', /leftforearm$|leftlowerarm$/i],
-    ['leftHand', /lefthand$/i],
-    ['rightShoulder', /rightshoulder$/i],
-    ['rightArm', /rightarm$|rightupperarm$/i],
-    ['rightForeArm', /rightforearm$|rightlowerarm$/i],
-    ['rightHand', /righthand$/i],
-    ['leftUpLeg', /leftupleg$|leftthigh$/i],
-    ['leftLeg', /leftleg$|leftshin$/i],
-    ['rightUpLeg', /rightupleg$|rightthigh$/i],
-    ['rightLeg', /rightleg$|rightshin$/i],
+    ['hips', /^(hips|pelvis|root)$/i],
+    ['spine', /^(spine|spine_01)$/i],
+    ['spine1', /^(spine1|spine_02)$/i],
+    ['spine2', /^(spine2|spine_03|chest|upperchest)$/i],
+    ['neck', /^neck$/i],
+    ['head', /^head$/i],
+    ['leftShoulder', /^(leftshoulder|shoulder_l|clavicle_l|l_shoulder|shoulder\.l)$/i],
+    ['leftArm', /^(leftarm|leftupperarm|upperarm_l|upper_arm\.l|arm_l|l_upperarm)$/i],
+    ['leftForeArm', /^(leftforearm|leftlowerarm|lowerarm_l|forearm\.l|forearm_l|l_forearm)$/i],
+    ['leftHand', /^(lefthand|hand_l|hand\.l|l_hand)$/i],
+    ['rightShoulder', /^(rightshoulder|shoulder_r|clavicle_r|r_shoulder|shoulder\.r)$/i],
+    ['rightArm', /^(rightarm|rightupperarm|upperarm_r|upper_arm\.r|arm_r|r_upperarm)$/i],
+    ['rightForeArm', /^(rightforearm|rightlowerarm|lowerarm_r|forearm\.r|forearm_r|r_forearm)$/i],
+    ['rightHand', /^(righthand|hand_r|hand\.r|r_hand)$/i],
+    ['leftUpLeg', /^(leftupleg|leftthigh|thigh_l|thigh\.l|l_thigh)$/i],
+    ['leftLeg', /^(leftleg|leftshin|leftcalf|calf_l|shin\.l|shin_l|l_calf)$/i],
+    ['leftFoot', /^(leftfoot|foot_l|foot\.l|l_foot)$/i],
+    ['rightUpLeg', /^(rightupleg|rightthigh|thigh_r|thigh\.r|r_thigh)$/i],
+    ['rightLeg', /^(rightleg|rightshin|rightcalf|calf_r|shin\.r|shin_r|r_calf)$/i],
+    ['rightFoot', /^(rightfoot|foot_r|foot\.r|r_foot)$/i],
   ];
 
+  // Prefer actual SkinnedMesh.skeleton.bones so we ALWAYS rotate the live bound bones
+  const bonePool = [];
+  const seen = new Set();
   root.traverse((obj) => {
-    if (!obj.isBone) return;
-    const cleanName = obj.name.replace(/^mixamorig:?/i, '');
+    if (obj.isSkinnedMesh && obj.skeleton?.bones) {
+      for (const b of obj.skeleton.bones) {
+        if (!seen.has(b)) {
+          seen.add(b);
+          bonePool.push(b);
+        }
+      }
+    }
+  });
+  if (bonePool.length === 0) {
+    root.traverse((obj) => {
+      if (obj.isBone && !seen.has(obj)) {
+        seen.add(obj);
+        bonePool.push(obj);
+      }
+    });
+  }
+
+  for (const obj of bonePool) {
+    const cleanName = obj.name.replace(/^(mixamorig|armature|bip01|valvebiped)[:._ -]*/i, '');
     for (const [key, rx] of matchers) {
       if (!bones[key] && rx.test(cleanName)) {
         bones[key] = obj;
       }
     }
-  });
+  }
   return bones;
 }
