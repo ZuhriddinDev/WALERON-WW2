@@ -136,59 +136,62 @@ export class SoldiersAIManager {
     const isRigged = Boolean(cloned.hasSkinnedMesh);
     const bones = isRigged ? resolveRigBones(body) : {};
 
-    // Attach .GLB Weapon!
-    // If rigged Mixamo skeleton -> socket directly into RightHand bone & pose both arms into 2-handed grip!
-    // Otherwise -> mount clean shoulder-height 2-handed combat rig!
+    // Attach .GLB Weapon with clear, unmistakable 2-HANDED COMBAT GRIP on EVERY soldier!
     const wpnClone = this.assetManager.cloneAsset(weaponDef.assetKey);
     let weaponRig = new THREE.Group();
     let muzzleFlash = null;
 
-    if (isRigged && bones.rightHand) {
-      body.updateMatrixWorld(true);
-      const boneWorldScale = new THREE.Vector3();
-      bones.rightHand.getWorldScale(boneWorldScale);
-      const invS = 1 / Math.max(0.0005, boneWorldScale.x);
+    if (isRigged && bones.spine2) {
+      // Pose Mixamo skeleton arms forward into natural 2-handed chest aiming stance
+      const isPistol = weaponDef.weaponClass === 'pistol';
+      if (bones.rightShoulder) bones.rightShoulder.rotation.set(0, 0, -0.12);
+      if (bones.rightArm) bones.rightArm.rotation.set(1.15, 0.22, -0.25);
+      if (bones.rightForeArm) bones.rightForeArm.rotation.set(0.2, -0.65, 0.12);
+      if (bones.leftShoulder) bones.leftShoulder.rotation.set(0, 0, 0.12);
+      if (bones.leftArm) bones.leftArm.rotation.set(1.18, isPistol ? -0.25 : -0.48, 0.25);
+      if (bones.leftForeArm) bones.leftForeArm.rotation.set(0.2, isPistol ? 0.65 : 0.88, -0.1);
 
-      weaponRig.scale.setScalar(invS);
+      // Attach weapon cleanly in chest-forward space so gun ALWAYS points straight forward between both hands!
+      weaponRig.position.set(0.05, isBoss ? 1.38 : 1.28, 0.36);
       if (wpnClone) {
         const gun = wpnClone.object;
-        gun.scale.setScalar(0.95);
+        gun.scale.setScalar(0.92);
         gun.rotation.set(0, Math.PI, 0);
-        gun.position.set(0, 0.04, 0.16);
+        gun.position.set(0, 0, 0.12);
         weaponRig.add(gun);
       }
-      bones.rightHand.add(weaponRig);
-
-      // Pose Mixamo arms into natural 2-handed rifle/flamethrower aiming posture!
-      const isPistol = weaponDef.weaponClass === 'pistol';
-      if (bones.rightArm) bones.rightArm.rotation.set(0.85, 0.18, -0.35);
-      if (bones.rightForeArm) bones.rightForeArm.rotation.set(0.15, -0.45, 0.12);
-      if (!isPistol) {
-        if (bones.leftArm) bones.leftArm.rotation.set(0.92, -0.42, 0.35);
-        if (bones.leftForeArm) bones.leftForeArm.rotation.set(0.15, 0.78, -0.1);
-      }
+      group.add(weaponRig);
     } else {
-      weaponRig.position.set(0.06, isBoss ? 1.38 : 1.24, 0.28);
-      const sleeveColor = faction === 'axis' ? (isBoss ? 0x2f3136 : 0x454f48) : 0x566041;
+      // Full Shoulder-to-Hand 2-Handed Combat Arm Rig for static soldier models
+      weaponRig.position.set(0.05, isBoss ? 1.38 : 1.27, 0.34);
+      const sleeveColor = faction === 'axis' ? (isBoss ? 0x2f3136 : 0x454f48) : 0x626348;
       const sleeveMat = new THREE.MeshStandardMaterial({ color: sleeveColor, roughness: 0.85, flatShading: true });
       const gloveMat = new THREE.MeshStandardMaterial({ color: 0x362a21, roughness: 0.8, flatShading: true });
 
-      const rArm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.28), sleeveMat);
-      rArm.position.set(0.14, -0.06, -0.1);
-      rArm.rotation.y = -0.35;
-      const rHand = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.09), gloveMat);
-      rHand.position.set(0.04, -0.05, 0.01);
+      // Right upper arm + forearm + gloved grip hand
+      const rUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.044, 0.26, 6), sleeveMat);
+      rUpper.position.set(0.20, 0.06, -0.22);
+      rUpper.rotation.set(0.65, 0, -0.22);
+      const rFore = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.038, 0.28, 6), sleeveMat);
+      rFore.position.set(0.13, -0.04, -0.06);
+      rFore.rotation.set(Math.PI * 0.45, 0, -0.45);
+      const rHand = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.075, 0.085), gloveMat);
+      rHand.position.set(0.02, -0.045, 0.03);
 
-      const lArm = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.085, 0.34), sleeveMat);
-      lArm.position.set(-0.14, -0.07, 0.04);
-      lArm.rotation.y = 0.58;
-      const lHand = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.09), gloveMat);
-      lHand.position.set(-0.02, -0.05, 0.2);
+      // Left upper arm + forearm + gloved barrel-support hand
+      const lUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.044, 0.26, 6), sleeveMat);
+      lUpper.position.set(-0.24, 0.05, -0.20);
+      lUpper.rotation.set(0.75, 0, 0.26);
+      const lFore = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.036, 0.34, 6), sleeveMat);
+      lFore.position.set(-0.13, -0.05, 0.05);
+      lFore.rotation.set(Math.PI * 0.46, 0, 0.62);
+      const lHand = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.072, 0.088), gloveMat);
+      lHand.position.set(-0.015, -0.048, 0.21);
 
-      weaponRig.add(rArm, rHand, lArm, lHand);
+      weaponRig.add(rUpper, rFore, rHand, lUpper, lFore, lHand);
       if (wpnClone) {
         const gun = wpnClone.object;
-        gun.scale.setScalar(0.86);
+        gun.scale.setScalar(0.90);
         gun.position.set(0, 0, 0.14);
         gun.rotation.y = Math.PI;
         weaponRig.add(gun);
@@ -441,6 +444,8 @@ export class SoldiersAIManager {
         const flinchPitch = u.flinchTimer > 0 ? -0.25 : u.crouching ? 0.24 : 0;
         b.spine1.rotation.x = THREE.MathUtils.lerp(b.spine1.rotation.x, flinchPitch - u.recoilKick * 0.8, dt * 14);
       }
+      u.weaponRig.position.y = u.crouching ? 1.0 : u.isBoss ? 1.38 : 1.28;
+      u.weaponRig.position.z = 0.36 - u.recoilKick;
     } else {
       const targetScaleY = u.crouching ? 0.78 : 1.0;
       u.body.scale.y = THREE.MathUtils.lerp(u.body.scale.y, targetScaleY * (u.isBoss ? 1.1 : 1), Math.min(1, dt * 8));

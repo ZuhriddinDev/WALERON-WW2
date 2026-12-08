@@ -1,6 +1,6 @@
 // src/hud.js
-// AAA Main Menu, Dedicated Campaign War-Room, Categorized Settings, Silent Loading Screen,
-// Call of Duty Regenerating Blood Vignette (NO HP Bar!), Grenade Warning & Tactical Bracketed HUD
+// AA WWII Command War-Room (Spoiler-Free Classified Dossiers!), Tabbed Brass/Steel Settings Console,
+// Silent Loading, Call of Duty Regenerating Blood Vignette, TAB 5s Waypoint, & Upgraded Tactical Weapon HUD
 
 import * as THREE from 'three';
 
@@ -10,6 +10,7 @@ const WEAPON_SILHOUETTES = {
   sniper: '<path d="M4 19l22-3h30l8-3h68v3H90v3H56l-8 4H25L8 29H3l3-10z M48 9h34v3H48z M55 12h3v3h-3z M73 12h3v3h-3z"/>',
   lmg: '<path d="M5 17h26l6-4h48v-6h6v6h40v4H96l8 12h-5l-7-12H58l-5 10h-8l3-10H26L10 27H4z"/>',
   at_rifle: '<path d="M2 18h28l6-3h98v3H96l9 13h-4l-8-13H50l-5 9h-7l3-9H22L8 27H2z"/>',
+  flamer: '<path d="M6 16h38v-6h18v6h46l10 3v4H96v-2H52l-6 9h-9l4-9H18l-8 6H6z"/>',
   pistol: '<path d="M26 9h56v7H54l-4 5v10H38l4-13h-8l-8-5z"/>',
 };
 
@@ -28,9 +29,12 @@ export class TacticalHUD {
     this.fov = Number(localStorage.getItem('waleron_fov') || 74);
     this.sensitivity = Number(localStorage.getItem('waleron_sens') || 1.0);
 
+    this.selectedChapterId = Math.min(13, Math.max(1, this.unlockedMax));
+    this.settingsTab = 'graphics';
+
     this.radioTimeout = null;
     this.hitmarkerTimeout = null;
-    this.objectiveRevealTimer = 5.0; // Call of Duty TAB 5-second objective + waypoint reveal!
+    this.objectiveRevealTimer = 5.0;
     this._projVec = new THREE.Vector3();
 
     this._cacheElements();
@@ -84,13 +88,18 @@ export class TacticalHUD {
     this.elSlot1 = document.getElementById('hud-slot-1');
     this.elSlot2 = document.getElementById('hud-slot-2');
     this.elW1Name = document.getElementById('hud-w1-name');
+    this.elW1Mode = document.getElementById('hud-w1-mode');
     this.elW1Svg = document.getElementById('hud-w1-svg');
     this.elW1Mag = document.getElementById('hud-w1-mag');
     this.elW1Res = document.getElementById('hud-w1-res');
+    this.elW1Bar = document.getElementById('hud-w1-bar');
+
     this.elW2Name = document.getElementById('hud-w2-name');
+    this.elW2Mode = document.getElementById('hud-w2-mode');
     this.elW2Svg = document.getElementById('hud-w2-svg');
     this.elW2Mag = document.getElementById('hud-w2-mag');
     this.elW2Res = document.getElementById('hud-w2-res');
+    this.elW2Bar = document.getElementById('hud-w2-bar');
     this.elAmmoWarn = document.getElementById('hud-ammo-warn');
   }
 
@@ -107,12 +116,10 @@ export class TacticalHUD {
       this.audio.ensureInit();
       this.openWarRoom();
     });
-
     document.getElementById('btn-settings').addEventListener('click', () => {
       this.audio.ensureInit();
       this.openSettings();
     });
-
     document.getElementById('btn-controls').addEventListener('click', () => {
       this.audio.ensureInit();
       this.openControls();
@@ -121,12 +128,10 @@ export class TacticalHUD {
     this.btnModalPrimary.addEventListener('click', () => {
       if (this._modalPrimaryAction) this._modalPrimaryAction();
     });
-
     document.getElementById('btn-modal-restart').addEventListener('click', () => {
       this.hideModal();
       this.cb.onRestartChapter();
     });
-
     document.getElementById('btn-modal-menu').addEventListener('click', () => {
       this.hideModal();
       this.cb.onReturnMainMenu();
@@ -138,9 +143,7 @@ export class TacticalHUD {
     document.querySelectorAll('.lang-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.lang === this.i18n.lang);
     });
-    document.getElementById('load-studio').textContent = t('studio');
     document.getElementById('load-status-lbl').textContent = t('loadingTitle');
-    document.getElementById('ui-studio').textContent = t('studio');
     document.getElementById('ui-subtitle').textContent = t('subtitle');
     document.getElementById('btn-campaign').textContent = t('campaignBtn');
     document.getElementById('btn-settings').textContent = t('settingsBtn');
@@ -154,16 +157,37 @@ export class TacticalHUD {
     this.elSubOverlay.classList.add('hidden');
   }
 
+  // AA WWII SPOILER-FREE CAMPAIGN WAR-ROOM (Classified Dossiers for Locked Chapters!)
   openWarRoom() {
     const t = (k) => this.i18n.t(k);
-    const cardsHtml = this.chapters
+    const lang = this.i18n.lang;
+    const classifiedWord = lang === 'RU' ? 'СЕКРЕТНО' : lang === 'EN' ? 'CLASSIFIED' : 'MAXFIY OPERATSIYA';
+    const stampOpen = lang === 'RU' ? 'ДОСТУП ОТКРЫТ' : lang === 'EN' ? 'DEPLOY READY' : 'OPERATSIYA OCHIQ';
+    const stampLocked = lang === 'RU' ? 'СОВЕРШЕННО СЕКРЕТНО' : lang === 'EN' ? 'TOP SECRET' : 'MAXFIY • YOPILGAN';
+    const deployText = lang === 'RU' ? 'НАЧАТЬ ОПЕРАЦИЮ' : lang === 'EN' ? 'LAUNCH OPERATION' : 'OPERATSIYANI BOSHLASH';
+    const lockedBrief =
+      lang === 'RU'
+        ? 'Данные разведки засекречены. Завершите предыдущую операцию фронта, чтобы расшифровать это досье.'
+        : lang === 'EN'
+        ? 'Intelligence dossier is currently redacted. Complete the previous frontline operation to declassify this mission.'
+        : 'Razvedka hujjati maxfiylashtirilgan. Ushbu operatsiya tafsilotlarini ochish uchun oldingi front vazifasini bajaring.';
+
+    const selCh = this.chapters.find((c) => c.id === this.selectedChapterId) || this.chapters[0];
+    const selUnlocked = this.unlockAll || selCh.id <= this.unlockedMax;
+
+    const listHtml = this.chapters
       .map((ch) => {
-        const unlocked = this.unlockAll || ch.id <= this.unlockedMax;
+        const isUnlocked = this.unlockAll || ch.id <= this.unlockedMax;
+        const isSel = ch.id === selCh.id;
         return `
-          <div class="chapter-card ${unlocked ? '' : 'locked'}" data-chid="${ch.id}">
-            <div class="ch-num">CH.${String(ch.id).padStart(2, '0')} • ${ch.year}</div>
-            <div class="ch-name">${this.i18n.pick(ch.title)}</div>
-            <div class="ch-meta">${ch.mapSize}m × ${ch.mapSize}m • ${this.i18n.pick(ch.location)}</div>
+          <div class="op-item ${isSel ? 'selected' : ''} ${isUnlocked ? '' : 'classified'}" data-chid="${ch.id}">
+            <div class="op-code">
+              <span>OP-${String(ch.id).padStart(2, '0')} • ${ch.year.split('•')[0].trim()}</span>
+              <span>${isUnlocked ? '●' : '🔒'}</span>
+            </div>
+            <div class="op-name">
+              ${isUnlocked ? this.i18n.pick(ch.title) : `<span class="redacted-bar">████████████</span> (${classifiedWord})`}
+            </div>
           </div>
         `;
       })
@@ -171,116 +195,182 @@ export class TacticalHUD {
 
     this.elSubContent.innerHTML = `
       <div class="panel-header">
-        <div>
-          <div class="panel-title">${t('warRoomTitle')}</div>
+        <div class="panel-title-wrap">
+          <span class="panel-kicker">ALLIED HIGH COMMAND // 1941–1945</span>
+          <span class="panel-title">${t('warRoomTitle')}</span>
         </div>
         <div style="display:flex; align-items:center; gap:14px;">
-          <label style="font-size:12px; display:flex; align-items:center; gap:7px; cursor:pointer; color:#d7e0c8;">
+          <label style="font-size:11px; font-family:Consolas,monospace; display:flex; align-items:center; gap:7px; cursor:pointer; color:#cdd6c0;">
             <input type="checkbox" id="chk-unlock-all" ${this.unlockAll ? 'checked' : ''} />
             ${t('unlockAllLabel')}
           </label>
-          <button class="mil-btn primary" id="btn-warroom-continue" style="padding:8px 16px; font-size:12px;">
-            ${t('continueBtn')} (CH.${String(this.unlockedMax).padStart(2, '0')})
-          </button>
           <button class="close-btn" id="btn-sub-close">${t('closeBtn')}</button>
         </div>
       </div>
-      <div class="chapters-grid">${cardsHtml}</div>
+
+      <div class="warroom-split">
+        <div class="ops-list">${listHtml}</div>
+
+        <div class="dossier-panel">
+          <div class="dossier-stamp ${selUnlocked ? 'stamp-open' : 'stamp-secret'}">
+            ${selUnlocked ? stampOpen : stampLocked}
+          </div>
+          <div>
+            <div class="dossier-year">OPERATION #${String(selCh.id).padStart(2, '0')} // ${selUnlocked ? selCh.year : '194X • [REDACTED]'}</div>
+            <div class="dossier-title">
+              ${selUnlocked ? this.i18n.pick(selCh.title) : `<span class="redacted-bar" style="font-size:20px;">██████████████</span>`}
+            </div>
+            <div class="dossier-meta-row">
+              <span>SECTOR: ${selUnlocked ? this.i18n.pick(selCh.location) : '████████'}</span>
+              <span>|</span>
+              <span>MAP: ${selCh.mapSize}m × ${selCh.mapSize}m</span>
+            </div>
+            <div class="dossier-brief">
+              ${selUnlocked ? this.i18n.pick(selCh.briefing) : lockedBrief}
+            </div>
+          </div>
+
+          <div class="dossier-actions">
+            ${
+              selUnlocked
+                ? `<button class="mil-btn primary" id="btn-deploy-op" style="min-width:260px; text-align:center;">${deployText}</button>`
+                : `<button class="mil-btn" disabled style="opacity:0.45; cursor:not-allowed;">${stampLocked}</button>`
+            }
+          </div>
+        </div>
+      </div>
     `;
     this.elSubOverlay.classList.remove('hidden');
 
     document.getElementById('btn-sub-close').addEventListener('click', () => this.closeSubscreen());
-    document.getElementById('btn-warroom-continue').addEventListener('click', () => {
-      this.closeSubscreen();
-      this.cb.onStartChapter(Math.min(13, Math.max(1, this.unlockedMax)));
-    });
     document.getElementById('chk-unlock-all').addEventListener('change', (e) => {
       this.unlockAll = e.target.checked;
       localStorage.setItem('waleron_unlock_all', this.unlockAll ? '1' : '0');
       this.openWarRoom();
     });
-    this.elSubContent.querySelectorAll('.chapter-card').forEach((card) => {
-      card.addEventListener('click', () => {
-        const id = Number(card.dataset.chid);
-        if (!this.unlockAll && id > this.unlockedMax) return;
-        this.closeSubscreen();
-        this.cb.onStartChapter(id);
+    this.elSubContent.querySelectorAll('.op-item').forEach((item) => {
+      item.addEventListener('click', () => {
+        this.selectedChapterId = Number(item.dataset.chid);
+        this.openWarRoom();
       });
     });
+    const deployBtn = document.getElementById('btn-deploy-op');
+    if (deployBtn) {
+      deployBtn.addEventListener('click', () => {
+        this.closeSubscreen();
+        this.cb.onStartChapter(selCh.id);
+      });
+    }
   }
 
+  // AA WWII TABBED COMMAND SETTINGS CONSOLE (Brass Sliders, Stenciled Tabs!)
   openSettings() {
     const t = (k) => this.i18n.t(k);
+    const tabs = [
+      ['graphics', `01 // ${t('catGraphics')}`],
+      ['audio', `02 // ${t('catAudio')}`],
+      ['controls', `03 // ${t('catControls')}`],
+      ['system', `04 // ${t('catSystem')}`],
+    ];
+
+    let paneHtml = '';
+    if (this.settingsTab === 'graphics') {
+      paneHtml = `
+        <div class="setting-row">
+          <span>${t('qualityLabel')}</span>
+          <div class="qual-group">
+            ${['ULTRA', 'HIGH', 'MEDIUM']
+              .map((q) => `<button class="qual-btn ${this.quality === q ? 'active' : ''}" data-q="${q}">${q}</button>`)
+              .join('')}
+          </div>
+        </div>
+        <div class="setting-row">
+          <span>${t('shadowsLabel')}</span>
+          <button class="qual-btn ${this.shadows ? 'active' : ''}" id="btn-shadows-toggle">${this.shadows ? t('onLabel') : t('offLabel')}</button>
+        </div>
+        <div class="setting-row">
+          <span>${t('fovLabel')}</span>
+          <div style="display:flex; align-items:center; gap:12px;">
+            <input type="range" class="ww2-slider" id="rng-fov" min="60" max="100" step="1" value="${this.fov}" />
+            <span class="setting-val" id="val-fov">${this.fov}°</span>
+          </div>
+        </div>
+      `;
+    } else if (this.settingsTab === 'audio') {
+      paneHtml = `
+        <div class="setting-row">
+          <span>${t('masterVolLabel')}</span>
+          <div style="display:flex; align-items:center; gap:12px;">
+            <input type="range" class="ww2-slider" id="rng-mvol" min="0" max="1" step="0.05" value="${this.audio.volume}" />
+            <span class="setting-val" id="val-mvol">${Math.round(this.audio.volume * 100)}%</span>
+          </div>
+        </div>
+        <div class="setting-row">
+          <span>${t('sfxVolLabel')}</span>
+          <div style="display:flex; align-items:center; gap:12px;">
+            <input type="range" class="ww2-slider" id="rng-sfx" min="0" max="1" step="0.05" value="${this.audio.sfxVolume}" />
+            <span class="setting-val" id="val-sfx">${Math.round(this.audio.sfxVolume * 100)}%</span>
+          </div>
+        </div>
+        <div class="setting-row">
+          <span>${t('ambVolLabel')}</span>
+          <div style="display:flex; align-items:center; gap:12px;">
+            <input type="range" class="ww2-slider" id="rng-amb" min="0" max="1" step="0.05" value="${this.audio.ambVolume}" />
+            <span class="setting-val" id="val-amb">${Math.round(this.audio.ambVolume * 100)}%</span>
+          </div>
+        </div>
+      `;
+    } else if (this.settingsTab === 'controls') {
+      paneHtml = `
+        <div class="setting-row">
+          <span>${t('sensLabel')}</span>
+          <div style="display:flex; align-items:center; gap:12px;">
+            <input type="range" class="ww2-slider" id="rng-sens" min="0.3" max="2.5" step="0.05" value="${this.sensitivity}" />
+            <span class="setting-val" id="val-sens">${this.sensitivity.toFixed(2)}</span>
+          </div>
+        </div>
+      `;
+    } else {
+      paneHtml = `
+        <div class="setting-row">
+          <span>${t('wasmStatusLabel')}</span>
+          <span class="telemetry-pill">${this.wasm.mode}</span>
+        </div>
+        <div class="setting-row">
+          <span>${t('langLabel')}</span>
+          <div class="qual-group">
+            ${['UZ', 'RU', 'EN']
+              .map((l) => `<button class="qual-btn ${this.i18n.lang === l ? 'active' : ''}" data-setlang="${l}">${l}</button>`)
+              .join('')}
+          </div>
+        </div>
+      `;
+    }
+
     this.elSubContent.innerHTML = `
       <div class="panel-header">
-        <span class="panel-title">${t('settingsBtn')}</span>
+        <div class="panel-title-wrap">
+          <span class="panel-kicker">FIELD COMMAND CONSOLE // CONFIGURATION</span>
+          <span class="panel-title">${t('settingsBtn')}</span>
+        </div>
         <button class="close-btn" id="btn-sub-close">${t('closeBtn')}</button>
       </div>
-      <div class="settings-sections">
-        <div class="settings-card">
-          <h3>${t('catGraphics')}</h3>
-          <div class="setting-row">
-            <span>${t('qualityLabel')}</span>
-            <div class="qual-group">
-              ${['ULTRA', 'HIGH', 'MEDIUM']
-                .map((q) => `<button class="qual-btn ${this.quality === q ? 'active' : ''}" data-q="${q}">${q}</button>`)
-                .join('')}
-            </div>
-          </div>
-          <div class="setting-row">
-            <span>${t('shadowsLabel')}</span>
-            <button class="qual-btn ${this.shadows ? 'active' : ''}" id="btn-shadows-toggle">${this.shadows ? t('onLabel') : t('offLabel')}</button>
-          </div>
-          <div class="setting-row">
-            <span>${t('fovLabel')} (<span id="val-fov">${this.fov}°</span>)</span>
-            <input type="range" id="rng-fov" min="60" max="100" step="1" value="${this.fov}" style="width:155px;" />
-          </div>
+      <div class="settings-console">
+        <div class="settings-rail">
+          ${tabs.map(([id, lbl]) => `<button class="rail-tab ${this.settingsTab === id ? 'active' : ''}" data-stab="${id}">${lbl}</button>`).join('')}
         </div>
-
-        <div class="settings-card">
-          <h3>${t('catAudio')}</h3>
-          <div class="setting-row">
-            <span>${t('masterVolLabel')} (<span id="val-mvol">${Math.round(this.audio.volume * 100)}%</span>)</span>
-            <input type="range" id="rng-mvol" min="0" max="1" step="0.05" value="${this.audio.volume}" style="width:150px;" />
-          </div>
-          <div class="setting-row">
-            <span>${t('sfxVolLabel')} (<span id="val-sfx">${Math.round(this.audio.sfxVolume * 100)}%</span>)</span>
-            <input type="range" id="rng-sfx" min="0" max="1" step="0.05" value="${this.audio.sfxVolume}" style="width:150px;" />
-          </div>
-          <div class="setting-row">
-            <span>${t('ambVolLabel')} (<span id="val-amb">${Math.round(this.audio.ambVolume * 100)}%</span>)</span>
-            <input type="range" id="rng-amb" min="0" max="1" step="0.05" value="${this.audio.ambVolume}" style="width:150px;" />
-          </div>
-        </div>
-
-        <div class="settings-card">
-          <h3>${t('catControls')}</h3>
-          <div class="setting-row">
-            <span>${t('sensLabel')} (<span id="val-sens">${this.sensitivity.toFixed(2)}</span>)</span>
-            <input type="range" id="rng-sens" min="0.3" max="2.5" step="0.05" value="${this.sensitivity}" style="width:155px;" />
-          </div>
-        </div>
-
-        <div class="settings-card">
-          <h3>${t('catSystem')}</h3>
-          <div class="setting-row">
-            <span>${t('wasmStatusLabel')}</span>
-            <span class="telemetry-pill">${this.wasm.mode}</span>
-          </div>
-          <div class="setting-row">
-            <span>${t('langLabel')}</span>
-            <div class="qual-group">
-              ${['UZ', 'RU', 'EN']
-                .map((l) => `<button class="qual-btn ${this.i18n.lang === l ? 'active' : ''}" data-setlang="${l}">${l}</button>`)
-                .join('')}
-            </div>
-          </div>
-        </div>
+        <div class="settings-pane">${paneHtml}</div>
       </div>
     `;
     this.elSubOverlay.classList.remove('hidden');
 
     document.getElementById('btn-sub-close').addEventListener('click', () => this.closeSubscreen());
+    this.elSubContent.querySelectorAll('[data-stab]').forEach((b) => {
+      b.addEventListener('click', () => {
+        this.settingsTab = b.dataset.stab;
+        this.openSettings();
+      });
+    });
 
     this.elSubContent.querySelectorAll('[data-q]').forEach((b) => {
       b.addEventListener('click', () => {
@@ -291,43 +381,57 @@ export class TacticalHUD {
       });
     });
 
-    document.getElementById('btn-shadows-toggle').addEventListener('click', () => {
-      this.shadows = !this.shadows;
-      localStorage.setItem('waleron_shadows', this.shadows ? '1' : '0');
-      this.cb.onQualityChange(this.quality, this.shadows);
-      this.openSettings();
-    });
+    const shBtn = document.getElementById('btn-shadows-toggle');
+    if (shBtn) {
+      shBtn.addEventListener('click', () => {
+        this.shadows = !this.shadows;
+        localStorage.setItem('waleron_shadows', this.shadows ? '1' : '0');
+        this.cb.onQualityChange(this.quality, this.shadows);
+        this.openSettings();
+      });
+    }
 
-    document.getElementById('rng-fov').addEventListener('input', (e) => {
-      this.fov = Number(e.target.value);
-      document.getElementById('val-fov').textContent = `${this.fov}°`;
-      this.cb.onFovChange(this.fov);
-    });
-
-    document.getElementById('rng-sens').addEventListener('input', (e) => {
-      this.sensitivity = Number(e.target.value);
-      localStorage.setItem('waleron_sens', String(this.sensitivity));
-      document.getElementById('val-sens').textContent = this.sensitivity.toFixed(2);
-      this.cb.onSensitivityChange(this.sensitivity);
-    });
-
-    document.getElementById('rng-mvol').addEventListener('input', (e) => {
-      const v = Number(e.target.value);
-      this.audio.setVolume(v);
-      document.getElementById('val-mvol').textContent = `${Math.round(v * 100)}%`;
-    });
-
-    document.getElementById('rng-sfx').addEventListener('input', (e) => {
-      const v = Number(e.target.value);
-      this.audio.setSfxVolume(v);
-      document.getElementById('val-sfx').textContent = `${Math.round(v * 100)}%`;
-    });
-
-    document.getElementById('rng-amb').addEventListener('input', (e) => {
-      const v = Number(e.target.value);
-      this.audio.setAmbVolume(v);
-      document.getElementById('val-amb').textContent = `${Math.round(v * 100)}%`;
-    });
+    const fovEl = document.getElementById('rng-fov');
+    if (fovEl) {
+      fovEl.addEventListener('input', (e) => {
+        this.fov = Number(e.target.value);
+        document.getElementById('val-fov').textContent = `${this.fov}°`;
+        this.cb.onFovChange(this.fov);
+      });
+    }
+    const sensEl = document.getElementById('rng-sens');
+    if (sensEl) {
+      sensEl.addEventListener('input', (e) => {
+        this.sensitivity = Number(e.target.value);
+        localStorage.setItem('waleron_sens', String(this.sensitivity));
+        document.getElementById('val-sens').textContent = this.sensitivity.toFixed(2);
+        this.cb.onSensitivityChange(this.sensitivity);
+      });
+    }
+    const mvol = document.getElementById('rng-mvol');
+    if (mvol) {
+      mvol.addEventListener('input', (e) => {
+        const v = Number(e.target.value);
+        this.audio.setVolume(v);
+        document.getElementById('val-mvol').textContent = `${Math.round(v * 100)}%`;
+      });
+    }
+    const sfx = document.getElementById('rng-sfx');
+    if (sfx) {
+      sfx.addEventListener('input', (e) => {
+        const v = Number(e.target.value);
+        this.audio.setSfxVolume(v);
+        document.getElementById('val-sfx').textContent = `${Math.round(v * 100)}%`;
+      });
+    }
+    const amb = document.getElementById('rng-amb');
+    if (amb) {
+      amb.addEventListener('input', (e) => {
+        const v = Number(e.target.value);
+        this.audio.setAmbVolume(v);
+        document.getElementById('val-amb').textContent = `${Math.round(v * 100)}%`;
+      });
+    }
 
     this.elSubContent.querySelectorAll('[data-setlang]').forEach((b) => {
       b.addEventListener('click', () => {
@@ -343,8 +447,8 @@ export class TacticalHUD {
     const rows = t('controlsList')
       .map(
         ([k, desc]) => `
-        <div class="setting-row" style="border-bottom:1px solid rgba(255,255,255,0.08);">
-          <span style="font-family:Consolas,monospace; color:var(--amber); font-weight:800;">${k}</span>
+        <div class="setting-row">
+          <span style="font-family:Consolas,monospace; color:var(--brass-bright); font-weight:800;">${k}</span>
           <span>${desc}</span>
         </div>`
       )
@@ -352,10 +456,13 @@ export class TacticalHUD {
 
     this.elSubContent.innerHTML = `
       <div class="panel-header">
-        <span class="panel-title">${t('controlsBtn')}</span>
+        <div class="panel-title-wrap">
+          <span class="panel-kicker">COMBAT FIELD MANUAL</span>
+          <span class="panel-title">${t('controlsBtn')}</span>
+        </div>
         <button class="close-btn" id="btn-sub-close">${t('closeBtn')}</button>
       </div>
-      ${rows}
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(380px, 1fr)); gap:8px;">${rows}</div>
     `;
     this.elSubOverlay.classList.remove('hidden');
     document.getElementById('btn-sub-close').addEventListener('click', () => this.closeSubscreen());
@@ -364,11 +471,11 @@ export class TacticalHUD {
   unlockChapter(chId) {
     if (chId > this.unlockedMax) {
       this.unlockedMax = Math.min(13, chId);
+      this.selectedChapterId = this.unlockedMax;
       localStorage.setItem('waleron_unlocked', String(this.unlockedMax));
     }
   }
 
-  // SILENT Atmospheric Loading Screen (NEVER exposes raw .glb filenames!)
   showLoading(titleText, briefText = '') {
     this.elLoadChName.textContent = titleText || this.i18n.t('loadingTitle');
     this.elLoadBrief.textContent = briefText;
@@ -382,9 +489,7 @@ export class TacticalHUD {
     this.elLoadPct.textContent = `${pct}%`;
   }
 
-  hideLoading() {
-    this.elLoading.classList.add('hidden');
-  }
+  hideLoading() { this.elLoading.classList.add('hidden'); }
 
   showMainMenu() {
     this.elHud.classList.add('hidden');
@@ -411,9 +516,7 @@ export class TacticalHUD {
     this.elPauseModal.classList.remove('hidden');
   }
 
-  hideModal() {
-    this.elPauseModal.classList.add('hidden');
-  }
+  hideModal() { this.elPauseModal.classList.add('hidden'); }
 
   showRadio(sender, msg, duration = 6.5) {
     this.audio.playRadioBeep();
@@ -431,7 +534,6 @@ export class TacticalHUD {
     this.hitmarkerTimeout = setTimeout(() => this.elHitmarker.classList.remove('show'), isHeadshot ? 150 : 95);
   }
 
-  // Call of Duty Style Creeping Blood Vignette (driven continuously by player HP!)
   updateBloodVignette(hpRatio, pulse = 0) {
     const damageFactor = Math.max(0, 1 - hpRatio);
     const opacity = damageFactor > 0.02 ? Math.min(0.95, damageFactor * 1.15 + pulse * 0.14) : 0;
@@ -449,18 +551,16 @@ export class TacticalHUD {
   }
 
   setGrenadeWarning(visible, dist = 0) {
-    if (!visible) {
-      this.elGrenadeWarn.classList.add('hidden');
-    } else {
+    if (!visible) this.elGrenadeWarn.classList.add('hidden');
+    else {
       this.elGrenadeWarn.textContent = `${this.i18n.t('grenadeWarn')} ${Math.round(dist)}m`;
       this.elGrenadeWarn.classList.remove('hidden');
     }
   }
 
   setVehicleModeBanner(mode = null) {
-    if (!mode) {
-      this.elVehBar.classList.add('hidden');
-    } else {
+    if (!mode) this.elVehBar.classList.add('hidden');
+    else {
       this.elVehBar.textContent = mode === 'vehicle' ? this.i18n.t('vehicleBarText') : this.i18n.t('gunBarText');
       this.elVehBar.classList.remove('hidden');
     }
@@ -482,27 +582,29 @@ export class TacticalHUD {
     this.elSlot1.classList.toggle('active', activeSlot === 1);
     this.elSlot2.classList.toggle('active', activeSlot === 2);
 
+    const fmtMode = (w) => (w.isFlamer ? 'FLAME' : w.auto ? 'AUTO' : w.boltAction ? 'BOLT' : 'SEMI');
+
     if (slot1) {
       this.elW1Name.textContent = slot1.name;
+      this.elW1Mode.textContent = fmtMode(slot1);
       this.elW1Svg.innerHTML = WEAPON_SILHOUETTES[slot1.weaponClass] || WEAPON_SILHOUETTES.rifle;
       this.elW1Mag.textContent = String(slot1.mag);
       this.elW1Res.textContent = `/ ${slot1.reserve}`;
+      this.elW1Bar.style.width = `${Math.round((slot1.mag / Math.max(1, slot1.magSize)) * 100)}%`;
     }
     if (slot2) {
       this.elW2Name.textContent = slot2.name;
+      this.elW2Mode.textContent = fmtMode(slot2);
       this.elW2Svg.innerHTML = WEAPON_SILHOUETTES[slot2.weaponClass] || WEAPON_SILHOUETTES.pistol;
       this.elW2Mag.textContent = String(slot2.mag);
       this.elW2Res.textContent = `/ ${slot2.reserve}`;
+      this.elW2Bar.style.width = `${Math.round((slot2.mag / Math.max(1, slot2.magSize)) * 100)}%`;
     }
 
     const activeWpn = activeSlot === 1 ? slot1 : slot2;
-    if (isReloading) {
-      this.elAmmoWarn.textContent = this.i18n.t('hudReloading');
-    } else if (activeWpn && activeWpn.mag <= Math.ceil(activeWpn.magSize * 0.25)) {
-      this.elAmmoWarn.textContent = this.i18n.t('hudLowAmmo');
-    } else {
-      this.elAmmoWarn.textContent = '';
-    }
+    if (isReloading) this.elAmmoWarn.textContent = this.i18n.t('hudReloading');
+    else if (activeWpn && activeWpn.mag <= Math.ceil(activeWpn.magSize * 0.25)) this.elAmmoWarn.textContent = this.i18n.t('hudLowAmmo');
+    else this.elAmmoWarn.textContent = '';
   }
 
   updateMissionHeader(chapterTitle, objectiveText) {
@@ -511,20 +613,14 @@ export class TacticalHUD {
   }
 
   updateCountdown(secondsLeft) {
-    if (secondsLeft === null || secondsLeft === undefined) {
-      this.elCountdown.classList.add('hidden');
-      return;
-    }
+    if (secondsLeft === null || secondsLeft === undefined) { this.elCountdown.classList.add('hidden'); return; }
     this.elCountdown.classList.remove('hidden');
     this.elCountdown.textContent = `${this.i18n.t('countdownPrefix')} ${Math.max(0, secondsLeft).toFixed(1)}s`;
   }
 
   updateInteractPrompt(text) {
     if (!text) this.elInteract.classList.add('hidden');
-    else {
-      this.elInteract.textContent = text;
-      this.elInteract.classList.remove('hidden');
-    }
+    else { this.elInteract.textContent = text; this.elInteract.classList.remove('hidden'); }
   }
 
   revealObjectiveFor(seconds = 5.0) {
@@ -536,8 +632,8 @@ export class TacticalHUD {
     if (this.objectiveRevealTimer > 0) {
       this.objectiveRevealTimer = Math.max(0, this.objectiveRevealTimer - dt);
       if (this.elTopCenter) this.elTopCenter.classList.remove('faded');
-    } else {
-      if (this.elTopCenter) this.elTopCenter.classList.add('faded');
+    } else if (this.elTopCenter) {
+      this.elTopCenter.classList.add('faded');
     }
   }
 
@@ -556,10 +652,7 @@ export class TacticalHUD {
     let sx = this._projVec.x * hw + hw;
     let sy = -this._projVec.y * hh + hh;
 
-    if (this._projVec.z > 1) {
-      sx = window.innerWidth - sx;
-      sy = window.innerHeight - 44;
-    }
+    if (this._projVec.z > 1) { sx = window.innerWidth - sx; sy = window.innerHeight - 44; }
     sx = Math.max(36, Math.min(window.innerWidth - 36, sx));
     sy = Math.max(46, Math.min(window.innerHeight - 46, sy));
 
@@ -576,73 +669,41 @@ export class TacticalHUD {
 
   drawRadar(playerPos, playerYaw, allies, enemies, waypointPos) {
     const ctx = this.radarCtx;
-    const w = 136;
-    const r = w * 0.5;
-    const range = 95;
-
+    const w = 136, r = w * 0.5, range = 95;
     ctx.clearRect(0, 0, w, w);
     ctx.save();
-    ctx.beginPath();
-    ctx.arc(r, r, r - 2, 0, Math.PI * 2);
-    ctx.clip();
+    ctx.beginPath(); ctx.arc(r, r, r - 2, 0, Math.PI * 2); ctx.clip();
 
     ctx.strokeStyle = 'rgba(185, 215, 170, 0.2)';
     ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(r, r, r * 0.5, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.beginPath(); ctx.arc(r, r, r * 0.5, 0, Math.PI * 2); ctx.stroke();
 
     ctx.fillStyle = 'rgba(195, 230, 165, 0.11)';
-    ctx.beginPath();
-    ctx.moveTo(r, r);
-    ctx.arc(r, r, r, -Math.PI * 0.72, -Math.PI * 0.28);
-    ctx.closePath();
-    ctx.fill();
+    ctx.beginPath(); ctx.moveTo(r, r); ctx.arc(r, r, r, -Math.PI * 0.72, -Math.PI * 0.28); ctx.closePath(); ctx.fill();
 
-    const cos = Math.cos(playerYaw);
-    const sin = Math.sin(playerYaw);
+    const cos = Math.cos(playerYaw), sin = Math.sin(playerYaw);
     const toRadar = (wx, wz) => {
-      const dx = wx - playerPos.x;
-      const dz = wz - playerPos.z;
-      const rx = dx * cos - dz * sin;
-      const rz = dx * sin + dz * cos;
-      return { x: r + (rx / range) * (r - 8), y: r + (rz / range) * (r - 8) };
+      const dx = wx - playerPos.x, dz = wz - playerPos.z;
+      return { x: r + ((dx * cos - dz * sin) / range) * (r - 8), y: r + ((dx * sin + dz * cos) / range) * (r - 8) };
     };
 
     if (waypointPos) {
       const wp = toRadar(waypointPos.x, waypointPos.z);
-      ctx.fillStyle = '#e2b453';
+      ctx.fillStyle = '#f0c568';
       ctx.fillRect(wp.x - 4, wp.y - 4, 8, 8);
     }
-
-    for (let i = 0; i < allies.length; i++) {
-      const a = allies[i];
+    for (const a of allies) {
       if (a.dead) continue;
       const p = toRadar(a.position.x, a.position.z);
-      ctx.fillStyle = '#63d471';
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, 2.8, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.fillStyle = '#63d471'; ctx.beginPath(); ctx.arc(p.x, p.y, 2.8, 0, Math.PI * 2); ctx.fill();
     }
-
-    for (let i = 0; i < enemies.length; i++) {
-      const e = enemies[i];
+    for (const e of enemies) {
       if (e.dead) continue;
       const p = toRadar(e.position.x, e.position.z);
-      ctx.fillStyle = e.isBoss ? '#ffaa00' : '#ff4747';
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, e.isBoss ? 5 : 3.2, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.fillStyle = e.isBoss ? '#ffaa00' : '#ff4747'; ctx.beginPath(); ctx.arc(p.x, p.y, e.isBoss ? 5 : 3.2, 0, Math.PI * 2); ctx.fill();
     }
-
     ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(r, r - 5);
-    ctx.lineTo(r - 4, r + 4);
-    ctx.lineTo(r + 4, r + 4);
-    ctx.closePath();
-    ctx.fill();
-
+    ctx.beginPath(); ctx.moveTo(r, r - 5); ctx.lineTo(r - 4, r + 4); ctx.lineTo(r + 4, r + 4); ctx.closePath(); ctx.fill();
     ctx.restore();
   }
 }

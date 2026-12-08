@@ -269,34 +269,44 @@ export class WeaponSystem {
   }
 
   _buildFirstPersonArms() {
+    // Anatomically proportioned Low-Poly WWII 2-Handed Uniformed Arms & Gloved Hands
     const arms = new THREE.Group();
-    const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x4b5438, roughness: 0.86, flatShading: true });
-    const cuffMat = new THREE.MeshStandardMaterial({ color: 0x39402b, roughness: 0.88, flatShading: true });
-    const gloveMat = new THREE.MeshStandardMaterial({ color: 0x3b2c22, roughness: 0.78, flatShading: true });
+    const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x4e573a, roughness: 0.86, flatShading: true });
+    const cuffMat = new THREE.MeshStandardMaterial({ color: 0x39402a, roughness: 0.88, flatShading: true });
+    const gloveMat = new THREE.MeshStandardMaterial({ color: 0x2f251e, roughness: 0.78, flatShading: true });
     const skinMat = new THREE.MeshStandardMaterial({ color: 0xc99c7c, roughness: 0.82, flatShading: true });
 
+    // RIGHT ARM: Comes from bottom-right cleanly to pistol grip & trigger
     this.rightArm = new THREE.Group();
-    const rForearm = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.085, 0.34), sleeveMat);
-    rForearm.position.set(0.05, -0.1, 0.25);
-    rForearm.rotation.set(0.22, -0.18, 0.1);
-    const rCuff = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.05), cuffMat);
-    rCuff.position.set(0.02, -0.065, 0.09);
-    const rHand = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.072, 0.095), gloveMat);
-    rHand.position.set(0.005, -0.055, 0.03);
-    const rThumb = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.025, 0.05), skinMat);
-    rThumb.position.set(-0.022, -0.025, 0.01);
-    this.rightArm.add(rForearm, rCuff, rHand, rThumb);
+    const rForearm = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.046, 0.42, 6), sleeveMat);
+    rForearm.rotation.set(Math.PI * 0.44, 0, -0.28);
+    rForearm.position.set(0.085, -0.11, 0.23);
+    const rCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.041, 0.041, 0.05, 6), cuffMat);
+    rCuff.rotation.set(Math.PI * 0.44, 0, -0.2);
+    rCuff.position.set(0.032, -0.072, 0.09);
+    const rPalm = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.068, 0.088), gloveMat);
+    rPalm.position.set(0.012, -0.058, 0.025);
+    const rFingers = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.048, 0.046), gloveMat);
+    rFingers.position.set(-0.008, -0.068, -0.015);
+    const rThumb = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.024, 0.055), skinMat);
+    rThumb.position.set(-0.022, -0.025, 0.012);
+    this.rightArm.add(rForearm, rCuff, rPalm, rFingers, rThumb);
 
+    // LEFT ARM: Sweeps visibly from bottom-left to grip the barrel forend (or wrap around right hand on pistols!)
     this.leftArm = new THREE.Group();
-    const lForearm = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.082, 0.38), sleeveMat);
-    lForearm.position.set(-0.18, -0.13, 0.06);
-    lForearm.rotation.set(0.18, 0.56, -0.15);
-    const lCuff = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.088, 0.05), cuffMat);
-    lCuff.position.set(-0.06, -0.08, -0.12);
-    lCuff.rotation.y = 0.45;
-    const lHand = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.068, 0.095), gloveMat);
-    lHand.position.set(-0.015, -0.062, -0.19);
-    this.leftArm.add(lForearm, lCuff, lHand);
+    const lForearm = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.48, 6), sleeveMat);
+    lForearm.rotation.set(Math.PI * 0.42, 0, 0.62);
+    lForearm.position.set(-0.19, -0.14, 0.05);
+    const lCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.05, 6), cuffMat);
+    lCuff.rotation.set(Math.PI * 0.42, 0, 0.52);
+    lCuff.position.set(-0.075, -0.082, -0.11);
+    const lPalm = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.058, 0.09), gloveMat);
+    lPalm.position.set(-0.018, -0.062, -0.185);
+    const lFingers = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.036, 0.065), gloveMat);
+    lFingers.position.set(0.014, -0.044, -0.19);
+    const lThumb = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.024, 0.052), skinMat);
+    lThumb.position.set(-0.036, -0.028, -0.175);
+    this.leftArm.add(lForearm, lCuff, lPalm, lFingers, lThumb);
 
     arms.add(this.rightArm, this.leftArm);
     arms.traverse((c) => {
@@ -398,11 +408,15 @@ export class WeaponSystem {
     }
 
     if (wpn.weaponClass === 'pistol') {
-      this.leftArm.position.set(0.03, -0.01, 0.17);
-      this.rightArm.position.set(0, -0.01, 0.02);
+      // Two-handed tactical Weaver pistol grip: left hand wraps firmly around right grip hand!
+      this.leftArm.position.set(0.01, -0.01, 0.21);
+      this.leftArm.rotation.set(0, -0.12, 0);
+      this.rightArm.position.set(0, -0.01, 0.01);
     } else {
-      this.leftArm.position.set(0, 0, 0);
-      this.rightArm.position.set(0, 0, 0.04);
+      // Two-handed rifle/SMG/LMG/Flamethrower grip: left hand extended forward cradling barrel handguard!
+      this.leftArm.position.set(0, 0, -0.02);
+      this.leftArm.rotation.set(0, 0, 0);
+      this.rightArm.position.set(0, 0, 0.06);
     }
   }
 
