@@ -111,14 +111,19 @@
       margin-top: 8px; font-size: 11px; letter-spacing: 2px; color: var(--muted); text-transform: uppercase;
     }
 
-    /* ==================== AAA BLOCKBUSTER MAIN MENU ==================== */
+    /* ==================== AAA BLOCKBUSTER MAIN MENU WITH NEW BANNER ==================== */
     #main-menu {
       position: fixed; inset: 0; z-index: 60;
       background:
-        linear-gradient(95deg, rgba(8,10,8,0.92) 0%, rgba(12,16,12,0.72) 44%, rgba(8,10,8,0.25) 100%),
-        radial-gradient(circle at 70% 40%, rgba(226,180,83,0.08), transparent 60%);
+        linear-gradient(95deg, rgba(7,9,7,0.92) 0%, rgba(10,13,10,0.68) 44%, rgba(7,9,7,0.20) 100%);
       display: flex; flex-direction: column; justify-content: space-between;
-      padding: 46px 68px;
+      padding: 46px 68px; overflow: hidden;
+    }
+    #menu-banner-bg {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      object-fit: cover; object-position: center; z-index: -1;
+      filter: contrast(1.06) brightness(0.86);
+      pointer-events: none;
     }
     #main-menu.hidden { display: none !important; }
     .hero-top { display: flex; justify-content: space-between; align-items: center; }
@@ -240,9 +245,11 @@
 
     .hud-top-center {
       position: absolute; top: 16px; left: 50%; transform: translateX(-50%);
-      background: rgba(16, 21, 15, 0.84); border: 1px solid rgba(255,255,255,0.22);
+      background: rgba(16, 21, 15, 0.86); border: 1px solid rgba(255,255,255,0.22);
       border-top: 3px solid var(--amber); padding: 8px 22px; min-width: 340px; text-align: center;
+      transition: opacity 0.45s ease;
     }
+    .hud-top-center.faded { opacity: 0; }
     .obj-chapter { font-size: 10px; font-weight: 800; letter-spacing: 2px; color: var(--amber); text-transform: uppercase; }
     .obj-text { font-size: 14px; font-weight: 700; color: var(--white); margin-top: 2px; }
 
@@ -354,8 +361,8 @@
     }
     #sniper-scope.hidden { display: none; }
 
-    #waypoint-marker { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; }
-    #waypoint-marker.hidden { display: none; }
+    #waypoint-marker { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; transition: opacity 0.45s ease; }
+    #waypoint-marker.hidden { opacity: 0; pointer-events: none; }
     .wp-diamond { width: 14px; height: 14px; background: var(--amber); border: 2px solid #fff; transform: rotate(45deg); box-shadow: 0 0 10px rgba(0,0,0,0.8); }
     .wp-dist { margin-top: 5px; font-size: 11px; font-weight: 800; background: rgba(15,19,14,0.86); padding: 1px 6px; border: 1px solid rgba(255,255,255,0.25); color: var(--amber); font-family: Consolas, monospace; }
 
@@ -401,6 +408,7 @@
 
   <!-- AAA Blockbuster Main Menu (Clean Minimal Navigation — NO 13-Chapter Clutter!) -->
   <div id="main-menu" class="hidden">
+    <img id="menu-banner-bg" src="/waleron-banner.jpg" alt="WALERON: WW2" />
     <div class="hero-top">
       <div class="studio-badge">
         <img src="/zs-games-logo.png" alt="ZS GAMES" />

@@ -154,9 +154,22 @@ class WaleronWW2Game {
       assetManager: this.assetManager,
       wasm: this.wasm,
       audio: this.audio,
+      vehicles: this.vehicles,
       onDropLoot: (weaponId, pos, withGrenade) => this.mapBuilder.spawnDroppedLoot(weaponId, pos, withGrenade),
-      onEnemyThrowGrenade: (origin, targetPos) => this.weapons.spawnEnemyGrenade(origin, targetPos),
-      onRocketExplosion: (pos, rad, dmg, src) => this.triggerExplosion(pos, rad, dmg, src),
+      onAiGrenade: (origin, targetPos, kind, owner) => this.weapons.spawnAiGrenade(origin, targetPos, kind, owner),
+      onFlamePuff: (origin, dir, owner) => this.weapons.spawnFlameStreamPuff(origin, dir, owner),
+      onExplosion: (pos, rad, dmg, src) => this.triggerExplosion(pos, rad, dmg, src),
+      onAllyFallen: () => {
+        if (Math.random() < 0.35 && this.state === 'PLAYING') {
+          const msg =
+            this.i18n.lang === 'RU'
+              ? 'Боец ранен! Прикройте фланг!'
+              : this.i18n.lang === 'EN'
+              ? 'Man down! Squadmate hit — cover the flank!'
+              : 'Safdoshimiz halok bo‘ldi! Qanotni yoping!';
+          this.hud.showRadio('SQUAD', msg, 3.8);
+        }
+      },
     });
 
     this.weapons = new WeaponSystem({
@@ -167,6 +180,7 @@ class WaleronWW2Game {
       audio: this.audio,
       hud: this.hud,
       onExplosion: (pos, rad, dmg, src) => this.triggerExplosion(pos, rad, dmg, src),
+      onFlameDamage: (origin, dir, dist, dmg, owner) => this.soldiers.applyFlameConeDamage(origin, dir, dist, dmg, owner),
     });
 
     this.mapBuilder = new WW2MapBuilder({
@@ -347,6 +361,7 @@ class WaleronWW2Game {
     this.hud.hideLoading();
     this.hud.showInGameHUD();
     this._refreshObjectiveHeader();
+    this.hud.revealObjectiveFor(5.0);
 
     this.state = 'PLAYING';
     this._requestPointerLock();
@@ -446,6 +461,15 @@ class WaleronWW2Game {
       const code = e.code;
       this.keys[code] = true;
 
+      if (code === 'Tab') {
+        e.preventDefault();
+        if (this.state === 'PLAYING') {
+          this.hud.revealObjectiveFor(5.0);
+          this.audio.playRadioBeep();
+        }
+        return;
+      }
+
       if (code === 'KeyP') {
         if (this.state === 'PLAYING') this.pauseGame();
         else if (this.state === 'PAUSED') this.resumeGame();
@@ -525,6 +549,7 @@ class WaleronWW2Game {
   _tryInteract() {
     // 1. If currently inside a Tank/Jeep or mounted on an MG/Artillery -> EXIT!
     if (this.controlMode === 'VEHICLE' && this.activeVehicle) {
+      this.activeVehicle.playerOccupied = false;
       this.player.pos.copy(this.activeVehicle.mesh.position).add(new THREE.Vector3(3.8, 0.2, 0));
       this.player.pos.y = this.mapBuilder.getTerrainHeight(this.player.pos.x, this.player.pos.z);
       this.activeVehicle = null;
@@ -536,6 +561,7 @@ class WaleronWW2Game {
     }
 
     if (this.controlMode === 'EMPLACEMENT' && this.activeEmplacement) {
+      this.activeEmplacement.playerMounted = false;
       this.player.pos.copy(this.activeEmplacement.pos).add(new THREE.Vector3(0, 0, 2.5));
       this.player.pos.y = this.mapBuilder.getTerrainHeight(this.player.pos.x, this.player.pos.z);
       this.activeEmplacement = null;
@@ -579,6 +605,7 @@ class WaleronWW2Game {
         this.mission.bunkerTimer = 35.0;
         this.mission.waypoint.set(0, 0.5, 90);
         this._refreshObjectiveHeader();
+        this.hud.revealObjectiveFor(8.0);
         this.hud.showRadio(
           'MAXSUS TOPSHIRIQ',
           this.i18n.lang === 'RU'
@@ -607,6 +634,7 @@ class WaleronWW2Game {
           nearVeh.kind === 'emplacement'
             ? nearVeh.ref
             : { pos: nearVeh.ref.mesh.position, mesh: nearVeh.ref.mesh, mountType: nearVeh.ref.mountable || 'artillery', fireCd: 0 };
+        this.activeEmplacement.playerMounted = true;
         this.weapons.setVisible(false);
         this.hud.setVehicleModeBanner('gun');
         this.audio.playBoltCycle();
@@ -649,7 +677,7 @@ class WaleronWW2Game {
       );
     }
 
-    this.soldiers.applyExplosionDamage(center, radius, maxDamage);
+    this.soldiers.applyExplosionDamage(center, radius, maxDamage, source);
     for (const v of this.vehicles.getActiveEnemyVehicles()) {
       const vd = v.mesh.position.distanceTo(center);
       if (vd <= radius * 1.15) {
@@ -811,6 +839,24 @@ class WaleronWW2Game {
     this.cinematicDebris.length = 0;
   }
 
+  _spawnMaterialImpactFX(pt, normal, materialType = 'dirt') {
+    // Low-Poly material-accurate impact burst (sparks on metal, splinters on wood, chips on stone, dirt puffs on ground)
+    const count = materialType === 'metal' ? 7 : 5;
+    const isSmokeDust = materialType === 'dirt' || materialType === 'stone';
+    for (let s = 0; s < count; s++) {
+      this.wasm.spawnFxParticle(
+        pt.x, pt.y + 0.05, pt.z,
+        normal.x * (materialType === 'metal' ? 5.5 : 2.8) + (Math.random() - 0.5) * 4.2,
+        1.5 + Math.random() * (materialType === 'metal' ? 4.5 : 2.6),
+        normal.z * (materialType === 'metal' ? 5.5 : 2.8) + (Math.random() - 0.5) * 4.2,
+        materialType === 'metal' ? 0.35 : 0.55,
+        materialType === 'metal' ? 0.12 : 0.24,
+        isSmokeDust && s % 2 === 0 ? 2.0 : 1.0
+      );
+    }
+    if (materialType === 'metal') this.audio.playHitmarker(false);
+  }
+
   _processWasmProjectiles() {
     const buf = this.wasm.getProjectileBuffer();
     const { f32, offset, stride, max, meta } = buf;
@@ -830,9 +876,20 @@ class WaleronWW2Game {
       p1.set(f32[base + 0], f32[base + 1], f32[base + 2]);
       p0.set(f32[base + 6], f32[base + 7], f32[base + 8]);
 
+      dir.subVectors(p1, p0);
+      const segLen = dir.length();
+      if (segLen <= 0.0001) continue;
+      dir.divideScalar(segLen);
+
+      // 1. STRICT SOLID-COVER CHECK FIRST: Bullets MUST stop at bunkers, walls, sandbags, tanks, rocks, trees!
+      const worldHit = this.wasm.raycastWorld(p0.x, p0.y, p0.z, dir.x, dir.y, dir.z, segLen);
+      const worldDist = worldHit ? worldHit.distance : segLen + 1;
+
+      // 2. Check Enemy Soldier Hitboxes ONLY closer than solid cover!
       if (info.owner === 'player') {
-        const soldierHit = this.soldiers.testSegmentHitEnemies(p0, p1, info.damage);
-        if (soldierHit) {
+        const clampedEnd = worldHit ? new THREE.Vector3(worldHit.point.x, worldHit.point.y, worldHit.point.z) : p1;
+        const soldierHit = this.soldiers.testSegmentHitEnemies(p0, clampedEnd, info.damage);
+        if (soldierHit && soldierHit.distance <= worldDist) {
           this.audio.playHitmarker(soldierHit.isHeadshot);
           this.hud.triggerHitmarker(soldierHit.isHeadshot);
           this.wasm.deactivateProjectile(i);
@@ -841,44 +898,32 @@ class WaleronWW2Game {
         }
       }
 
-      dir.subVectors(p1, p0);
-      const segLen = dir.length();
-      if (segLen > 0.0001) {
-        dir.divideScalar(segLen);
-        const worldHit = this.wasm.raycastWorld(p0.x, p0.y, p0.z, dir.x, dir.y, dir.z, segLen);
-        if (worldHit) {
-          const hitMeta = worldHit.meta;
-          if (hitMeta?.type === 'shooting_target') {
-            if (this.mapBuilder.hitShootingTarget(hitMeta.targetObj)) {
-              this.mission.poligonTargetsHit++;
-              this.audio.playHitmarker(true);
-              this.hud.triggerHitmarker(true);
-              this._refreshObjectiveHeader();
-            }
-          } else if (hitMeta?.type === 'vehicle' && hitMeta.vehicle?.faction === 'axis') {
-            const armorMult = info.antiArmor ? 1.0 : 0.14;
-            this.vehicles.damageVehicle(hitMeta.vehicle, info.damage * armorMult);
-            this.audio.playHitmarker(info.antiArmor);
-            this.hud.triggerHitmarker(info.antiArmor);
+      // 3. Apply Solid Cover / Target / Vehicle Impact & Material FX!
+      if (worldHit) {
+        const hitMeta = worldHit.meta;
+        if (hitMeta?.type === 'shooting_target') {
+          if (this.mapBuilder.hitShootingTarget(hitMeta.targetObj)) {
+            this.mission.poligonTargetsHit++;
+            this.audio.playHitmarker(true);
+            this.hud.triggerHitmarker(true);
             this._refreshObjectiveHeader();
           }
-
-          for (let s = 0; s < 4; s++) {
-            this.wasm.spawnFxParticle(
-              worldHit.point.x, worldHit.point.y, worldHit.point.z,
-              worldHit.normal.x * 3 + (Math.random() - 0.5) * 4,
-              1.5 + Math.random() * 3,
-              worldHit.normal.z * 3 + (Math.random() - 0.5) * 4,
-              0.38, 0.11, 1.0
-            );
-          }
-          this.wasm.deactivateProjectile(i);
-          continue;
+        } else if (hitMeta?.type === 'vehicle' && hitMeta.vehicle?.faction === 'axis') {
+          const armorMult = info.antiArmor ? 1.0 : 0.14;
+          this.vehicles.damageVehicle(hitMeta.vehicle, info.damage * armorMult);
+          this.audio.playHitmarker(info.antiArmor);
+          this.hud.triggerHitmarker(info.antiArmor);
+          this._refreshObjectiveHeader();
         }
+        this._spawnMaterialImpactFX(worldHit.point, worldHit.normal, hitMeta?.materialType || 'stone');
+        this.wasm.deactivateProjectile(i);
+        continue;
       }
 
+      // 4. Terrain Ground Impact (Dirt Puffs!)
       const terrY = this.mapBuilder.getTerrainHeight(p1.x, p1.z);
       if (p1.y <= terrY) {
+        this._spawnMaterialImpactFX({ x: p1.x, y: terrY, z: p1.z }, { x: 0, y: 1, z: 0 }, 'dirt');
         this.wasm.deactivateProjectile(i);
       }
     }
@@ -1159,7 +1204,9 @@ class WaleronWW2Game {
         dt,
         this.player.pos,
         (s, d, c) => this.weapons.spawnExternalTracer(s, d, c),
-        (x, z) => this.mapBuilder.getTerrainHeight(x, z)
+        (x, z) => this.mapBuilder.getTerrainHeight(x, z),
+        this.soldiers.allies,
+        this.soldiers.enemies
       );
       this.soldiers.update(
         dt,
@@ -1167,13 +1214,15 @@ class WaleronWW2Game {
         this.player.dead,
         (x, z) => this.mapBuilder.getTerrainHeight(x, z),
         (dmg) => this._damagePlayer(dmg),
-        (s, d, c) => this.weapons.spawnExternalTracer(s, d, c)
+        (s, d, c) => this.weapons.spawnExternalTracer(s, d, c),
+        (pos) => this.weapons.getNearestIncomingGrenade(pos, null)
       );
 
       this.audio.updateBattlefieldAmbience(dt, this.currentChapter.id === 1 ? 0.2 : 1.0);
+      this.hud.tickObjectiveVisibility(dt);
 
       // Incoming enemy grenade HUD warning
-      const nearGrenade = this.weapons.getNearestIncomingEnemyGrenade(this.player.pos);
+      const nearGrenade = this.weapons.getNearestIncomingGrenade(this.player.pos, 'player');
       this.hud.setGrenadeWarning(Boolean(nearGrenade), nearGrenade ? nearGrenade.dist : 0);
 
       // Context-sensitive [E] interaction prompt (Loot / Weapons / Vehicles / Emplacements / Bombs)

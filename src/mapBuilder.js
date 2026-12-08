@@ -258,7 +258,7 @@ export class WW2MapBuilder {
         cx + hx,
         box.max.y,
         cz + hz,
-        meta || { type: 'prop', assetKey },
+        meta || { type: 'prop', assetKey, materialType: cloned.spec.materialType || 'stone' },
         1.0
       );
     }
@@ -470,6 +470,54 @@ export class WW2MapBuilder {
     }
   }
 
+
+  _addFrontlineFortifications(ch, rand) {
+    if (ch.id === 1 || ch.id === 6) return;
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x3b3f42, roughness: 0.65, metalness: 0.45, flatShading: true });
+    const postMat = new THREE.MeshStandardMaterial({ color: 0x4c3c2a, roughness: 0.9, flatShading: true });
+    const wireMat = new THREE.MeshStandardMaterial({ color: 0x5c6062, roughness: 0.7, metalness: 0.35, flatShading: true });
+
+    // Place 10 Czech Hedgehogs (anti-tank steel crosses) with exact metal colliders (bullets spark!)
+    for (let i = 0; i < 10; i++) {
+      const hx = -44 + i * 9.8 + (rand() - 0.5) * 3;
+      const hz = 32 - (i % 3) * 38 + (rand() - 0.5) * 8;
+      if (Math.abs(hx) < 6 && ch.id === 4) continue;
+      const hy = this.getTerrainHeight(hx, hz);
+      const grp = new THREE.Group();
+      grp.position.set(hx, hy + 0.72, hz);
+      grp.rotation.y = rand() * Math.PI;
+      for (const rot of [[0.78, 0, 0.78], [-0.78, 0, 0.78], [0, 0.78, -0.78]]) {
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.9, 0.16), steelMat);
+        beam.rotation.set(rot[0], rot[1], rot[2]);
+        beam.castShadow = true;
+        grp.add(beam);
+      }
+      this.mapGroup.add(grp);
+      this.wasm.addCollider(hx - 0.85, hy, hz - 0.85, hx + 0.85, hy + 1.45, hz + 0.85, { type: 'hedgehog', materialType: 'metal' });
+    }
+
+    // Place 8 Low-Poly Barbed Wire Entanglements along trench/approach flanks
+    for (let i = 0; i < 8; i++) {
+      const wx = (i % 2 === 0 ? -1 : 1) * (14 + (i % 4) * 10);
+      const wz = 60 - i * 18;
+      const wy = this.getTerrainHeight(wx, wz);
+      const wireGrp = new THREE.Group();
+      wireGrp.position.set(wx, wy, wz);
+      for (const px of [-2.0, 0, 2.0]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.15, 0.12), postMat);
+        post.position.set(px, 0.55, 0);
+        wireGrp.add(post);
+      }
+      for (const cy of [0.35, 0.75]) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.08, 0.18), wireMat);
+        bar.position.set(0, cy, 0);
+        wireGrp.add(bar);
+      }
+      this.mapGroup.add(wireGrp);
+      this.wasm.addCollider(wx - 2.1, wy, wz - 0.35, wx + 2.1, wy + 1.1, wz + 0.35, { type: 'barbed_wire', materialType: 'metal' });
+    }
+  }
+
   _scatterPerimeterForestAndRocks(chapter, rand, treeCount = 46, rockCount = 24) {
     const half = chapter.mapSize * 0.44;
     if (this.assetManager.isLoaded('map_tree')) {
@@ -514,9 +562,9 @@ export class WW2MapBuilder {
       // Grenade & Explosives Showcase Table (.glb grenade packs)
       this.addAmmoResupplyCrate(-16, 72);
       this.addAmmoResupplyCrate(16, 72);
-      this.placeProp('wpn_rack_pack', -17, 67, 0.4);
+      this.placeProp('map_weapons_pack', -17, 67, 0.4);
       this.placeProp('map_weapons_pack', 17, 67, -0.4);
-      this.placeProp('wpn_grenades_pack', -15.5, 72, 0, { yOffset: 0.55 });
+      this.placeProp('wpn_f1_grenade', -15.5, 72, 0, { yOffset: 0.55 });
       this.placeProp('map_german_grenade_6mat', 15.5, 72, 0, { yOffset: 0.55 });
       this.placeProp('map_stielhandgranate24', 14.5, 72, 0.5, { yOffset: 0.55 });
       this.placeProp('map_old_ammo_case', -19, 72, 0.2);
@@ -552,7 +600,7 @@ export class WW2MapBuilder {
       this.vehicles.spawnVehicle({ assetKey: 'veh_37mm_m3', x: -28, z: 30, rotY: Math.PI * 0.5, faction: 'allied', getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
       // Parked Spitfire fighter on airfield pad + overhead flyby
       this.placeProp('air_spitfire', 42, -32, -0.6, { solidOverride: true });
-      this.vehicles.spawnAircraftSquadron(['air_spitfire'], ch.mapSize);
+      this.vehicles.spawnAirChoreography(ch.airEvent || 'none', ['air_spitfire'], ch.mapSize);
 
       // Deployment Gate Archway & Warm Beacon Lanterns
       this.addWarmLantern(-5, 3.2, -106);
@@ -586,7 +634,7 @@ export class WW2MapBuilder {
       }
       this.addBattlefieldFire(-18, 28);
       this.addBattlefieldFire(24, -64);
-      this.vehicles.spawnAircraftSquadron(['air_p40_warhawk', 'air_he111'], ch.mapSize);
+      this.vehicles.spawnAirChoreography(ch.airEvent || 'none', ['air_p40_warhawk', 'air_he111'], ch.mapSize);
       this._scatterPerimeterForestAndRocks(ch, rand, 38, 24);
     }
 
@@ -618,7 +666,7 @@ export class WW2MapBuilder {
 
       this.addBattlefieldFire(8, 22);
       this.addBattlefieldFire(-12, -58);
-      this.vehicles.spawnAircraftSquadron(['air_spitfire', 'air_he111'], ch.mapSize);
+      this.vehicles.spawnAirChoreography(ch.airEvent || 'none', ['air_spitfire', 'air_he111'], ch.mapSize);
     }
 
     // ==================== CHAPTER 04: STRATEGIC RIVER BRIDGE ====================
@@ -675,7 +723,7 @@ export class WW2MapBuilder {
       this.vehicles.spawnVehicle({ assetKey: 'veh_sdkfz222', x: 0, z: -64, rotY: 0.2, faction: 'axis', combatActive: true, hp: 260, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
       this.vehicles.spawnVehicle({ assetKey: 'veh_flak37', x: 18, z: -88, rotY: 0, faction: 'axis', combatActive: true, hp: 220, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
 
-      this.vehicles.spawnAircraftSquadron(['air_curtiss_p40', 'air_p40_warhawk'], ch.mapSize);
+      this.vehicles.spawnAirChoreography(ch.airEvent || 'none', ['air_curtiss_p40', 'air_p40_warhawk'], ch.mapSize);
       this._scatterPerimeterForestAndRocks(ch, rand, 40, 22);
     }
 
@@ -709,7 +757,7 @@ export class WW2MapBuilder {
       }
       this.addBattlefieldFire(-6, 40);
       this.addBattlefieldFire(22, -35);
-      this.vehicles.spawnAircraftSquadron(['air_p40_warhawk', 'air_he111'], ch.mapSize);
+      this.vehicles.spawnAirChoreography(ch.airEvent || 'none', ['air_p40_warhawk', 'air_he111'], ch.mapSize);
       this._scatterPerimeterForestAndRocks(ch, rand, 32, 34);
     }
 
@@ -802,7 +850,7 @@ export class WW2MapBuilder {
         pos: new THREE.Vector3(0, 1.0, -89),
         radius: 4.5,
       });
-      this.vehicles.spawnAircraftSquadron(['air_curtiss_p40'], ch.mapSize);
+      this.vehicles.spawnAirChoreography(ch.airEvent || 'none', ['air_curtiss_p40'], ch.mapSize);
     }
 
     // ==================== CHAPTER 08: ARTILLERY HILL (RIDGE 240) ====================
@@ -829,7 +877,7 @@ export class WW2MapBuilder {
       }
       this.addBattlefieldFire(-10, -20);
       this.addBattlefieldFire(14, -72);
-      this.vehicles.spawnAircraftSquadron(['air_spitfire', 'air_p40_warhawk'], ch.mapSize);
+      this.vehicles.spawnAirChoreography(ch.airEvent || 'none', ['air_spitfire', 'air_p40_warhawk'], ch.mapSize);
       this._scatterPerimeterForestAndRocks(ch, rand, 36, 36);
     }
 
@@ -875,7 +923,7 @@ export class WW2MapBuilder {
         radius: 5.0,
       });
 
-      this.vehicles.spawnAircraftSquadron(['air_spitfire', 'air_p40_warhawk', 'air_curtiss_p40', 'air_he111'], ch.mapSize);
+      this.vehicles.spawnAirChoreography(ch.airEvent || 'none', ['air_spitfire', 'air_p40_warhawk', 'air_curtiss_p40', 'air_he111'], ch.mapSize);
     }
 
     // ==================== CHAPTER 10: INDUSTRIAL NAVAL DOCKYARD ====================
@@ -918,7 +966,7 @@ export class WW2MapBuilder {
 
       this.vehicles.spawnVehicle({ assetKey: 'veh_m4_sherman', x: -14, z: 116, rotY: Math.PI, faction: 'allied', combatActive: true, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
       this.vehicles.spawnVehicle({ assetKey: 'veh_panzer4', x: 0, z: -32, rotY: 0, faction: 'axis', combatActive: true, hp: 340, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
-      this.vehicles.spawnAircraftSquadron(['air_spitfire'], ch.mapSize);
+      this.vehicles.spawnAirChoreography(ch.airEvent || 'none', ['air_spitfire'], ch.mapSize);
     }
 
     // ==================== CHAPTER 11: FROZEN VILLAGE COUNTERATTACK ====================
@@ -951,7 +999,7 @@ export class WW2MapBuilder {
       this.vehicles.spawnVehicle({ assetKey: 'veh_panzer2', x: 14, z: -38, rotY: -0.15, faction: 'axis', combatActive: true, hp: 240, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
 
       this.addBattlefieldFire(0, -18);
-      this.vehicles.spawnAircraftSquadron(['air_p40_warhawk'], ch.mapSize);
+      this.vehicles.spawnAirChoreography(ch.airEvent || 'none', ['air_p40_warhawk'], ch.mapSize);
       this._scatterPerimeterForestAndRocks(ch, rand, 46, 24);
     }
 
@@ -993,7 +1041,7 @@ export class WW2MapBuilder {
 
       this.addBattlefieldFire(-18, -10);
       this.addBattlefieldFire(20, -55);
-      this.vehicles.spawnAircraftSquadron(['air_spitfire', 'air_curtiss_p40'], ch.mapSize);
+      this.vehicles.spawnAirChoreography(ch.airEvent || 'none', ['air_spitfire', 'air_curtiss_p40'], ch.mapSize);
       this._scatterPerimeterForestAndRocks(ch, rand, 24, 34);
     }
 
@@ -1025,9 +1073,11 @@ export class WW2MapBuilder {
 
       // BUILD WALKABLE REINFORCED CONCRETE BUNKER COMPLEX (z = -28 to z = -102, x = -22 to +22)
       this._buildShtaynerBunkerComplex();
-      this.vehicles.spawnAircraftSquadron(['air_spitfire', 'air_p40_warhawk'], ch.mapSize);
+      this.vehicles.spawnAirChoreography(ch.airEvent || 'none', ['air_spitfire', 'air_p40_warhawk'], ch.mapSize);
       this._scatterPerimeterForestAndRocks(ch, rand, 28, 28);
     }
+
+    this._addFrontlineFortifications(ch, rand);
 
     // ==================== SPAWN FULL ALLIED ARMY PLATOON (12-16+ SOLDIERS) & GERMAN CLASSES ====================
     const allyCount = ch.squadCount || 12;
@@ -1169,7 +1219,7 @@ export class WW2MapBuilder {
     this.placeProp('map_treasure_chest', 0, -96, 0);
     this.placeProp('map_handheld_radio', -2.5, -96, 0.4);
     this.placeProp('map_weapons_pack', -16, -42, Math.PI * 0.5);
-    this.placeProp('wpn_rack_pack', 16, -42, -Math.PI * 0.5);
+    this.placeProp('map_weapons_pack', 16, -42, -Math.PI * 0.5);
 
     // Central Demolition Munitions Core at (0, 0, -83) where player plants [E] Timed Charges!
     this.placeProp('map_weapon_crate', 0, -83, 0);

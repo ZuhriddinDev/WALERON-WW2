@@ -455,7 +455,42 @@ export class AssetManager {
       object: clone,
       dimensions: { ...entry.dimensions },
       animations: entry.animations,
+      hasSkinnedMesh: entry.hasSkinnedMesh,
       spec: entry.spec,
     };
   }
+}
+
+export function resolveRigBones(root) {
+  const bones = {};
+  const matchers = [
+    ['hips', /hips$/i],
+    ['spine', /spine$/i],
+    ['spine1', /spine1$/i],
+    ['spine2', /spine2$|chest$/i],
+    ['head', /head$/i],
+    ['leftShoulder', /leftshoulder$/i],
+    ['leftArm', /leftarm$|leftupperarm$/i],
+    ['leftForeArm', /leftforearm$|leftlowerarm$/i],
+    ['leftHand', /lefthand$/i],
+    ['rightShoulder', /rightshoulder$/i],
+    ['rightArm', /rightarm$|rightupperarm$/i],
+    ['rightForeArm', /rightforearm$|rightlowerarm$/i],
+    ['rightHand', /righthand$/i],
+    ['leftUpLeg', /leftupleg$|leftthigh$/i],
+    ['leftLeg', /leftleg$|leftshin$/i],
+    ['rightUpLeg', /rightupleg$|rightthigh$/i],
+    ['rightLeg', /rightleg$|rightshin$/i],
+  ];
+
+  root.traverse((obj) => {
+    if (!obj.isBone) return;
+    const cleanName = obj.name.replace(/^mixamorig:?/i, '');
+    for (const [key, rx] of matchers) {
+      if (!bones[key] && rx.test(cleanName)) {
+        bones[key] = obj;
+      }
+    }
+  });
+  return bones;
 }

@@ -30,6 +30,7 @@ export class TacticalHUD {
 
     this.radioTimeout = null;
     this.hitmarkerTimeout = null;
+    this.objectiveRevealTimer = 5.0; // Call of Duty TAB 5-second objective + waypoint reveal!
     this._projVec = new THREE.Vector3();
 
     this._cacheElements();
@@ -62,6 +63,7 @@ export class TacticalHUD {
     this.elWasm = document.getElementById('hud-wasm');
     this.elChLabel = document.getElementById('hud-chapter-label');
     this.elObjText = document.getElementById('hud-obj-text');
+    this.elTopCenter = document.querySelector('.hud-top-center');
     this.elCountdown = document.getElementById('countdown-banner');
     this.elGrenadeWarn = document.getElementById('grenade-warning');
     this.elVehBar = document.getElementById('vehicle-hud-bar');
@@ -525,8 +527,22 @@ export class TacticalHUD {
     }
   }
 
+  revealObjectiveFor(seconds = 5.0) {
+    this.objectiveRevealTimer = Math.max(this.objectiveRevealTimer, seconds);
+    if (this.elTopCenter) this.elTopCenter.classList.remove('faded');
+  }
+
+  tickObjectiveVisibility(dt) {
+    if (this.objectiveRevealTimer > 0) {
+      this.objectiveRevealTimer = Math.max(0, this.objectiveRevealTimer - dt);
+      if (this.elTopCenter) this.elTopCenter.classList.remove('faded');
+    } else {
+      if (this.elTopCenter) this.elTopCenter.classList.add('faded');
+    }
+  }
+
   updateWaypoint(camera, targetWorldPos, playerPos) {
-    if (!targetWorldPos) {
+    if (!targetWorldPos || this.objectiveRevealTimer <= 0) {
       this.elWaypoint.classList.add('hidden');
       return;
     }

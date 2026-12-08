@@ -62,6 +62,7 @@ export const I18N = {
       ['G / T', 'F-1 Granata [G] / Tutun pardasi [T]'],
       ['E', 'Qurol olish / Tankka chiqish / Pulemyot / Bomba'],
       ['F', 'Taktik fonar'],
+      ['TAB', 'Jangovar vazifa va 3D masofa ko‘rsatkichi (5 soniya)'],
     ],
   },
   RU: {
@@ -124,6 +125,7 @@ export const I18N = {
       ['G / T', 'Граната [G] / Дымовая шашка [T]'],
       ['E', 'Подобрать / Сесть в танк / Пулемет / Заряд'],
       ['F', 'Тактический фонарь'],
+      ['TAB', 'Показать боевую задачу и 3D-метку (5 сек.)'],
     ],
   },
   EN: {
@@ -186,6 +188,7 @@ export const I18N = {
       ['G / T', 'Frag Grenade [G] / Smoke Bomb [T]'],
       ['E', 'Loot Weapon / Enter Tank / Mount Gun / Plant Charge'],
       ['F', 'Tactical Flashlight'],
+      ['TAB', 'Reveal Objective & 3D Waypoint (5 seconds)'],
     ],
   },
 };

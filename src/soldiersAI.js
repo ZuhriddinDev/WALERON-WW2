@@ -1,57 +1,54 @@
 // src/soldiersAI.js
-// STRICT 2-Character Roster:
-//   - Allied Army (12-18+ soldiers): `soldier_allied` (ww2_allied_soldier_low_poly_character_army.glb)
-//   - German Enemy Army: `soldier_german` (cartoon_army_soldier_low_poly.glb, feldgrau tinted)
-// Features: 2-Handed Weapon Grip Rig, 6 Enemy AI Classes (Rifleman, SMG, Sniper, Heavy MG, AT/Panzerfaust, Grenadier),
-// Cover Crouching, Smoke LOS Occlusion, Crimson Blood Particles + Ground Decals, and Physical Loot Drops!
+// Rigged (65-Joint Mixamo) + Tactical Infantry Soldiers with Bone-Socketed 2-Handed Weapon Grips,
+// Faction-Accurate Randomized Loadouts, Dedicated Axis Flamethrower Trooper (with explosive back fuel tank!),
+// Call of Duty Tactical AI (Cover, Flanking, Frag & Smoke Grenades, MG/Artillery Manning),
+// and REALISTIC FINITE ALLIED MORTALITY (NO immortal allies!).
 
 import * as THREE from 'three';
+import { resolveRigBones } from './assetManager.js';
+import { pickRandomFactionWeapon, WEAPON_CATALOG } from './weapons.js';
 
-const ENEMY_CLASSES = [
-  { role: 'rifleman', weaponId: 'kar98k', assetKey: 'wpn_kar98k', hp: 95, rpmDelay: 1.35, range: 95, dmg: 12 },
-  { role: 'smg', weaponId: 'mp40', assetKey: 'wpn_mp40', hp: 100, rpmDelay: 0.45, range: 68, dmg: 7 },
-  { role: 'sniper', weaponId: 'kar98k_zf4', assetKey: 'wpn_kar98k_zf4', hp: 85, rpmDelay: 2.1, range: 145, dmg: 22 },
-  { role: 'heavy_mg', weaponId: 'browning_m1917', assetKey: 'wpn_browning_m1917', hp: 125, rpmDelay: 0.28, range: 85, dmg: 8 },
-  { role: 'at_rpg', weaponId: 'pzb39', assetKey: 'wpn_pzb39', hp: 115, rpmDelay: 3.4, range: 110, dmg: 26, firesRocket: true },
-  { role: 'grenadier', weaponId: 'mp40', assetKey: 'wpn_mp40', hp: 105, rpmDelay: 0.65, range: 70, dmg: 8, throwsGrenades: true },
+const AXIS_ROLE_BLUEPRINTS = [
+  { role: 'rifleman', modelKey: 'soldier_axis_infantry', wpnCat: 'rifle', hp: 95, rpmDelay: 1.25, range: 95, dmg: 12 },
+  { role: 'smg', modelKey: 'soldier_axis_classic', wpnCat: 'smg', hp: 100, rpmDelay: 0.42, range: 68, dmg: 8 },
+  { role: 'sniper', modelKey: 'soldier_axis_sniper', wpnCat: 'sniper', hp: 85, rpmDelay: 2.1, range: 150, dmg: 24 },
+  { role: 'heavy_mg', modelKey: 'soldier_axis_heavy_mg', wpnCat: 'lmg', hp: 135, rpmDelay: 0.26, range: 88, dmg: 9 },
+  { role: 'grenadier', modelKey: 'soldier_axis_infantry', wpnCat: 'smg', hp: 105, rpmDelay: 0.65, range: 72, dmg: 9, throwsGrenades: true, throwsSmoke: true },
+  { role: 'flamethrower', modelKey: 'soldier_axis_flamer', wpnCat: 'flamer', hp: 245, rpmDelay: 0.14, range: 16, dmg: 14, isFlamer: true },
 ];
 
-const ALLIED_WEAPONS = [
-  { weaponId: 'm1_garand', assetKey: 'wpn_m1_garand' },
-  { weaponId: 'thompson_m1a1', assetKey: 'wpn_thompson_m1a1' },
-  { weaponId: 'ppsh41', assetKey: 'wpn_ppsh41_lp' },
-  { weaponId: 'bren', assetKey: 'wpn_bren' },
+const ALLIED_ROLE_BLUEPRINTS = [
+  { role: 'officer', modelKey: 'soldier_allied_officer', wpnCat: 'smg', hp: 120, rpmDelay: 0.55, throwsSmoke: true },
+  { role: 'rifleman', modelKey: 'soldier_allied_infantry', wpnCat: 'rifle', hp: 100, rpmDelay: 0.95, throwsGrenades: true },
+  { role: 'heavy_mg', modelKey: 'soldier_allied_mg', wpnCat: 'lmg', hp: 115, rpmDelay: 0.32 },
+  { role: 'smg', modelKey: 'soldier_allied_classic', wpnCat: 'smg', hp: 100, rpmDelay: 0.52, throwsSmoke: true },
 ];
 
 export class SoldiersAIManager {
-  constructor({ scene, assetManager, wasm, audio, onDropLoot, onEnemyThrowGrenade, onRocketExplosion }) {
+  constructor({ scene, assetManager, wasm, audio, vehicles, onDropLoot, onAiGrenade, onFlamePuff, onExplosion, onAllyFallen }) {
     this.scene = scene;
     this.assetManager = assetManager;
     this.wasm = wasm;
     this.audio = audio;
+    this.vehicles = vehicles;
     this.onDropLoot = onDropLoot;
-    this.onEnemyThrowGrenade = onEnemyThrowGrenade;
-    this.onRocketExplosion = onRocketExplosion;
+    this.onAiGrenade = onAiGrenade;
+    this.onFlamePuff = onFlamePuff;
+    this.onExplosion = onExplosion;
+    this.onAllyFallen = onAllyFallen;
 
     this.allies = [];
     this.enemies = [];
     this.bloodParticles = [];
     this.bloodDecals = [];
-    this.rockets = [];
 
     this._bloodGeo = new THREE.DodecahedronGeometry(0.06, 0);
     this._bloodMat = new THREE.MeshBasicMaterial({ color: 0xb81111 });
     this._decalGeo = new THREE.CircleGeometry(0.68, 7);
     this._decalGeo.rotateX(-Math.PI / 2);
     this._decalMat = new THREE.MeshBasicMaterial({
-      color: 0x5c0a0a,
-      transparent: true,
-      opacity: 0.82,
-      depthWrite: false,
+      color: 0x5c0a0a, transparent: true, opacity: 0.82, depthWrite: false,
     });
-    this._rocketGeo = new THREE.CylinderGeometry(0.06, 0.04, 0.55, 6);
-    this._rocketGeo.rotateX(Math.PI / 2);
-    this._rocketMat = new THREE.MeshBasicMaterial({ color: 0xff9233 });
   }
 
   clear() {
@@ -59,57 +56,73 @@ export class SoldiersAIManager {
     for (const e of this.enemies) this.scene.remove(e.group);
     for (const b of this.bloodParticles) this.scene.remove(b.mesh);
     for (const d of this.bloodDecals) this.scene.remove(d);
-    for (const r of this.rockets) this.scene.remove(r.mesh);
     this.allies.length = 0;
     this.enemies.length = 0;
     this.bloodParticles.length = 0;
     this.bloodDecals.length = 0;
-    this.rockets.length = 0;
   }
 
   spawnSquadmate({ x, z, squadIndex = 0, getTerrainHeight }) {
-    const wDef = ALLIED_WEAPONS[squadIndex % ALLIED_WEAPONS.length];
+    const bp = squadIndex === 0
+      ? ALLIED_ROLE_BLUEPRINTS[0]
+      : ALLIED_ROLE_BLUEPRINTS[1 + (squadIndex % (ALLIED_ROLE_BLUEPRINTS.length - 1))];
+    const wDef = pickRandomFactionWeapon('allied', bp.wpnCat);
+
     const unit = this._buildUnit({
-      assetKey: 'soldier_allied',
-      weaponAssetKey: wDef.assetKey,
-      weaponId: wDef.weaponId,
-      role: 'allied_infantry',
+      assetKey: bp.modelKey,
+      weaponDef: wDef,
+      role: bp.role,
       faction: 'allied',
       x,
       z,
-      hp: 170,
+      hp: bp.hp, // REALISTIC FINITE HP (100-120 HP) — NO IMMORTAL ALLIES!
       isBoss: false,
       squadIndex,
+      classDef: bp,
       getTerrainHeight,
     });
     if (unit) this.allies.push(unit);
     return unit;
   }
 
-  spawnEnemy({ x, z, classIndex = null, hpOverride = null, isBoss = false, getTerrainHeight }) {
-    const cls = isBoss
-      ? { role: 'boss', weaponId: 'mp40', assetKey: 'wpn_mp40', hp: 460, rpmDelay: 0.28, range: 115, dmg: 11, throwsGrenades: true }
-      : ENEMY_CLASSES[(classIndex !== null ? classIndex : this.enemies.length) % ENEMY_CLASSES.length];
+  spawnEnemy({ x, z, classIndex = null, hpOverride = null, isBoss = false, forceFlamer = false, getTerrainHeight }) {
+    let bp;
+    let wDef;
+
+    if (isBoss) {
+      bp = { role: 'boss', modelKey: 'soldier_axis_officer', wpnCat: 'smg', hp: 460, rpmDelay: 0.28, range: 115, dmg: 12, throwsGrenades: true };
+      wDef = WEAPON_CATALOG.stg44;
+    } else if (forceFlamer) {
+      bp = AXIS_ROLE_BLUEPRINTS[5];
+      wDef = WEAPON_CATALOG.flamethrower;
+    } else {
+      const idx = classIndex !== null ? classIndex : this.enemies.length;
+      // Spawn dedicated Flamethrower Trooper every ~6th enemy on combat maps!
+      bp = AXIS_ROLE_BLUEPRINTS[idx % AXIS_ROLE_BLUEPRINTS.length];
+      wDef = bp.isFlamer ? WEAPON_CATALOG.flamethrower : pickRandomFactionWeapon('axis', bp.wpnCat);
+    }
 
     const unit = this._buildUnit({
-      assetKey: 'soldier_german',
-      weaponAssetKey: cls.assetKey,
-      weaponId: cls.weaponId,
-      role: cls.role,
+      assetKey: bp.modelKey,
+      weaponDef: wDef,
+      role: bp.role,
       faction: 'axis',
       x,
       z,
-      hp: hpOverride || cls.hp,
+      hp: hpOverride || bp.hp,
       isBoss,
-      classDef: cls,
+      classDef: bp,
       getTerrainHeight,
     });
     if (unit) this.enemies.push(unit);
     return unit;
   }
 
-  _buildUnit({ assetKey, weaponAssetKey, weaponId, role, faction, x, z, hp, isBoss, squadIndex = 0, classDef = null, getTerrainHeight }) {
-    const cloned = this.assetManager.cloneAsset(assetKey);
+  _buildUnit({ assetKey, weaponDef, role, faction, x, z, hp, isBoss, squadIndex = 0, classDef = {}, getTerrainHeight }) {
+    // Fallback safely if a specific model wasn't in chapter batch
+    const cloned =
+      this.assetManager.cloneAsset(assetKey) ||
+      this.assetManager.cloneAsset(faction === 'allied' ? 'soldier_allied_classic' : 'soldier_axis_classic');
     if (!cloned) return null;
 
     const group = new THREE.Group();
@@ -117,75 +130,94 @@ export class SoldiersAIManager {
     group.position.set(x, y, z);
 
     const body = cloned.object;
-    if (isBoss) body.scale.multiplyScalar(1.14);
-
-    // Apply crisp dark FELDGRAU uniform tint to German Enemy soldiers (cartoon_army_soldier_low_poly)
-    // so Allied olive-khaki vs German feldgrau are 100% instantly distinguishable!
-    if (faction === 'axis') {
-      body.traverse((c) => {
-        if (c.isMesh && c.material) {
-          const tintOne = (m) => {
-            const nm = m.clone();
-            nm.color = new THREE.Color(isBoss ? 0x3b3d42 : 0x5c6860);
-            nm.flatShading = true;
-            nm.roughness = 0.82;
-            return nm;
-          };
-          c.material = Array.isArray(c.material) ? c.material.map(tintOne) : tintOne(c.material);
-        }
-      });
-    }
+    if (isBoss) body.scale.multiplyScalar(1.1);
     group.add(body);
 
-    // PROPER 2-HANDED WEAPON GRIP RIG at shoulder/chest firing height!
-    const weaponRig = new THREE.Group();
-    weaponRig.position.set(0.06, isBoss ? 1.38 : 1.24, 0.28);
+    const isRigged = Boolean(cloned.hasSkinnedMesh);
+    const bones = isRigged ? resolveRigBones(body) : {};
 
-    // Matching-uniform aiming forearms + gloved hands gripping stock & barrel forend
-    const sleeveColor = faction === 'axis' ? (isBoss ? 0x2f3136 : 0x454f48) : 0x566041;
-    const sleeveMat = new THREE.MeshStandardMaterial({ color: sleeveColor, roughness: 0.85, flatShading: true });
-    const gloveMat = new THREE.MeshStandardMaterial({ color: 0x362a21, roughness: 0.8, flatShading: true });
+    // Attach .GLB Weapon!
+    // If rigged Mixamo skeleton -> socket directly into RightHand bone & pose both arms into 2-handed grip!
+    // Otherwise -> mount clean shoulder-height 2-handed combat rig!
+    const wpnClone = this.assetManager.cloneAsset(weaponDef.assetKey);
+    let weaponRig = new THREE.Group();
+    let muzzleFlash = null;
 
-    const rightForearm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.28), sleeveMat);
-    rightForearm.position.set(0.14, -0.06, -0.1);
-    rightForearm.rotation.y = -0.35;
-    const rightHand = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.09), gloveMat);
-    rightHand.position.set(0.04, -0.05, 0.01);
+    if (isRigged && bones.rightHand) {
+      body.updateMatrixWorld(true);
+      const boneWorldScale = new THREE.Vector3();
+      bones.rightHand.getWorldScale(boneWorldScale);
+      const invS = 1 / Math.max(0.0005, boneWorldScale.x);
 
-    const leftForearm = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.085, 0.34), sleeveMat);
-    leftForearm.position.set(-0.14, -0.07, 0.04);
-    leftForearm.rotation.y = 0.58;
-    const leftHand = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.09), gloveMat);
-    leftHand.position.set(-0.02, -0.05, 0.2);
+      weaponRig.scale.setScalar(invS);
+      if (wpnClone) {
+        const gun = wpnClone.object;
+        gun.scale.setScalar(0.95);
+        gun.rotation.set(0, Math.PI, 0);
+        gun.position.set(0, 0.04, 0.16);
+        weaponRig.add(gun);
+      }
+      bones.rightHand.add(weaponRig);
 
-    weaponRig.add(rightForearm, rightHand, leftForearm, leftHand);
+      // Pose Mixamo arms into natural 2-handed rifle/flamethrower aiming posture!
+      const isPistol = weaponDef.weaponClass === 'pistol';
+      if (bones.rightArm) bones.rightArm.rotation.set(0.85, 0.18, -0.35);
+      if (bones.rightForeArm) bones.rightForeArm.rotation.set(0.15, -0.45, 0.12);
+      if (!isPistol) {
+        if (bones.leftArm) bones.leftArm.rotation.set(0.92, -0.42, 0.35);
+        if (bones.leftForeArm) bones.leftForeArm.rotation.set(0.15, 0.78, -0.1);
+      }
+    } else {
+      weaponRig.position.set(0.06, isBoss ? 1.38 : 1.24, 0.28);
+      const sleeveColor = faction === 'axis' ? (isBoss ? 0x2f3136 : 0x454f48) : 0x566041;
+      const sleeveMat = new THREE.MeshStandardMaterial({ color: sleeveColor, roughness: 0.85, flatShading: true });
+      const gloveMat = new THREE.MeshStandardMaterial({ color: 0x362a21, roughness: 0.8, flatShading: true });
 
-    // Mount actual 3D .GLB weapon pointing straight forward (+Z in soldier local space)
-    const wpnClone = this.assetManager.cloneAsset(weaponAssetKey);
-    if (wpnClone) {
-      const gun = wpnClone.object;
-      gun.scale.setScalar(0.84);
-      gun.position.set(0.0, 0.0, 0.14);
-      gun.rotation.y = Math.PI; // Our normalized weapons point -Z; flip to +Z for soldier forward!
-      weaponRig.add(gun);
+      const rArm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.28), sleeveMat);
+      rArm.position.set(0.14, -0.06, -0.1);
+      rArm.rotation.y = -0.35;
+      const rHand = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.09), gloveMat);
+      rHand.position.set(0.04, -0.05, 0.01);
+
+      const lArm = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.085, 0.34), sleeveMat);
+      lArm.position.set(-0.14, -0.07, 0.04);
+      lArm.rotation.y = 0.58;
+      const lHand = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.09), gloveMat);
+      lHand.position.set(-0.02, -0.05, 0.2);
+
+      weaponRig.add(rArm, rHand, lArm, lHand);
+      if (wpnClone) {
+        const gun = wpnClone.object;
+        gun.scale.setScalar(0.86);
+        gun.position.set(0, 0, 0.14);
+        gun.rotation.y = Math.PI;
+        weaponRig.add(gun);
+      }
+      group.add(weaponRig);
     }
 
-    // Muzzle flash sprite for soldier shots
-    const flash = new THREE.Mesh(
+    // Muzzle flash sprite (and glowing orange flame light for Flamethrower Trooper!)
+    muzzleFlash = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.11, 0),
-      new THREE.MeshBasicMaterial({ color: 0xffe07a, transparent: true, opacity: 0 })
+      new THREE.MeshBasicMaterial({ color: classDef.isFlamer ? 0xff7b1c : 0xffe07a, transparent: true, opacity: 0 })
     );
-    flash.position.set(0, 0.02, 0.62);
-    weaponRig.add(flash);
-    group.add(weaponRig);
+    muzzleFlash.position.set(0.06, 1.28, 0.92);
+    group.add(muzzleFlash);
 
-    // Subtle tactical diamond marker above Allied soldiers & General Shtayner
-    if (faction === 'allied' || isBoss) {
+    let flameLight = null;
+    if (classDef.isFlamer) {
+      flameLight = new THREE.PointLight(0xff7722, 0, 14);
+      flameLight.position.set(0, 1.35, 1.2);
+      group.add(flameLight);
+    }
+
+    if (faction === 'allied' || isBoss || classDef.isFlamer) {
+      const badgeColor = isBoss ? 0xff2b2b : classDef.isFlamer ? 0xff8c1a : 0x5be36b;
       const badge = new THREE.Mesh(
         new THREE.OctahedronGeometry(isBoss ? 0.16 : 0.085, 0),
-        new THREE.MeshBasicMaterial({ color: isBoss ? 0xff3b2f : 0x5be36b })
+        new THREE.MeshBasicMaterial({ color: badgeColor })
       );
-      badge.position.set(0, isBoss ? 2.28 : 2.04, 0);
+      badge.position.set(0, isBoss ? 2.28 : 2.06, 0);
       group.add(badge);
     }
 
@@ -194,16 +226,22 @@ export class SoldiersAIManager {
     return {
       faction,
       role,
-      weaponId,
+      weaponId: weaponDef.id,
+      weaponDef,
       isBoss,
+      isFlamer: Boolean(classDef.isFlamer),
+      isRigged,
+      bones,
       squadIndex,
-      classDef: classDef || { rpmDelay: 0.8, range: 80, dmg: 8 },
+      classDef,
       group,
       body,
       weaponRig,
-      muzzleFlash: flash,
+      muzzleFlash,
+      flameLight,
       flashTimer: 0,
       recoilKick: 0,
+      flinchTimer: 0,
       position: group.position,
       hp,
       maxHp: hp,
@@ -212,10 +250,12 @@ export class SoldiersAIManager {
       crouching: false,
       crouchTimer: 2 + Math.random() * 4,
       shootCooldown: 0.7 + Math.random() * 1.4,
-      grenadeCooldown: 6.0 + Math.random() * 6.0,
+      grenadeCooldown: 7.0 + Math.random() * 7.0,
+      smokeCooldown: 10.0 + Math.random() * 8.0,
       strafeDir: Math.random() < 0.5 ? -1 : 1,
       strafeTimer: 1.4 + Math.random() * 2.2,
       walkPhase: Math.random() * Math.PI * 2,
+      mannedEmplacement: null,
     };
   }
 
@@ -232,11 +272,7 @@ export class SoldiersAIManager {
       this.scene.add(mesh);
       this.bloodParticles.push({
         mesh,
-        vel: new THREE.Vector3(
-          (Math.random() - 0.5) * 4.8,
-          1.2 + Math.random() * 3.0,
-          (Math.random() - 0.5) * 4.8
-        ),
+        vel: new THREE.Vector3((Math.random() - 0.5) * 4.8, 1.2 + Math.random() * 3.0, (Math.random() - 0.5) * 4.8),
         life: 0.45 + Math.random() * 0.25,
       });
     }
@@ -255,9 +291,12 @@ export class SoldiersAIManager {
     this.bloodDecals.push(decal);
   }
 
+  // Swept segment test returning exact closest hit distance T so solid cover ALWAYS blocks bullets first!
   testSegmentHitEnemies(p0, p1, baseDamage) {
     const seg = new THREE.Vector3().subVectors(p1, p0);
-    if (seg.lengthSq() < 0.000001) return null;
+    const segLen = seg.length();
+    if (segLen < 0.00001) return null;
+    const bulletDir = seg.clone().divideScalar(segLen);
 
     let bestHit = null;
     let bestT = 2.0;
@@ -266,9 +305,7 @@ export class SoldiersAIManager {
       const e = this.enemies[i];
       if (e.dead) continue;
 
-      const ex = e.position.x;
-      const ey = e.position.y;
-      const ez = e.position.z;
+      const ex = e.position.x, ey = e.position.y, ez = e.position.z;
       const effH = e.crouching ? 1.35 : e.isBoss ? 2.05 : 1.9;
 
       const t = Math.max(
@@ -281,327 +318,370 @@ export class SoldiersAIManager {
       const hy = p0.y + seg.y * t;
       const hz = p0.z + seg.z * t;
 
-      const rad = e.isBoss ? 0.54 : 0.45;
-      const dx = hx - ex;
-      const dz = hz - ez;
+      const rad = e.isBoss || e.isFlamer ? 0.54 : 0.45;
+      const dx = hx - ex, dz = hz - ez;
       if (dx * dx + dz * dz <= rad * rad && hy >= ey && hy <= ey + effH) {
         const isHeadshot = hy >= ey + effH * 0.74;
+        // Flamethrower Back Fuel Tank Weak-Point Check!
+        const soldierFwd = new THREE.Vector3(Math.sin(e.group.rotation.y), 0, Math.cos(e.group.rotation.y));
+        const isFuelTankHit = e.isFlamer && !isHeadshot && hy >= ey + 0.85 && bulletDir.dot(soldierFwd) > 0.35;
+
         bestT = t;
-        bestHit = { enemy: e, isHeadshot, point: new THREE.Vector3(hx, hy, hz) };
+        bestHit = {
+          enemy: e,
+          isHeadshot: isHeadshot || isFuelTankHit,
+          isFuelTankHit,
+          distance: t * segLen,
+          point: new THREE.Vector3(hx, hy, hz),
+        };
       }
     }
 
     if (bestHit) {
-      const mult = bestHit.isHeadshot ? 2.5 : 1.0;
+      const mult = bestHit.isFuelTankHit ? 3.2 : bestHit.isHeadshot ? 2.5 : 1.0;
       this._spawnBloodSplatter(bestHit.point, bestHit.isHeadshot ? 12 : 7);
-      const killed = this.damageUnit(bestHit.enemy, baseDamage * mult);
+      const killed = this.damageUnit(bestHit.enemy, baseDamage * mult, bestHit.isFuelTankHit);
       return { ...bestHit, killed };
     }
     return null;
   }
 
-  damageUnit(unit, dmg) {
+  damageUnit(unit, dmg, fuelTankExplode = false) {
     if (!unit || unit.dead) return false;
     unit.hp -= dmg;
+    unit.flinchTimer = 0.22;
+
     if (unit.hp <= 0) {
       unit.dead = true;
       unit.hp = 0;
+      if (unit.flameLight) unit.flameLight.intensity = 0;
+
+      // Release any manned MG/Artillery emplacement so another soldier or player can take over!
+      if (unit.mannedEmplacement) {
+        unit.mannedEmplacement.operator = null;
+        unit.mannedEmplacement = null;
+      }
+
       this._spawnGroundBloodDecal(unit.position.x, unit.position.y, unit.position.z);
 
-      // Enemy drops physical .GLB weapon and/or grenade loot on death!
+      // Dramatic Low-Poly Fuel Tank Explosion when Axis Flamethrower Trooper's fuel tank blows!
+      if ((unit.isFlamer && (fuelTankExplode || Math.random() < 0.45)) && this.onExplosion) {
+        this.onExplosion(unit.position.clone().add(new THREE.Vector3(0, 1.2, 0)), 10.5, 190, 'fuel_tank');
+      }
+
       if (unit.faction === 'axis' && this.onDropLoot) {
         this.onDropLoot(unit.weaponId, unit.position.clone(), Math.random() < 0.55);
+      } else if (unit.faction === 'allied' && this.onAllyFallen) {
+        this.onAllyFallen(unit);
       }
       return true;
     }
     return false;
   }
 
-  applyExplosionDamage(center, radius, maxDamage) {
+  applyExplosionDamage(center, radius, maxDamage, source = 'frag') {
     let kills = 0;
-    for (let i = 0; i < this.enemies.length; i++) {
-      const e = this.enemies[i];
-      if (e.dead) continue;
-      const d = e.position.distanceTo(center);
-      if (d <= radius) {
-        const falloff = 1 - d / (radius * 1.15);
-        this._spawnBloodSplatter(e.position.clone().add(new THREE.Vector3(0, 1.1, 0)), 8);
-        if (this.damageUnit(e, maxDamage * falloff)) kills++;
+    const hitList = (arr) => {
+      for (let i = 0; i < arr.length; i++) {
+        const u = arr[i];
+        if (u.dead) continue;
+        const d = u.position.distanceTo(center);
+        if (d <= radius) {
+          const falloff = 1 - d / (radius * 1.15);
+          this._spawnBloodSplatter(u.position.clone().add(new THREE.Vector3(0, 1.1, 0)), 7);
+          if (this.damageUnit(u, maxDamage * falloff)) kills++;
+        }
       }
-    }
+    };
+    hitList(this.enemies);
+    // Friendly/enemy explosives also realistically kill Allied soldiers caught in blast!
+    if (source !== 'player_shell') hitList(this.allies);
     return kills;
   }
 
-  _spawnEnemyRocket(origin, dir) {
-    const mesh = new THREE.Mesh(this._rocketGeo, this._rocketMat);
-    mesh.position.copy(origin);
-    mesh.lookAt(origin.clone().add(dir));
-    this.scene.add(mesh);
-    this.rockets.push({ mesh, dir: dir.clone(), speed: 34, life: 4.0 });
+  applyFlameConeDamage(origin, dir, maxDist, dmg, owner = 'player', onPlayerBurn = null, playerPos = null) {
+    const targets = owner === 'player' ? this.enemies : this.allies;
+    for (const u of targets) {
+      if (u.dead) continue;
+      const toU = u.position.clone().add(new THREE.Vector3(0, 1.1, 0)).sub(origin);
+      const d = toU.length();
+      if (d < maxDist && d > 0.2) {
+        toU.divideScalar(d);
+        if (toU.dot(dir) > 0.82) this.damageUnit(u, dmg);
+      }
+    }
+    if (owner === 'enemy' && playerPos && onPlayerBurn) {
+      const toP = playerPos.clone().add(new THREE.Vector3(0, 1.0, 0)).sub(origin);
+      const d = toP.length();
+      if (d < maxDist && d > 0.2 && toP.divideScalar(d).dot(dir) > 0.82) {
+        onPlayerBurn(dmg);
+      }
+    }
   }
 
-  update(dt, playerPos, playerDead, getTerrainHeight, onPlayerHit, spawnTracerFn) {
-    // Update crimson blood splatter particles
+  _animateSoldierRig(u, dt, isMoving) {
+    // Skeletal Mixamo animation OR clean procedural body locomotion + hit flinch + crouch!
+    if (u.isRigged && u.bones.hips) {
+      const b = u.bones;
+      if (isMoving) {
+        u.walkPhase += dt * 9.5;
+        const swing = Math.sin(u.walkPhase) * 0.55;
+        if (b.leftUpLeg) b.leftUpLeg.rotation.x = swing;
+        if (b.rightUpLeg) b.rightUpLeg.rotation.x = -swing;
+        if (b.leftLeg) b.leftLeg.rotation.x = Math.max(0, -swing * 0.8);
+        if (b.rightLeg) b.rightLeg.rotation.x = Math.max(0, swing * 0.8);
+        if (b.spine) b.spine.rotation.y = Math.sin(u.walkPhase) * 0.06;
+      } else {
+        if (b.leftUpLeg) b.leftUpLeg.rotation.x = THREE.MathUtils.lerp(b.leftUpLeg.rotation.x, u.crouching ? -0.65 : 0, dt * 8);
+        if (b.rightUpLeg) b.rightUpLeg.rotation.x = THREE.MathUtils.lerp(b.rightUpLeg.rotation.x, u.crouching ? -0.65 : 0, dt * 8);
+        if (b.leftLeg) b.leftLeg.rotation.x = THREE.MathUtils.lerp(b.leftLeg.rotation.x, u.crouching ? 1.15 : 0, dt * 8);
+        if (b.rightLeg) b.rightLeg.rotation.x = THREE.MathUtils.lerp(b.rightLeg.rotation.x, u.crouching ? 1.15 : 0, dt * 8);
+      }
+      if (b.spine1) {
+        const flinchPitch = u.flinchTimer > 0 ? -0.25 : u.crouching ? 0.24 : 0;
+        b.spine1.rotation.x = THREE.MathUtils.lerp(b.spine1.rotation.x, flinchPitch - u.recoilKick * 0.8, dt * 14);
+      }
+    } else {
+      const targetScaleY = u.crouching ? 0.78 : 1.0;
+      u.body.scale.y = THREE.MathUtils.lerp(u.body.scale.y, targetScaleY * (u.isBoss ? 1.1 : 1), Math.min(1, dt * 8));
+      u.weaponRig.position.y = u.crouching ? 0.96 : u.isBoss ? 1.38 : 1.24;
+      u.weaponRig.position.z = 0.28 - u.recoilKick;
+      if (isMoving) {
+        u.walkPhase += dt * 9.2;
+        u.body.position.y = Math.abs(Math.sin(u.walkPhase)) * 0.055;
+        u.body.rotation.z = Math.sin(u.walkPhase * 0.5) * 0.045;
+      }
+      u.body.rotation.x = u.flinchTimer > 0 ? -0.18 : 0;
+    }
+  }
+
+  _tryManNearbyEmplacement(u, getTerrainHeight) {
+    if (!this.vehicles || u.isFlamer || u.isBoss || u.mannedEmplacement) return;
+    for (const emp of this.vehicles.emplacements) {
+      if (emp.operator && !emp.operator.dead) continue;
+      if (emp.playerMounted) continue;
+      if (emp.pos.distanceTo(u.position) < 9.5) {
+        emp.operator = u;
+        u.mannedEmplacement = emp;
+        u.position.set(emp.pos.x, getTerrainHeight(emp.pos.x, emp.pos.z), emp.pos.z + (u.faction === 'axis' ? -1.4 : 1.4));
+        return;
+      }
+    }
+  }
+
+  update(dt, playerPos, playerDead, getTerrainHeight, onPlayerHit, spawnTracerFn, nearestGrenadeFn) {
     for (let i = this.bloodParticles.length - 1; i >= 0; i--) {
       const b = this.bloodParticles[i];
       b.life -= dt;
       b.vel.y -= 13.5 * dt;
       b.mesh.position.addScaledVector(b.vel, dt);
-      if (b.life <= 0) {
-        this.scene.remove(b.mesh);
-        this.bloodParticles.splice(i, 1);
-      }
+      if (b.life <= 0) { this.scene.remove(b.mesh); this.bloodParticles.splice(i, 1); }
     }
 
-    // Update enemy Panzerfaust/AT rockets
-    for (let i = this.rockets.length - 1; i >= 0; i--) {
-      const r = this.rockets[i];
-      r.life -= dt;
-      const step = r.speed * dt;
-      const hit = this.wasm.raycastWorld(
-        r.mesh.position.x,
-        r.mesh.position.y,
-        r.mesh.position.z,
-        r.dir.x,
-        r.dir.y,
-        r.dir.z,
-        step + 0.3
-      );
-      r.mesh.position.addScaledVector(r.dir, step);
-
-      // Smoke trail in WASM
-      this.wasm.spawnFxParticle(r.mesh.position.x, r.mesh.position.y, r.mesh.position.z, 0, 0.4, 0, 0.55, 0.22, 2.0);
-
-      const dPlayer = r.mesh.position.distanceTo(playerPos);
-      const terrY = getTerrainHeight(r.mesh.position.x, r.mesh.position.z);
-      if (hit || dPlayer < 1.8 || r.mesh.position.y <= terrY || r.life <= 0) {
-        const pos = r.mesh.position.clone();
-        this.scene.remove(r.mesh);
-        this.rockets.splice(i, 1);
-        if (this.onRocketExplosion) this.onRocketExplosion(pos, 7.5, 95, 'enemy_rocket');
-      }
-    }
-
-    // 1. Update Enemy German Forces (6 Tactical Classes + Boss)
-    for (let i = 0; i < this.enemies.length; i++) {
-      const e = this.enemies[i];
-      if (e.flashTimer > 0) {
-        e.flashTimer -= dt;
-        if (e.flashTimer <= 0) e.muzzleFlash.material.opacity = 0;
-      }
-      e.recoilKick = THREE.MathUtils.lerp(e.recoilKick, 0, Math.min(1, dt * 12));
-
-      if (e.dead) {
-        if (e.deathFall < 1.52) {
-          e.deathFall = Math.min(1.52, e.deathFall + dt * 5.8);
-          e.body.rotation.x = -e.deathFall;
-          e.weaponRig.visible = false;
-          e.body.position.y = 0.1;
+    const updateFaction = (units, opponents, isEnemySide) => {
+      for (let i = 0; i < units.length; i++) {
+        const u = units[i];
+        if (u.flashTimer > 0) {
+          u.flashTimer -= dt;
+          if (u.flashTimer <= 0) {
+            u.muzzleFlash.material.opacity = 0;
+            if (u.flameLight) u.flameLight.intensity = 0;
+          }
         }
-        continue;
-      }
+        if (u.flinchTimer > 0) u.flinchTimer -= dt;
+        u.recoilKick = THREE.MathUtils.lerp(u.recoilKick, 0, Math.min(1, dt * 12));
 
-      // Target closest visible threat (Player or Allied Platoon Soldier)
-      let targetPos = playerPos;
-      let targetUnit = null;
-      let bestDist = playerDead ? Infinity : e.position.distanceTo(playerPos);
-
-      for (let j = 0; j < this.allies.length; j++) {
-        const a = this.allies[j];
-        if (a.dead) continue;
-        const d = e.position.distanceTo(a.position);
-        if (d < bestDist * 0.85) {
-          bestDist = d;
-          targetPos = a.position;
-          targetUnit = a;
+        if (u.dead) {
+          if (u.deathFall < 1.52) {
+            u.deathFall = Math.min(1.52, u.deathFall + dt * 5.8);
+            u.body.rotation.x = -u.deathFall;
+            if (!u.isRigged) u.weaponRig.visible = false;
+            u.body.position.y = 0.12;
+          }
+          continue;
         }
-      }
 
-      const detectRange = e.classDef.range + 22;
-      if (bestDist < detectRange) {
-        const eyeAx = e.position.x, eyeAy = e.position.y + (e.crouching ? 1.15 : 1.55), eyeAz = e.position.z;
-        const eyeBx = targetPos.x, eyeBy = targetPos.y + 1.35, eyeBz = targetPos.z;
-        const smokeBlocked = this.wasm.isLineBlockedBySmoke(eyeAx, eyeAy, eyeAz, eyeBx, eyeBy, eyeBz);
-
-        if (!smokeBlocked) {
-          const yaw = Math.atan2(targetPos.x - e.position.x, targetPos.z - e.position.z);
-          e.group.rotation.y = yaw;
-
-          // Tactical cover crouch toggle
-          e.crouchTimer -= dt;
-          if (e.crouchTimer <= 0) {
-            e.crouchTimer = 2.5 + Math.random() * 3.5;
-            e.crouching = bestDist < 55 && Math.random() < 0.35;
+        // Check if a live Frag Grenade is nearby -> AI dives/scatters away!
+        const dangerGren = nearestGrenadeFn ? nearestGrenadeFn(u.position) : null;
+        if (dangerGren && dangerGren.dist < 8.5 && !u.mannedEmplacement) {
+          const away = u.position.clone().sub(dangerGren.pos);
+          away.y = 0;
+          if (away.lengthSq() > 0.01) {
+            away.normalize();
+            const res = this.wasm.resolveEntityMovement(u.position.x + away.x * 5.2 * dt, u.position.y + 0.1, u.position.z + away.z * 5.2 * dt, 0.42, 1.75);
+            u.position.x = res.x;
+            u.position.z = res.z;
+            u.position.y = getTerrainHeight(u.position.x, u.position.z);
+            u.group.rotation.y = Math.atan2(away.x, away.z);
+            this._animateSoldierRig(u, dt, true);
+            continue;
           }
-          const targetScaleY = e.crouching ? 0.78 : 1.0;
-          e.body.scale.y = THREE.MathUtils.lerp(e.body.scale.y, targetScaleY * (e.isBoss ? 1.14 : 1), Math.min(1, dt * 8));
-          e.weaponRig.position.y = (e.crouching ? 0.96 : e.isBoss ? 1.38 : 1.24);
-          e.weaponRig.position.z = 0.28 - e.recoilKick;
+        }
 
-          // Flank & strafe movement
-          e.strafeTimer -= dt;
-          if (e.strafeTimer <= 0) {
-            e.strafeTimer = 1.4 + Math.random() * 2.1;
-            e.strafeDir *= -1;
+        // Try manning nearby vacant MG nest / Field Artillery piece!
+        this._tryManNearbyEmplacement(u, getTerrainHeight);
+
+        // Pick closest opponent (Enemies also consider Player)
+        let targetPos = null;
+        let targetUnit = null;
+        let bestDist = Infinity;
+
+        if (isEnemySide && !playerDead) {
+          bestDist = u.position.distanceTo(playerPos);
+          targetPos = playerPos;
+        }
+        for (let j = 0; j < opponents.length; j++) {
+          const opp = opponents[j];
+          if (opp.dead) continue;
+          const d = u.position.distanceTo(opp.position);
+          if (d < bestDist * (isEnemySide ? 0.9 : 1.0)) {
+            bestDist = d;
+            targetPos = opp.position;
+            targetUnit = opp;
           }
+        }
 
-          if (!e.crouching) {
-            const moveSpd = e.role === 'smg' ? 3.2 : e.role === 'sniper' ? 1.6 : 2.5;
-            let mx = 0, mz = 0;
-            if (bestDist > (e.role === 'sniper' ? 48 : 22)) {
-              mx += Math.sin(yaw) * moveSpd * dt;
-              mz += Math.cos(yaw) * moveSpd * dt;
-            } else if (bestDist < 10) {
-              mx -= Math.sin(yaw) * moveSpd * 0.7 * dt;
-              mz -= Math.cos(yaw) * moveSpd * 0.7 * dt;
-            }
-            mx += Math.cos(yaw) * e.strafeDir * moveSpd * 0.65 * dt;
-            mz -= Math.sin(yaw) * e.strafeDir * moveSpd * 0.65 * dt;
+        let isMoving = false;
 
-            const res = this.wasm.resolveEntityMovement(e.position.x + mx, e.position.y + 0.1, e.position.z + mz, 0.42, 1.75);
-            e.position.x = res.x;
-            e.position.z = res.z;
-            e.position.y = getTerrainHeight(e.position.x, e.position.z);
-
-            e.walkPhase += dt * 9.0;
-            e.body.position.y = Math.abs(Math.sin(e.walkPhase)) * 0.055;
-            e.body.rotation.z = Math.sin(e.walkPhase * 0.5) * 0.045;
+        // Allied Squads advance tactically alongside player when not manning an MG/Artillery
+        if (!isEnemySide && !u.mannedEmplacement) {
+          const squadLane = (u.squadIndex % 3) - 1;
+          const squadRank = Math.floor(u.squadIndex / 3);
+          const desiredX = playerPos.x + squadLane * 11.5 + ((u.squadIndex % 2) * 3.5 - 1.75);
+          const desiredZ = playerPos.z - 6.0 - squadRank * 5.0;
+          const dx = desiredX - u.position.x, dz = desiredZ - u.position.z;
+          const dForm = Math.hypot(dx, dz);
+          if (dForm > 4.8) {
+            const spd = Math.min(5.0, 2.2 + dForm * 0.35);
+            const res = this.wasm.resolveEntityMovement(u.position.x + (dx / dForm) * spd * dt, u.position.y + 0.1, u.position.z + (dz / dForm) * spd * dt, 0.42, 1.75);
+            u.position.x = res.x;
+            u.position.z = res.z;
+            u.position.y = getTerrainHeight(u.position.x, u.position.z);
+            u.group.rotation.y = Math.atan2(dx, dz);
+            isMoving = true;
           }
+        }
 
-          // Grenadiers actively throw German M24 Frag Grenades at the player!
-          if (e.classDef.throwsGrenades && !targetUnit && !playerDead && bestDist > 12 && bestDist < 42) {
-            e.grenadeCooldown -= dt;
-            if (e.grenadeCooldown <= 0) {
-              e.grenadeCooldown = 9.0 + Math.random() * 6.0;
-              if (this.onEnemyThrowGrenade) {
-                this.onEnemyThrowGrenade(new THREE.Vector3(eyeAx, eyeAy, eyeAz), playerPos.clone());
+        const detectRange = u.isFlamer ? 75 : (u.classDef.range || 85) + 25;
+        if (targetPos && bestDist < detectRange) {
+          const eyeAx = u.position.x, eyeAy = u.position.y + (u.crouching ? 1.15 : 1.52), eyeAz = u.position.z;
+          const eyeBx = targetPos.x, eyeBy = targetPos.y + 1.35, eyeBz = targetPos.z;
+          const smokeBlocked = this.wasm.isLineBlockedBySmoke(eyeAx, eyeAy, eyeAz, eyeBx, eyeBy, eyeBz);
+
+          if (!smokeBlocked) {
+            const yaw = Math.atan2(targetPos.x - u.position.x, targetPos.z - u.position.z);
+            u.group.rotation.y = yaw;
+            if (u.mannedEmplacement?.mesh) u.mannedEmplacement.mesh.rotation.y = yaw;
+
+            // Tactical cover crouch & flanking (Enemies)
+            if (isEnemySide && !u.mannedEmplacement) {
+              u.crouchTimer -= dt;
+              if (u.crouchTimer <= 0) {
+                u.crouchTimer = 2.5 + Math.random() * 3.5;
+                u.crouching = !u.isFlamer && bestDist < 52 && Math.random() < 0.35;
+              }
+              u.strafeTimer -= dt;
+              if (u.strafeTimer <= 0) { u.strafeTimer = 1.4 + Math.random() * 2.0; u.strafeDir *= -1; }
+
+              if (!u.crouching) {
+                const spd = u.isFlamer ? 3.5 : u.role === 'smg' ? 3.1 : 2.4;
+                const idealDist = u.isFlamer ? 7.5 : u.role === 'sniper' ? 52 : 22;
+                let mx = 0, mz = 0;
+                if (bestDist > idealDist) { mx += Math.sin(yaw) * spd * dt; mz += Math.cos(yaw) * spd * dt; }
+                else if (bestDist < idealDist * 0.45) { mx -= Math.sin(yaw) * spd * 0.65 * dt; mz -= Math.cos(yaw) * spd * 0.65 * dt; }
+                mx += Math.cos(yaw) * u.strafeDir * spd * 0.55 * dt;
+                mz -= Math.sin(yaw) * u.strafeDir * spd * 0.55 * dt;
+
+                const res = this.wasm.resolveEntityMovement(u.position.x + mx, u.position.y + 0.1, u.position.z + mz, 0.42, 1.75);
+                u.position.x = res.x;
+                u.position.z = res.z;
+                u.position.y = getTerrainHeight(u.position.x, u.position.z);
+                isMoving = true;
               }
             }
-          }
 
-          // Aim & Fire
-          e.shootCooldown -= dt;
-          if (e.shootCooldown <= 0 && bestDist < e.classDef.range) {
-            e.shootCooldown = e.classDef.rpmDelay * (0.75 + Math.random() * 0.6);
-            const dir = new THREE.Vector3(eyeBx - eyeAx, eyeBy - eyeAy, eyeBz - eyeAz);
-            const dist = dir.length();
-            dir.normalize();
+            // Tactical Frag & Smoke Grenade Throws (Both Allied & Enemy AI!)
+            if (u.classDef.throwsGrenades && bestDist > 12 && bestDist < 40) {
+              u.grenadeCooldown -= dt;
+              if (u.grenadeCooldown <= 0) {
+                u.grenadeCooldown = 11.0 + Math.random() * 7.0;
+                if (this.onAiGrenade) this.onAiGrenade(new THREE.Vector3(eyeAx, eyeAy, eyeAz), targetPos.clone(), 'frag', isEnemySide ? 'enemy' : 'allied');
+              }
+            }
+            if (u.classDef.throwsSmoke && bestDist > 18 && bestDist < 55) {
+              u.smokeCooldown -= dt;
+              if (u.smokeCooldown <= 0) {
+                u.smokeCooldown = 16.0 + Math.random() * 10.0;
+                const mid = new THREE.Vector3(eyeAx, eyeAy, eyeAz).lerp(targetPos, 0.48);
+                if (this.onAiGrenade) this.onAiGrenade(new THREE.Vector3(eyeAx, eyeAy, eyeAz), mid, 'smoke', isEnemySide ? 'enemy' : 'allied');
+              }
+            }
 
-            const wallHit = this.wasm.raycastWorld(eyeAx, eyeAy, eyeAz, dir.x, dir.y, dir.z, dist - 0.6);
-            if (!wallHit) {
-              e.recoilKick = 0.09;
-              e.flashTimer = 0.06;
-              e.muzzleFlash.material.opacity = 0.95;
+            // Combat Firing (Strict Cover Raycast — NEVER shoots through bunkers/walls/sandbags!)
+            u.shootCooldown -= dt;
+            const effRange = u.mannedEmplacement ? 135 : (u.classDef.range || 85);
+            if (u.shootCooldown <= 0 && bestDist < effRange) {
+              const dir = new THREE.Vector3(eyeBx - eyeAx, eyeBy - eyeAy, eyeBz - eyeAz);
+              const dist = dir.length();
+              dir.normalize();
+              const wallHit = this.wasm.raycastWorld(eyeAx, eyeAy, eyeAz, dir.x, dir.y, dir.z, dist - 0.65);
 
-              if (e.classDef.firesRocket) {
-                this.audio.playGunshot('at_rifle', dist);
-                this._spawnEnemyRocket(new THREE.Vector3(eyeAx, eyeAy - 0.1, eyeAz), dir);
-              } else {
-                const soundClass = e.role === 'sniper' || e.role === 'rifleman' ? 'rifle' : e.role === 'heavy_mg' ? 'lmg' : 'smg';
-                this.audio.playGunshot(soundClass, dist);
-                const shotDir = dir.clone();
-                shotDir.x += (Math.random() - 0.5) * (e.role === 'sniper' ? 0.03 : 0.09);
-                shotDir.y += (Math.random() - 0.5) * 0.06;
-                shotDir.z += (Math.random() - 0.5) * (e.role === 'sniper' ? 0.03 : 0.09);
-                shotDir.normalize();
+              if (!wallHit) {
+                // Dedicated Axis Flamethrower Trooper volumetric stream!
+                if (u.isFlamer) {
+                  u.shootCooldown = 0.14;
+                  u.flashTimer = 0.16;
+                  u.muzzleFlash.material.opacity = 0.95;
+                  if (u.flameLight) u.flameLight.intensity = 4.5;
+                  const nozzle = new THREE.Vector3(eyeAx, eyeAy - 0.18, eyeAz).addScaledVector(dir, 0.7);
+                  if (this.onFlamePuff) this.onFlamePuff(nozzle, dir, 'enemy');
+                  this.applyFlameConeDamage(nozzle, dir, 15.0, 9, 'enemy', onPlayerHit, playerPos);
+                } else if (u.mannedEmplacement && u.mannedEmplacement.mountType === 'artillery') {
+                  // AI Firing Field Artillery Shell!
+                  u.shootCooldown = 4.2 + Math.random() * 2.5;
+                  this.audio.playTankCannon(u.position.distanceTo(playerPos));
+                  if (this.vehicles) {
+                    const arcDir = dir.clone();
+                    arcDir.y += 0.22;
+                    arcDir.normalize();
+                    this.vehicles.spawnArtilleryShell(new THREE.Vector3(eyeAx, eyeAy + 0.5, eyeAz).addScaledVector(dir, 2.2), arcDir, 68, 10, 120);
+                  }
+                } else {
+                  const baseDelay = u.mannedEmplacement ? 0.16 : (u.classDef.rpmDelay || 0.75);
+                  u.shootCooldown = baseDelay * (0.75 + Math.random() * 0.55);
+                  u.recoilKick = 0.085;
+                  u.flashTimer = 0.055;
+                  u.muzzleFlash.material.opacity = 0.92;
 
-                if (spawnTracerFn) {
-                  spawnTracerFn(new THREE.Vector3(eyeAx, eyeAy - 0.22, eyeAz), shotDir, 0xff6238);
-                }
+                  this.audio.playGunshot(u.weaponDef.weaponClass, u.position.distanceTo(playerPos));
+                  const shotDir = dir.clone();
+                  const spread = u.role === 'sniper' ? 0.025 : 0.085;
+                  shotDir.x += (Math.random() - 0.5) * spread;
+                  shotDir.y += (Math.random() - 0.5) * 0.05;
+                  shotDir.z += (Math.random() - 0.5) * spread;
+                  shotDir.normalize();
 
-                const hitChance = Math.max(0.12, (e.role === 'sniper' ? 0.65 : 0.48) - dist * 0.004);
-                if (Math.random() < hitChance) {
-                  if (targetUnit) {
-                    this.damageUnit(targetUnit, e.classDef.dmg);
-                  } else if (onPlayerHit) {
-                    onPlayerHit(e.classDef.dmg);
+                  if (spawnTracerFn) {
+                    spawnTracerFn(new THREE.Vector3(eyeAx, eyeAy - 0.2, eyeAz), shotDir, isEnemySide ? 0xff6238 : 0x9effa8);
+                  }
+
+                  const hitChance = Math.max(0.12, (u.role === 'sniper' ? 0.62 : 0.45) - dist * 0.004);
+                  if (Math.random() < hitChance) {
+                    const dmg = u.classDef.dmg || 11;
+                    if (targetUnit) this.damageUnit(targetUnit, dmg);
+                    else if (isEnemySide && onPlayerHit) onPlayerHit(dmg);
                   }
                 }
               }
             }
           }
         }
+
+        this._animateSoldierRig(u, dt, isMoving);
       }
-    }
+    };
 
-    // 2. Update FULL ALLIED ARMY PLATOON (12-16+ Allied Soldiers advancing in tactical squads!)
-    for (let i = 0; i < this.allies.length; i++) {
-      const a = this.allies[i];
-      if (a.flashTimer > 0) {
-        a.flashTimer -= dt;
-        if (a.flashTimer <= 0) a.muzzleFlash.material.opacity = 0;
-      }
-      a.recoilKick = THREE.MathUtils.lerp(a.recoilKick, 0, Math.min(1, dt * 12));
-      a.weaponRig.position.z = 0.28 - a.recoilKick;
-
-      if (a.dead) {
-        if (a.deathFall < 1.5) {
-          a.deathFall = Math.min(1.5, a.deathFall + dt * 5.2);
-          a.body.rotation.x = -a.deathFall;
-          a.weaponRig.visible = false;
-        }
-        continue;
-      }
-
-      // Spread platoon in 3 tactical squads (Left Flank, Center Advance, Right Flank) around player!
-      const squadLane = (a.squadIndex % 3) - 1; // -1, 0, +1
-      const squadRank = Math.floor(a.squadIndex / 3);
-      const desiredX = playerPos.x + squadLane * 11.5 + ((a.squadIndex % 2) * 3.5 - 1.75);
-      const desiredZ = playerPos.z - 6.0 - squadRank * 5.2;
-
-      const dx = desiredX - a.position.x;
-      const dz = desiredZ - a.position.z;
-      const distToForm = Math.hypot(dx, dz);
-
-      if (distToForm > 4.5) {
-        const spd = Math.min(5.2, 2.2 + distToForm * 0.35);
-        const stepX = (dx / distToForm) * spd * dt;
-        const stepZ = (dz / distToForm) * spd * dt;
-        const res = this.wasm.resolveEntityMovement(a.position.x + stepX, a.position.y + 0.1, a.position.z + stepZ, 0.4, 1.75);
-        a.position.x = res.x;
-        a.position.z = res.z;
-        a.position.y = getTerrainHeight(a.position.x, a.position.z);
-        a.walkPhase += dt * 9.5;
-        a.body.position.y = Math.abs(Math.sin(a.walkPhase)) * 0.05;
-        a.group.rotation.y = Math.atan2(dx, dz);
-      }
-
-      // Engage closest German enemy
-      a.shootCooldown -= dt;
-      if (a.shootCooldown <= 0) {
-        a.shootCooldown = 0.65 + Math.random() * 0.85;
-        let closestEnemy = null;
-        let closestD = 82;
-        for (let k = 0; k < this.enemies.length; k++) {
-          const e = this.enemies[k];
-          if (e.dead) continue;
-          const d = a.position.distanceTo(e.position);
-          if (d < closestD) {
-            closestD = d;
-            closestEnemy = e;
-          }
-        }
-
-        if (closestEnemy) {
-          const ax = a.position.x, ay = a.position.y + 1.48, az = a.position.z;
-          const bx = closestEnemy.position.x, by = closestEnemy.position.y + 1.3, bz = closestEnemy.position.z;
-          if (!this.wasm.isLineBlockedBySmoke(ax, ay, az, bx, by, bz)) {
-            a.group.rotation.y = Math.atan2(bx - ax, bz - az);
-            const dir = new THREE.Vector3(bx - ax, by - ay, bz - az).normalize();
-            const wall = this.wasm.raycastWorld(ax, ay, az, dir.x, dir.y, dir.z, closestD - 0.6);
-            if (!wall) {
-              a.recoilKick = 0.08;
-              a.flashTimer = 0.05;
-              a.muzzleFlash.material.opacity = 0.9;
-              this.audio.playGunshot('rifle', a.position.distanceTo(playerPos));
-              if (spawnTracerFn) spawnTracerFn(new THREE.Vector3(ax, ay - 0.2, az), dir, 0x9effa8);
-              if (Math.random() < 0.28 && !closestEnemy.isBoss) {
-                this.damageUnit(closestEnemy, 16);
-              }
-            }
-          }
-        }
-      }
-    }
+    updateFaction(this.enemies, this.allies, true);
+    updateFaction(this.allies, this.enemies, false);
   }
 }
