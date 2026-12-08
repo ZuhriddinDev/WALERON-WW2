@@ -618,9 +618,27 @@ export class TacticalHUD {
     this.elCountdown.textContent = `${this.i18n.t('countdownPrefix')} ${Math.max(0, secondsLeft).toFixed(1)}s`;
   }
 
-  updateInteractPrompt(text) {
-    if (!text) this.elInteract.classList.add('hidden');
-    else { this.elInteract.textContent = text; this.elInteract.classList.remove('hidden'); }
+  updateInteractPrompt(text, holdPct = null) {
+    if (!text) {
+      this.elInteract.classList.add('hidden');
+      return;
+    }
+    const txtEl = document.getElementById('interact-text');
+    const barWrap = document.getElementById('interact-bar-wrap');
+    const barFill = document.getElementById('interact-bar-fill');
+    if (txtEl) txtEl.textContent = text;
+    else this.elInteract.textContent = text;
+
+    if (barWrap && barFill) {
+      if (holdPct !== null && holdPct > 0.01) {
+        barWrap.classList.remove('hidden');
+        barFill.style.width = `${Math.min(100, Math.round(holdPct * 100))}%`;
+      } else {
+        barWrap.classList.add('hidden');
+        barFill.style.width = '0%';
+      }
+    }
+    this.elInteract.classList.remove('hidden');
   }
 
   revealObjectiveFor(seconds = 5.0) {

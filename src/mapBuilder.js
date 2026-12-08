@@ -34,6 +34,7 @@ export class WW2MapBuilder {
     this.fireColumns = [];
     this.searchlights = [];
     this.craters = [];
+    this.pointLightCount = 0;
     this.bunkerComplexGroup = null;
     this.bunkerCenter = new THREE.Vector3(0, 2, -80);
   }
@@ -48,6 +49,7 @@ export class WW2MapBuilder {
     this.fireColumns.length = 0;
     this.searchlights.length = 0;
     this.craters.length = 0;
+    this.pointLightCount = 0;
     this.bunkerComplexGroup = null;
   }
 
@@ -285,11 +287,26 @@ export class WW2MapBuilder {
     const cloned = this.assetManager.cloneAsset(assetKey);
     if (!cloned) return null;
 
-    const y = this.getTerrainHeight(x, z) + yOffset;
+    // Keep all buildings, bunkers, houses, towers & tents strictly upright and embedded into sloped hillsides!
+    const isBuilding = /bunker|house|bldg|buildings|farm|radar|schilderhaus|tent|city_scene/i.test(assetKey);
+    let baseY = this.getTerrainHeight(x, z);
+    if (isBuilding && yOffset === 0) {
+      const r = assetKey.includes('carentan') || assetKey.includes('city') ? 6.0 : 3.2;
+      baseY = Math.min(
+        baseY,
+        this.getTerrainHeight(x - r, z - r),
+        this.getTerrainHeight(x + r, z - r),
+        this.getTerrainHeight(x - r, z + r),
+        this.getTerrainHeight(x + r, z + r)
+      ) - 0.18;
+    }
+
+    const y = baseY + yOffset;
     const obj = cloned.object;
     if (scaleMult !== 1.0) obj.scale.multiplyScalar(scaleMult);
     obj.position.set(x, y, z);
-    obj.rotation.y = rotY;
+    // STRICTLY UPRIGHT: rotation.x = 0 and rotation.z = 0 ALWAYS!
+    obj.rotation.set(0, rotY, 0);
     this.mapGroup.add(obj);
 
     const isSolid = solidOverride !== null ? solidOverride : Boolean(cloned.spec.solid);
@@ -338,33 +355,25 @@ export class WW2MapBuilder {
     if (!def) return;
     const y = this.getTerrainHeight(pos.x, pos.z);
     const group = new THREE.Group();
-    group.position.set(pos.x, y + 0.16, pos.z);
+    // Sit naturally flat on the ground (ZERO arcade glow rings or floating beams!)
+    group.position.set(pos.x, y + 0.055, pos.z);
 
     const cloned = this.assetManager.cloneAsset(def.assetKey);
     if (cloned) {
       const gun = cloned.object;
-      gun.rotation.z = Math.PI * 0.5;
-      gun.rotation.y = Math.random() * Math.PI * 2;
+      gun.rotation.set(0, Math.random() * Math.PI * 2, Math.PI * 0.5);
       group.add(gun);
     }
-
-    // Subtle glowing tactical loot ring so players spot dropped enemy weapons/grenades easily
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.45, 0.58, 12),
-      new THREE.MeshBasicMaterial({ color: 0xe2b453, side: THREE.DoubleSide, transparent: true, opacity: 0.72 })
-    );
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = -0.1;
-    group.add(ring);
 
     this.mapGroup.add(group);
     this.interactables.push({
       type: 'dropped_loot',
       weaponId,
       withGrenade,
+      requireLook: true,
       extraLabel: withGrenade ? `${def.name} + F-1` : def.name,
-      pos: new THREE.Vector3(pos.x, y + 0.5, pos.z),
-      radius: 2.8,
+      pos: new THREE.Vector3(pos.x, y + 0.15, pos.z),
+      radius: 2.7,
       mesh: group,
     });
   }
@@ -377,9 +386,130 @@ export class WW2MapBuilder {
     bulb.position.set(x, y, z);
     this.mapGroup.add(bulb);
 
-    const light = new THREE.PointLight(color, intensity, distance, 1.4);
-    light.position.set(x, y - 0.1, z);
-    this.mapGroup.add(light);
+    // Soft additive warm glow halo (zero PBR fragment shader cost!)
+    const halo = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.42, 0),
+      new THREE.MeshBasicMaterial({
+        color, transparent: true, opacity: 0.24, blending: THREE.AdditiveBlending, depthWrite: false,
+      })
+    );
+    halo.position.set(x, y, z);
+    this.mapGroup.add(halo);
+
+    // Cap real PBR PointLights to 2 per map so GPU fragment shaders stay locked at 55-60 FPS!
+    if (this.pointLightCount < 2) {
+      this.pointLightCount++;
+      const light = new THREE.PointLight(color, intensity, distance, 1.4);
+      light.position.set(x, y - 0.1, z);
+      this.mapGroup.add(light);
+    }
+  }
+
+  // Fortified Sandbag Machine-Gun Nest with Continuous-Fire Gunner & Solid Sandbag Cover!
+  addFortifiedMGNest(x, z, rotY = 0, spawnAxisGunner = true) {
+    const y = this.getTerrainHeight(x, z);
+    const nest = new THREE.Group();
+    nest.position.set(x, y, z);
+    nest.rotation.set(0, rotY, 0);
+
+    const bagMat = new THREE.MeshStandardMaterial({ color: 0x968464, roughness: 0.92, metalness: 0.05, flatShading: true });
+    const timberMat = new THREE.MeshStandardMaterial({ color: 0x4c3a28, roughness: 0.92, flatShading: true });
+
+    // Curved 2-tier crescent sandbag wall protecting the MG mount
+    for (let seg = -2; seg <= 2; seg++) {
+      const ang = seg * 0.42;
+      const bx = Math.sin(ang) * 1.65;
+      const bz = Math.cos(ang) * 1.45;
+      for (let tier = 0; tier < 3; tier++) {
+        // Leave firing embrasure notch at center top tier
+        if (seg === 0 && tier === 2) continue;
+        const bag = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.34, 0.48), bagMat);
+        bag.position.set(bx, 0.17 + tier * 0.33, bz);
+        bag.rotation.y = ang;
+        bag.castShadow = true;
+        bag.receiveShadow = true;
+        nest.add(bag);
+      }
+    }
+    // Firing platform duckboard
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.10, 2.2), timberMat);
+    deck.position.set(0, 0.05, -0.2);
+    nest.add(deck);
+    this.mapGroup.add(nest);
+
+    // Solid sandbag parapet collider (blocks bullets below chest height!)
+    this.wasm.addCollider(x - 1.75, y, z - 1.55, x + 1.75, y + 0.92, z + 1.55, {
+      type: 'mg_sandbags',
+      materialType: 'dirt',
+    });
+
+    // Mount Heavy Browning/MG emplacement inside nest
+    this.placeProp('map_m1919_browning', x, z + Math.cos(rotY) * 0.35, rotY, { yOffset: 0.85, solidOverride: false });
+    this.placeProp('map_old_ammo_case', x - 0.85, z - 0.35, rotY + 0.3, { solidOverride: false });
+
+    if (spawnAxisGunner && this.soldiers) {
+      const gx = x - Math.sin(rotY) * 1.15;
+      const gz = z - Math.cos(rotY) * 1.15;
+      const gunner = this.soldiers.spawnEnemy({
+        x: gx,
+        z: gz,
+        classIndex: 3, // heavy_mg
+        hpOverride: 115,
+        getTerrainHeight: (px, pz) => this.getTerrainHeight(px, pz),
+      });
+      const emp = this.vehicles.emplacements[this.vehicles.emplacements.length - 1];
+      if (gunner && emp && !emp.operator) {
+        emp.operator = gunner;
+        gunner.mannedEmplacement = emp;
+      }
+    }
+  }
+
+  // Player-Driven Tactical Mission Objective Station (Hold [E]/[F] to Plant Charges / Capture HQ / Sabotage!)
+  addMissionObjectiveStation(x, z, actionKind = 'sabotage', customLabels = null) {
+    // Skip duplicate if chapter already placed a custom mission_action / plant_bunker_bomb
+    for (const it of this.interactables) {
+      if (it.type === 'mission_action' || it.type === 'plant_bunker_bomb') {
+        it.requireHold = true;
+        if (customLabels) it.customLabels = customLabels;
+        it.actionKind = actionKind;
+        return;
+      }
+    }
+
+    const y = this.getTerrainHeight(x, z);
+    const station = new THREE.Group();
+    station.position.set(x, y, z);
+
+    const crateMat = new THREE.MeshStandardMaterial({ color: 0x4f5b33, roughness: 0.88, flatShading: true });
+    const packMat = new THREE.MeshStandardMaterial({ color: 0x8c3b2b, roughness: 0.82, flatShading: true });
+    const brassMat = new THREE.MeshBasicMaterial({ color: 0xf0c568 });
+
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.82, 0.9), crateMat);
+    crate.position.y = 0.41;
+    crate.castShadow = true;
+    station.add(crate);
+
+    const satchel = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.24, 0.34), packMat);
+    satchel.position.set(0, 0.94, 0);
+    station.add(satchel);
+
+    const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), brassMat);
+    beacon.position.set(0, 1.38, 0);
+    station.add(beacon);
+
+    this.mapGroup.add(station);
+    this.wasm.addCollider(x - 0.72, y, z - 0.48, x + 0.72, y + 0.85, z + 0.48, { type: 'objective_crate', materialType: 'wood' });
+
+    this.interactables.push({
+      type: 'mission_action',
+      actionKind,
+      requireHold: true,
+      customLabels,
+      beaconMesh: beacon,
+      pos: new THREE.Vector3(x, y + 1.0, z),
+      radius: 4.6,
+    });
   }
 
   addBattlefieldFire(x, z) {
@@ -1320,6 +1450,37 @@ export class WW2MapBuilder {
 
     this._addFrontlineFortifications(ch, rand);
     this._addInstancedBattlefieldDetails(ch, rand);
+
+    // Add Fortified Continuous-Fire Sandbag MG Nests across combat chapters for authentic WWII frontline firefights!
+    if (ch.id >= 2 && ch.id <= 12 && ch.id !== 4) {
+      this.addFortifiedMGNest(-14, -18, 0.18, true);
+      this.addFortifiedMGNest(15, -56, -0.18, true);
+    } else if (ch.id === 4) {
+      this.addFortifiedMGNest(-4.2, -33, 0.08, true);
+      this.addFortifiedMGNest(4.2, -33, -0.08, true);
+    } else if (ch.id === 13) {
+      this.addFortifiedMGNest(-11, -18, 0.12, true);
+      this.addFortifiedMGNest(11, -18, -0.12, true);
+    }
+
+    // Guarantee EVERY SINGLE CHAPTER (Ch.01 - Ch.13) has a Player-Driven Interactive Objective Station at objectivePos!
+    const CHAPTER_ACTION_LABELS = {
+      1: { UZ: '[E/F] Frontga jo‘nashni tasdiqlash', RU: '[E/F] Подтвердить отправку на фронт', EN: '[E/F] Hold to Deploy to Frontline', kind: 'deploy' },
+      2: { UZ: '[E/F] Oldingi bunker shtabini egallash', RU: '[E/F] Захватить командный блиндаж', EN: '[E/F] Hold to Capture Forward Bunker', kind: 'capture' },
+      3: { UZ: '[E/F] Dushman o‘q-dori omboriga dinamit o‘rnatish', RU: '[E/F] Заложить заряд на складе боеприпасов', EN: '[E/F] Hold to Plant Demolition Charge', kind: 'sabotage' },
+      4: { UZ: '[E/F] Ko‘prik postini egallash va minalarni zararsizlantirish', RU: '[E/F] Обезвредить заряды и занять плацдарм', EN: '[E/F] Hold to Secure Far Bridgehead', kind: 'capture' },
+      5: { UZ: '[E/F] Zirhli kolonna qo‘mondonlik punktini portlatish', RU: '[E/F] Подорвать штаб танковой колонны', EN: '[E/F] Hold to Sabotage Armor Command Post', kind: 'sabotage' },
+      6: { UZ: '[E/F] Freya radar konsolini portlatish', RU: '[E/F] Взорвать консоль радара Freya', EN: '[E/F] Hold to Sabotage Freya Radar', kind: 'sabotage' },
+      7: { UZ: '[E/F] Temiryo‘l yoqilg‘i omboriga dinamit o‘rnatish', RU: '[E/F] Заминировать топливный склад депо', EN: '[E/F] Hold to Plant Fuel Depot Charges', kind: 'sabotage' },
+      8: { UZ: '[E/F] 240-tepalik artilleriya batareyasini portlatish', RU: '[E/F] Подорвать артиллерийскую батарею', EN: '[E/F] Hold to Destroy Artillery Battery', kind: 'sabotage' },
+      9: { UZ: '[E/F] Flagman He-111 samolyotiga dinamit o‘rnatish', RU: '[E/F] Заминировать бомбардировщик He-111', EN: '[E/F] Hold to Plant Charges on He-111', kind: 'sabotage' },
+      10: { UZ: '[E/F] Dengiz porti qirg‘oq batareyasini portlatish', RU: '[E/F] Подорвать береговую батарею порта', EN: '[E/F] Hold to Sabotage Dockyard Battery', kind: 'sabotage' },
+      11: { UZ: '[E/F] Qishloq shtabini egallash va signal raketasini otish', RU: '[E/F] Занять штаб и пустить сигнальную ракету', EN: '[E/F] Hold to Capture Village HQ', kind: 'capture' },
+      12: { UZ: '[E/F] Tashqi qal’a zirhli darvozasini portlatib ochish', RU: '[E/F] Взорвать броневорота внешней цитадели', EN: '[E/F] Hold to Breach Citadel Gate', kind: 'sabotage' },
+      13: { UZ: '[E/F] Bunker yadrosiga soatli bomba o‘rnatish', RU: '[E/F] Заложить бомбу с таймером в ядро бункера', EN: '[E/F] Hold to Plant Timed Bunker Core Bomb', kind: 'bunker_bomb' },
+    };
+    const actCfg = CHAPTER_ACTION_LABELS[ch.id] || CHAPTER_ACTION_LABELS[3];
+    this.addMissionObjectiveStation(objectivePos.x, objectivePos.z, actCfg.kind, actCfg);
 
     // Ensure every combat chapter has living persistent burning fire pits / wreckage smoke plumes
     if (ch.id > 1 && this.fireColumns.length < 4) {

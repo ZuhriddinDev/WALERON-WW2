@@ -99,13 +99,39 @@ export class SoldiersAIManager {
     this.bloodParticles = [];
     this.bloodDecals = [];
 
-    this._bloodGeo = new THREE.DodecahedronGeometry(0.06, 0);
-    this._bloodMat = new THREE.MeshBasicMaterial({ color: 0xb81111 });
-    this._decalGeo = new THREE.CircleGeometry(0.68, 7);
+    this._bloodGeo = new THREE.DodecahedronGeometry(0.055, 0);
+    this._bloodMat = new THREE.MeshBasicMaterial({ color: 0x8f1010 });
+
+    // Organic 18-lobe matte dark blood pool puddle geometry (#5a0a0a, polygonOffset — ZERO 4-sided bright red diamonds!)
+    const lobes = 18;
+    const puddleShape = new THREE.Shape();
+    for (let i = 0; i <= lobes; i++) {
+      const a = (i / lobes) * Math.PI * 2;
+      const r = 0.52 + Math.sin(a * 3.0) * 0.11 + Math.cos(a * 5.0) * 0.07;
+      const px = Math.cos(a) * r;
+      const py = Math.sin(a) * r;
+      if (i === 0) puddleShape.moveTo(px, py);
+      else puddleShape.lineTo(px, py);
+    }
+    this._decalGeo = new THREE.ShapeGeometry(puddleShape);
     this._decalGeo.rotateX(-Math.PI / 2);
-    this._decalMat = new THREE.MeshBasicMaterial({
-      color: 0x5c0a0a, transparent: true, opacity: 0.82, depthWrite: false,
+    this._decalMat = new THREE.MeshStandardMaterial({
+      color: 0x5a0a0a,
+      roughness: 0.92,
+      metalness: 0.04,
+      transparent: true,
+      opacity: 0.88,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     });
+    this._aiTick = 0;
+    this._tmpDir = new THREE.Vector3();
+    this._tmpShot = new THREE.Vector3();
+    this._tmpNozzle = new THREE.Vector3();
+    this._tmpMid = new THREE.Vector3();
+    this._tmpAway = new THREE.Vector3();
   }
 
   clear() {
@@ -354,6 +380,17 @@ export class SoldiersAIManager {
       strafeTimer: 1.4 + Math.random() * 2.2,
       walkPhase: Math.random() * Math.PI * 2,
       mannedEmplacement: null,
+      // Autonomous Call of Duty: WWII tactical squad initiative & burst-fire MG states
+      advanceZ: z,
+      boundMoving: true,
+      boundTimer: 1.5 + Math.random() * 2.5,
+      mgBurstLeft: 18,
+      mgCoolTimer: 0,
+      cachedTargetPos: null,
+      cachedTargetUnit: null,
+      cachedDist: Infinity,
+      cachedSmokeBlocked: false,
+      animSkip: 0,
     };
   }
 
@@ -382,9 +419,10 @@ export class SoldiersAIManager {
       this.scene.remove(old);
     }
     const decal = new THREE.Mesh(this._decalGeo, this._decalMat);
-    decal.position.set(x, y + 0.04, z);
-    decal.rotation.z = Math.random() * Math.PI * 2;
-    decal.scale.setScalar(0.75 + Math.random() * 0.65);
+    // Centered directly under fallen soldier's torso at groundY + 0.03
+    decal.position.set(x, y + 0.03, z);
+    decal.rotation.y = Math.random() * Math.PI * 2;
+    decal.scale.setScalar(0.82 + Math.random() * 0.45);
     this.scene.add(decal);
     this.bloodDecals.push(decal);
   }
@@ -454,22 +492,35 @@ export class SoldiersAIManager {
       unit.hp = 0;
       if (unit.flameLight) unit.flameLight.intensity = 0;
 
+      // Detach/hide hand-mounted rifle immediately so NO gun ever sticks straight up into the sky on a corpse!
+      if (unit.weaponRig) unit.weaponRig.visible = false;
+
       // Release any manned MG/Artillery emplacement so another soldier or player can take over!
       if (unit.mannedEmplacement) {
         unit.mannedEmplacement.operator = null;
         unit.mannedEmplacement = null;
       }
 
-      this._spawnGroundBloodDecal(unit.position.x, unit.position.y, unit.position.z);
+      // Center organic dark blood pool directly under the fallen soldier's torso (-0.55m behind feet along fall direction)
+      const fallBackX = unit.position.x - Math.sin(unit.group.rotation.y) * 0.52;
+      const fallBackZ = unit.position.z - Math.cos(unit.group.rotation.y) * 0.52;
+      this._spawnGroundBloodDecal(fallBackX, unit.position.y, fallBackZ);
 
       // Dramatic Low-Poly Fuel Tank Explosion when Axis Flamethrower Trooper's fuel tank blows!
       if ((unit.isFlamer && (fuelTankExplode || Math.random() < 0.45)) && this.onExplosion) {
         this.onExplosion(unit.position.clone().add(new THREE.Vector3(0, 1.2, 0)), 10.5, 190, 'fuel_tank');
       }
 
-      if (unit.faction === 'axis' && this.onDropLoot) {
-        this.onDropLoot(unit.weaponId, unit.position.clone(), Math.random() < 0.55);
-      } else if (unit.faction === 'allied' && this.onAllyFallen) {
+      // Drop soldier's weapon flat on the ground beside their body (both Axis and Allied!)
+      if (this.onDropLoot) {
+        const dropOffset = new THREE.Vector3(
+          unit.position.x + Math.cos(unit.group.rotation.y) * 0.55,
+          unit.position.y,
+          unit.position.z - Math.sin(unit.group.rotation.y) * 0.55
+        );
+        this.onDropLoot(unit.weaponId, dropOffset, unit.faction === 'axis' && Math.random() < 0.55);
+      }
+      if (unit.faction === 'allied' && this.onAllyFallen) {
         this.onAllyFallen(unit);
       }
       return true;
@@ -581,7 +632,9 @@ export class SoldiersAIManager {
     }
   }
 
-  update(dt, playerPos, playerDead, getTerrainHeight, onPlayerHit, spawnTracerFn, nearestGrenadeFn) {
+  update(dt, playerPos, playerDead, getTerrainHeight, onPlayerHit, spawnTracerFn, nearestGrenadeFn, objectivePos = null) {
+    this._aiTick = (this._aiTick + 1) & 1023;
+
     for (let i = this.bloodParticles.length - 1; i >= 0; i--) {
       const b = this.bloodParticles[i];
       b.life -= dt;
@@ -609,16 +662,14 @@ export class SoldiersAIManager {
             const t = u.deathFall / 1.52;
             u.body.rotation.x = -u.deathFall;
             u.body.position.y = 0.12;
+            u.weaponRig.visible = false;
             if (u.isRigged && u.bones.rightArm) {
-              // Collapse limbs naturally on death
               applyBoneCharRot(u.bones.rightArm, 0.75 * t, 0, -0.55 * t);
               applyBoneCharRot(u.bones.leftArm, 0.70 * t, 0, 0.65 * t);
               applyBoneCharRot(u.bones.leftUpLeg, -0.25 * t, 0, 0.15 * t);
               applyBoneCharRot(u.bones.rightUpLeg, -0.18 * t, 0, -0.15 * t);
               applyBoneCharRot(u.bones.leftLeg, 0.45 * t, 0, 0);
               applyBoneCharRot(u.bones.rightLeg, 0.35 * t, 0, 0);
-            } else {
-              u.weaponRig.visible = false;
             }
           }
           continue;
@@ -627,170 +678,248 @@ export class SoldiersAIManager {
         // Check if a live Frag Grenade is nearby -> AI dives/scatters away!
         const dangerGren = nearestGrenadeFn ? nearestGrenadeFn(u.position) : null;
         if (dangerGren && dangerGren.dist < 8.5 && !u.mannedEmplacement) {
-          const away = u.position.clone().sub(dangerGren.pos);
-          away.y = 0;
-          if (away.lengthSq() > 0.01) {
-            away.normalize();
-            const res = this.wasm.resolveEntityMovement(u.position.x + away.x * 5.2 * dt, u.position.y + 0.1, u.position.z + away.z * 5.2 * dt, 0.42, 1.75);
+          this._tmpAway.copy(u.position).sub(dangerGren.pos);
+          this._tmpAway.y = 0;
+          if (this._tmpAway.lengthSq() > 0.01) {
+            this._tmpAway.normalize();
+            const res = this.wasm.resolveEntityMovement(
+              u.position.x + this._tmpAway.x * 5.2 * dt,
+              u.position.y + 0.1,
+              u.position.z + this._tmpAway.z * 5.2 * dt,
+              0.42, 1.75
+            );
             u.position.x = res.x;
             u.position.z = res.z;
             u.position.y = getTerrainHeight(u.position.x, u.position.z);
-            u.group.rotation.y = Math.atan2(away.x, away.z);
+            u.group.rotation.y = Math.atan2(this._tmpAway.x, this._tmpAway.z);
             this._animateSoldierRig(u, dt, true);
             continue;
           }
         }
 
-        // Try manning nearby vacant MG nest / Field Artillery piece!
-        this._tryManNearbyEmplacement(u, getTerrainHeight);
+        // Stagger expensive target scan + smoke LOS check across 4 frames (eliminates 30x per-frame CPU spikes!)
+        const isSenseTick = ((i + this._aiTick) & 3) === 0 || !u.cachedTargetPos || (u.cachedTargetUnit && u.cachedTargetUnit.dead);
+        if (isSenseTick) {
+          this._tryManNearbyEmplacement(u, getTerrainHeight);
 
-        // Pick closest opponent (Enemies also consider Player)
-        let targetPos = null;
-        let targetUnit = null;
-        let bestDist = Infinity;
+          let targetPos = null;
+          let targetUnit = null;
+          let bestDistSq = Infinity;
 
-        if (isEnemySide && !playerDead) {
-          bestDist = u.position.distanceTo(playerPos);
-          targetPos = playerPos;
-        }
-        for (let j = 0; j < opponents.length; j++) {
-          const opp = opponents[j];
-          if (opp.dead) continue;
-          const d = u.position.distanceTo(opp.position);
-          if (d < bestDist * (isEnemySide ? 0.9 : 1.0)) {
-            bestDist = d;
-            targetPos = opp.position;
-            targetUnit = opp;
+          if (isEnemySide && !playerDead) {
+            const dxp = u.position.x - playerPos.x;
+            const dzp = u.position.z - playerPos.z;
+            bestDistSq = dxp * dxp + dzp * dzp;
+            targetPos = playerPos;
+          }
+          const bias = isEnemySide ? 0.82 : 1.0;
+          for (let j = 0; j < opponents.length; j++) {
+            const opp = opponents[j];
+            if (opp.dead) continue;
+            const dx = u.position.x - opp.position.x;
+            const dz = u.position.z - opp.position.z;
+            const d2 = dx * dx + dz * dz;
+            if (d2 < bestDistSq * bias) {
+              bestDistSq = d2;
+              targetPos = opp.position;
+              targetUnit = opp;
+            }
+          }
+          u.cachedTargetPos = targetPos;
+          u.cachedTargetUnit = targetUnit;
+          u.cachedDist = bestDistSq < Infinity ? Math.sqrt(bestDistSq) : Infinity;
+
+          if (targetPos && u.cachedDist < 120) {
+            u.cachedSmokeBlocked = this.wasm.isLineBlockedBySmoke(
+              u.position.x, u.position.y + 1.45, u.position.z,
+              targetPos.x, targetPos.y + 1.35, targetPos.z
+            );
+          } else {
+            u.cachedSmokeBlocked = false;
           }
         }
 
+        const targetPos = u.cachedTargetPos;
+        const targetUnit = u.cachedTargetUnit;
+        const bestDist = u.cachedDist;
         let isMoving = false;
 
-        // Allied Squads advance tactically alongside player when not manning an MG/Artillery
+        // ==================== INDEPENDENT CALL OF DUTY: WWII ALLIED SQUAD INITIATIVE ====================
+        // Allies proactively bound cover-to-cover toward active enemies & frontline objective EVEN IF PLAYER STANDS STILL!
         if (!isEnemySide && !u.mannedEmplacement) {
-          const squadLane = (u.squadIndex % 3) - 1;
-          const squadRank = Math.floor(u.squadIndex / 3);
-          const desiredX = playerPos.x + squadLane * 11.5 + ((u.squadIndex % 2) * 3.5 - 1.75);
-          const desiredZ = playerPos.z - 6.0 - squadRank * 5.0;
-          const dx = desiredX - u.position.x, dz = desiredZ - u.position.z;
+          u.boundTimer -= dt;
+          if (u.boundTimer <= 0) {
+            u.boundMoving = !u.boundMoving;
+            u.boundTimer = u.boundMoving ? (2.4 + Math.random() * 2.2) : (1.6 + Math.random() * 1.8);
+            // Low-HP allies crouch behind cover longer to recover/suppress
+            if (u.hp < u.maxHp * 0.38 && !u.boundMoving) u.boundTimer += 1.5;
+          }
+
+          const squadLane = (u.squadIndex % 4) - 1.5;
+          const squadRank = Math.floor(u.squadIndex / 4);
+          const frontGoalZ = objectivePos ? objectivePos.z + 12 + squadRank * 5.5 : playerPos.z - 28;
+
+          // Autonomously push advanceZ forward toward enemy contact or objective!
+          if (u.boundMoving) {
+            const stopDistFromEnemy = targetPos ? 18.0 + squadRank * 4.0 : 0;
+            const canAdvance = !targetPos || bestDist > stopDistFromEnemy;
+            if (canAdvance && u.advanceZ > frontGoalZ) {
+              u.advanceZ = Math.max(frontGoalZ, u.advanceZ - dt * 3.8);
+            }
+          }
+          // Never lag far behind if player sprints ahead
+          if (playerPos.z - 8 < u.advanceZ) {
+            u.advanceZ = THREE.MathUtils.lerp(u.advanceZ, playerPos.z - 8 - squadRank * 4.5, Math.min(1, dt * 3.0));
+          }
+
+          // Flank toward active enemy X or hold dispersed tactical lane
+          const anchorX = targetPos && bestDist < 65
+            ? THREE.MathUtils.clamp(targetPos.x * 0.45 + squadLane * 10.5, -55, 55)
+            : THREE.MathUtils.clamp((objectivePos ? objectivePos.x * 0.3 : 0) + squadLane * 10.5, -55, 55);
+
+          const lowHpRetreat = u.hp < u.maxHp * 0.32 && targetPos && bestDist < 22 ? 6.0 : 0;
+          const desiredX = anchorX;
+          const desiredZ = u.advanceZ + lowHpRetreat;
+          const dx = desiredX - u.position.x;
+          const dz = desiredZ - u.position.z;
           const dForm = Math.hypot(dx, dz);
-          if (dForm > 4.8) {
-            const spd = Math.min(5.0, 2.2 + dForm * 0.35);
-            const res = this.wasm.resolveEntityMovement(u.position.x + (dx / dForm) * spd * dt, u.position.y + 0.1, u.position.z + (dz / dForm) * spd * dt, 0.42, 1.75);
+
+          u.crouching = !u.boundMoving && Boolean(targetPos && bestDist < 68);
+
+          if (dForm > 1.8 && (u.boundMoving || dForm > 9.0)) {
+            u.crouching = false;
+            const spd = Math.min(4.6, 2.5 + dForm * 0.25);
+            const res = this.wasm.resolveEntityMovement(
+              u.position.x + (dx / dForm) * spd * dt,
+              u.position.y + 0.1,
+              u.position.z + (dz / dForm) * spd * dt,
+              0.42, 1.75
+            );
             u.position.x = res.x;
             u.position.z = res.z;
             u.position.y = getTerrainHeight(u.position.x, u.position.z);
-            u.group.rotation.y = Math.atan2(dx, dz);
+            if (!targetPos || bestDist > 45) u.group.rotation.y = Math.atan2(dx, dz);
             isMoving = true;
           }
         }
 
-        const detectRange = u.isFlamer ? 75 : (u.classDef.range || 85) + 25;
-        if (targetPos && bestDist < detectRange) {
+        const detectRange = u.isFlamer ? 75 : (u.classDef.range || 85) + 30;
+        if (targetPos && bestDist < detectRange && !u.cachedSmokeBlocked) {
           const eyeAx = u.position.x, eyeAy = u.position.y + (u.crouching ? 1.15 : 1.52), eyeAz = u.position.z;
-          const eyeBx = targetPos.x, eyeBy = targetPos.y + 1.35, eyeBz = targetPos.z;
-          const smokeBlocked = this.wasm.isLineBlockedBySmoke(eyeAx, eyeAy, eyeAz, eyeBx, eyeBy, eyeBz);
+          const eyeBx = targetPos.x, eyeBy = targetPos.y + 1.32, eyeBz = targetPos.z;
 
-          if (!smokeBlocked) {
-            const yaw = Math.atan2(targetPos.x - u.position.x, targetPos.z - u.position.z);
-            u.group.rotation.y = yaw;
-            if (u.mannedEmplacement?.mesh) u.mannedEmplacement.mesh.rotation.y = yaw;
+          const yaw = Math.atan2(targetPos.x - u.position.x, targetPos.z - u.position.z);
+          u.group.rotation.y = yaw;
+          if (u.mannedEmplacement?.mesh) u.mannedEmplacement.mesh.rotation.y = yaw;
 
-            // Tactical cover crouch & flanking (Enemies)
-            if (isEnemySide && !u.mannedEmplacement) {
-              u.crouchTimer -= dt;
-              if (u.crouchTimer <= 0) {
-                u.crouchTimer = 2.5 + Math.random() * 3.5;
-                u.crouching = !u.isFlamer && bestDist < 52 && Math.random() < 0.35;
-              }
-              u.strafeTimer -= dt;
-              if (u.strafeTimer <= 0) { u.strafeTimer = 1.4 + Math.random() * 2.0; u.strafeDir *= -1; }
-
-              if (!u.crouching) {
-                const spd = u.isFlamer ? 3.5 : u.role === 'smg' ? 3.1 : 2.4;
-                const idealDist = u.isFlamer ? 7.5 : u.role === 'sniper' ? 52 : 22;
-                let mx = 0, mz = 0;
-                if (bestDist > idealDist) { mx += Math.sin(yaw) * spd * dt; mz += Math.cos(yaw) * spd * dt; }
-                else if (bestDist < idealDist * 0.45) { mx -= Math.sin(yaw) * spd * 0.65 * dt; mz -= Math.cos(yaw) * spd * 0.65 * dt; }
-                mx += Math.cos(yaw) * u.strafeDir * spd * 0.55 * dt;
-                mz -= Math.sin(yaw) * u.strafeDir * spd * 0.55 * dt;
-
-                const res = this.wasm.resolveEntityMovement(u.position.x + mx, u.position.y + 0.1, u.position.z + mz, 0.42, 1.75);
-                u.position.x = res.x;
-                u.position.z = res.z;
-                u.position.y = getTerrainHeight(u.position.x, u.position.z);
-                isMoving = true;
-              }
+          // Tactical cover crouch, flanking & low-HP fallback (Axis Enemies)
+          if (isEnemySide && !u.mannedEmplacement) {
+            u.crouchTimer -= dt;
+            if (u.crouchTimer <= 0) {
+              u.crouchTimer = 2.2 + Math.random() * 3.0;
+              u.crouching = !u.isFlamer && bestDist < 58 && (u.hp < u.maxHp * 0.4 || Math.random() < 0.40);
             }
+            u.strafeTimer -= dt;
+            if (u.strafeTimer <= 0) { u.strafeTimer = 1.4 + Math.random() * 2.0; u.strafeDir *= -1; }
 
-            // Tactical Frag & Smoke Grenade Throws (Both Allied & Enemy AI!)
-            if (u.classDef.throwsGrenades && bestDist > 12 && bestDist < 40) {
-              u.grenadeCooldown -= dt;
-              if (u.grenadeCooldown <= 0) {
-                u.grenadeCooldown = 11.0 + Math.random() * 7.0;
-                if (this.onAiGrenade) this.onAiGrenade(new THREE.Vector3(eyeAx, eyeAy, eyeAz), targetPos.clone(), 'frag', isEnemySide ? 'enemy' : 'allied');
-              }
-            }
-            if (u.classDef.throwsSmoke && bestDist > 18 && bestDist < 55) {
-              u.smokeCooldown -= dt;
-              if (u.smokeCooldown <= 0) {
-                u.smokeCooldown = 16.0 + Math.random() * 10.0;
-                const mid = new THREE.Vector3(eyeAx, eyeAy, eyeAz).lerp(targetPos, 0.48);
-                if (this.onAiGrenade) this.onAiGrenade(new THREE.Vector3(eyeAx, eyeAy, eyeAz), mid, 'smoke', isEnemySide ? 'enemy' : 'allied');
-              }
-            }
+            if (!u.crouching) {
+              const spd = u.isFlamer ? 3.6 : u.role === 'smg' ? 3.2 : 2.5;
+              const idealDist = u.isFlamer ? 7.5 : u.role === 'sniper' ? 52 : u.hp < u.maxHp * 0.35 ? 34 : 21;
+              let mx = 0, mz = 0;
+              if (bestDist > idealDist) { mx += Math.sin(yaw) * spd * dt; mz += Math.cos(yaw) * spd * dt; }
+              else if (bestDist < idealDist * 0.55) { mx -= Math.sin(yaw) * spd * 0.72 * dt; mz -= Math.cos(yaw) * spd * 0.72 * dt; }
+              mx += Math.cos(yaw) * u.strafeDir * spd * 0.55 * dt;
+              mz -= Math.sin(yaw) * u.strafeDir * spd * 0.55 * dt;
 
-            // Combat Firing (Strict Cover Raycast — NEVER shoots through bunkers/walls/sandbags!)
+              const res = this.wasm.resolveEntityMovement(u.position.x + mx, u.position.y + 0.1, u.position.z + mz, 0.42, 1.75);
+              u.position.x = res.x;
+              u.position.z = res.z;
+              u.position.y = getTerrainHeight(u.position.x, u.position.z);
+              isMoving = true;
+            }
+          }
+
+          // Tactical Frag & Smoke Grenade Throws (Both Allied & Enemy AI!)
+          if (u.classDef.throwsGrenades && bestDist > 12 && bestDist < 42) {
+            u.grenadeCooldown -= dt;
+            if (u.grenadeCooldown <= 0) {
+              u.grenadeCooldown = 10.5 + Math.random() * 6.5;
+              if (this.onAiGrenade) this.onAiGrenade(new THREE.Vector3(eyeAx, eyeAy, eyeAz), targetPos.clone(), 'frag', isEnemySide ? 'enemy' : 'allied');
+            }
+          }
+          if (u.classDef.throwsSmoke && bestDist > 18 && bestDist < 58) {
+            u.smokeCooldown -= dt;
+            if (u.smokeCooldown <= 0) {
+              u.smokeCooldown = 15.0 + Math.random() * 9.0;
+              this._tmpMid.set(eyeAx, eyeAy, eyeAz).lerp(targetPos, 0.48);
+              if (this.onAiGrenade) this.onAiGrenade(new THREE.Vector3(eyeAx, eyeAy, eyeAz), this._tmpMid.clone(), 'smoke', isEnemySide ? 'enemy' : 'allied');
+            }
+          }
+
+          // Continuous-Fire MG Nest Burst & Cooldown Window (allows player to flank/snipe during reload!)
+          if (u.mannedEmplacement && u.mannedEmplacement.mountType === 'mg' && u.mgCoolTimer > 0) {
+            u.mgCoolTimer -= dt;
+          } else {
             u.shootCooldown -= dt;
-            const effRange = u.mannedEmplacement ? 135 : (u.classDef.range || 85);
+            const effRange = u.mannedEmplacement ? 140 : (u.classDef.range || 85);
             if (u.shootCooldown <= 0 && bestDist < effRange) {
-              const dir = new THREE.Vector3(eyeBx - eyeAx, eyeBy - eyeAy, eyeBz - eyeAz);
-              const dist = dir.length();
-              dir.normalize();
-              const wallHit = this.wasm.raycastWorld(eyeAx, eyeAy, eyeAz, dir.x, dir.y, dir.z, dist - 0.65);
+              this._tmpDir.set(eyeBx - eyeAx, eyeBy - eyeAy, eyeBz - eyeAz);
+              const dist = this._tmpDir.length();
+              this._tmpDir.divideScalar(Math.max(0.001, dist));
+              const wallHit = this.wasm.raycastWorld(eyeAx, eyeAy, eyeAz, this._tmpDir.x, this._tmpDir.y, this._tmpDir.z, dist - 0.65);
 
               if (!wallHit) {
-                // Dedicated Axis Flamethrower Trooper volumetric stream!
                 if (u.isFlamer) {
                   u.shootCooldown = 0.14;
                   u.flashTimer = 0.16;
                   u.muzzleFlash.material.opacity = 0.95;
                   if (u.flameLight) u.flameLight.intensity = 4.5;
-                  const nozzle = new THREE.Vector3(eyeAx, eyeAy - 0.18, eyeAz).addScaledVector(dir, 0.7);
-                  if (this.onFlamePuff) this.onFlamePuff(nozzle, dir, 'enemy');
-                  this.applyFlameConeDamage(nozzle, dir, 15.0, 9, 'enemy', onPlayerHit, playerPos);
+                  this._tmpNozzle.set(eyeAx, eyeAy - 0.18, eyeAz).addScaledVector(this._tmpDir, 0.7);
+                  if (this.onFlamePuff) this.onFlamePuff(this._tmpNozzle.clone(), this._tmpDir.clone(), 'enemy');
+                  this.applyFlameConeDamage(this._tmpNozzle, this._tmpDir, 15.0, 9, 'enemy', onPlayerHit, playerPos);
                 } else if (u.mannedEmplacement && u.mannedEmplacement.mountType === 'artillery') {
-                  // AI Firing Field Artillery Shell!
                   u.shootCooldown = 4.2 + Math.random() * 2.5;
                   this.audio.playTankCannon(u.position.distanceTo(playerPos));
                   if (this.vehicles) {
-                    const arcDir = dir.clone();
+                    const arcDir = this._tmpDir.clone();
                     arcDir.y += 0.22;
                     arcDir.normalize();
-                    this.vehicles.spawnArtilleryShell(new THREE.Vector3(eyeAx, eyeAy + 0.5, eyeAz).addScaledVector(dir, 2.2), arcDir, 68, 10, 120);
+                    this.vehicles.spawnArtilleryShell(new THREE.Vector3(eyeAx, eyeAy + 0.5, eyeAz).addScaledVector(this._tmpDir, 2.2), arcDir, 68, 10, 120);
                   }
                 } else {
-                  const baseDelay = u.mannedEmplacement ? 0.16 : (u.classDef.rpmDelay || 0.75);
-                  u.shootCooldown = baseDelay * (0.75 + Math.random() * 0.55);
-                  u.recoilKick = 0.085;
-                  u.flashTimer = 0.055;
-                  u.muzzleFlash.material.opacity = 0.92;
-
-                  this.audio.playGunshot(u.weaponDef.weaponClass, u.position.distanceTo(playerPos));
-                  const shotDir = dir.clone();
-                  const spread = u.role === 'sniper' ? 0.025 : 0.085;
-                  shotDir.x += (Math.random() - 0.5) * spread;
-                  shotDir.y += (Math.random() - 0.5) * 0.05;
-                  shotDir.z += (Math.random() - 0.5) * spread;
-                  shotDir.normalize();
-
-                  if (spawnTracerFn) {
-                    spawnTracerFn(new THREE.Vector3(eyeAx, eyeAy - 0.2, eyeAz), shotDir, isEnemySide ? 0xff6238 : 0x9effa8);
+                  const isMGNest = Boolean(u.mannedEmplacement && u.mannedEmplacement.mountType === 'mg');
+                  if (isMGNest) {
+                    u.shootCooldown = 0.105; // Rapid sustained MG suppressive burst!
+                    u.mgBurstLeft--;
+                    if (u.mgBurstLeft <= 0) {
+                      u.mgBurstLeft = 18 + Math.floor(Math.random() * 10);
+                      u.mgCoolTimer = 1.9 + Math.random() * 0.8; // Reload / barrel cool-down window!
+                    }
+                  } else {
+                    const baseDelay = u.classDef.rpmDelay || 0.75;
+                    u.shootCooldown = baseDelay * (0.75 + Math.random() * 0.55);
                   }
 
-                  const hitChance = Math.max(0.12, (u.role === 'sniper' ? 0.62 : 0.45) - dist * 0.004);
+                  u.recoilKick = 0.085;
+                  u.flashTimer = 0.045;
+                  u.muzzleFlash.material.opacity = 0.90;
+
+                  this.audio.playGunshot(isMGNest ? 'lmg' : u.weaponDef.weaponClass, u.position.distanceTo(playerPos));
+                  this._tmpShot.copy(this._tmpDir);
+                  const spread = u.role === 'sniper' ? 0.025 : isMGNest ? 0.065 : 0.085;
+                  this._tmpShot.x += (Math.random() - 0.5) * spread;
+                  this._tmpShot.y += (Math.random() - 0.5) * 0.045;
+                  this._tmpShot.z += (Math.random() - 0.5) * spread;
+                  this._tmpShot.normalize();
+
+                  if (spawnTracerFn) {
+                    this._tmpNozzle.set(eyeAx, eyeAy - 0.16, eyeAz);
+                    spawnTracerFn(this._tmpNozzle, this._tmpShot, isEnemySide ? 0xff7b32 : 0xffe28a);
+                  }
+
+                  const hitChance = Math.max(0.10, (u.role === 'sniper' ? 0.58 : isMGNest ? 0.34 : 0.42) - dist * 0.004);
                   if (Math.random() < hitChance) {
-                    const dmg = u.classDef.dmg || 11;
+                    const dmg = isMGNest ? 8 : (u.classDef.dmg || 11);
                     if (targetUnit) this.damageUnit(targetUnit, dmg);
                     else if (isEnemySide && onPlayerHit) onPlayerHit(dmg);
                   }
@@ -800,7 +929,14 @@ export class SoldiersAIManager {
           }
         }
 
-        this._animateSoldierRig(u, dt, isMoving);
+        // Throttle full skeletal bone updates for soldiers > 68m away to every 2nd frame for extra FPS!
+        const distPlayerSq = (u.position.x - playerPos.x) ** 2 + (u.position.z - playerPos.z) ** 2;
+        if (distPlayerSq > 4600) {
+          u.animSkip = (u.animSkip + 1) & 1;
+          if (u.animSkip === 0) this._animateSoldierRig(u, dt * 2, isMoving);
+        } else {
+          this._animateSoldierRig(u, dt, isMoving);
+        }
       }
     };
 

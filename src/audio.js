@@ -20,6 +20,13 @@ export class WW2AudioEngine {
     this.menuAmbienceEnabled = localStorage.getItem('waleron_menu_snd') !== '0';
     this._menuWindNodes = null;
     this._menuRumbleTimer = null;
+
+    // Continuous Spatialized Vehicle Diesel Engine & Aircraft Doppler Propeller Loops (zero per-frame allocs!)
+    this._tankNodes = null;
+    this._trackClatterAccum = 0;
+    this._planeNodes = null;
+    this._flakSoundAccum = 0;
+    this._objTickAccum = 0;
   }
 
   ensureInit() {
@@ -113,31 +120,36 @@ export class WW2AudioEngine {
     osc.stop(now + duration + 0.02);
   }
 
-  // Punchy 3-Layer WWII Gunfire: Sub-Bass Chest Thump + Supersonic Crack + Metallic Action
+  // Punchy 4-Layer WWII Gunfire: Sub-Bass Chest Thump + Supersonic Crack + Mechanical Snap + Outdoor Echo Tail!
   playGunshot(weaponClass = 'rifle', distance = 0) {
     if (!this.ensureInit()) return;
-    const att = Math.max(0.08, 1 / (1 + distance * 0.03));
+    const att = Math.max(0.06, 1 / (1 + distance * 0.032));
 
     if (weaponClass === 'at_rifle') {
-      this._tone('sawtooth', 140, 26, 0.48, 0.85 * att);
-      this._noiseBurst(0.62, 'lowpass', 820, 0.85, 0.92 * att, 0.001);
-      this._noiseBurst(0.24, 'bandpass', 2800, 1.3, 0.55 * att, 0.001);
+      this._tone('sawtooth', 142, 24, 0.50, 0.88 * att);
+      this._noiseBurst(0.65, 'lowpass', 820, 0.85, 0.94 * att, 0.001);
+      this._noiseBurst(0.24, 'bandpass', 2800, 1.3, 0.56 * att, 0.001);
+      this._noiseBurst(0.45, 'lowpass', 460, 0.7, 0.24 * att, 0.015, 0.11); // Outdoor echo tail
     } else if (weaponClass === 'rifle' || weaponClass === 'sniper') {
-      this._tone('sine', 165, 36, 0.22, 0.72 * att);
-      this._noiseBurst(0.32, 'lowpass', 1650, 0.75, 0.74 * att, 0.001);
-      this._noiseBurst(0.11, 'highpass', 2800, 1.2, 0.48 * att, 0.001);
-      this._noiseBurst(0.04, 'bandpass', 4200, 3.0, 0.22 * att, 0.015);
+      this._tone('sine', 168, 35, 0.22, 0.74 * att);
+      this._noiseBurst(0.32, 'lowpass', 1680, 0.75, 0.76 * att, 0.001);
+      this._noiseBurst(0.10, 'highpass', 2900, 1.2, 0.48 * att, 0.001);
+      this._noiseBurst(0.04, 'bandpass', 4300, 3.0, 0.22 * att, 0.014);
+      if (distance < 35) this._noiseBurst(0.34, 'lowpass', 540, 0.7, 0.16 * att, 0.02, 0.095);
     } else if (weaponClass === 'lmg') {
-      this._tone('sawtooth', 145, 42, 0.18, 0.58 * att);
-      this._noiseBurst(0.24, 'lowpass', 1480, 0.9, 0.62 * att, 0.001);
-      this._noiseBurst(0.08, 'highpass', 2500, 1.1, 0.34 * att, 0.001);
+      this._tone('sawtooth', 148, 42, 0.17, 0.58 * att);
+      this._noiseBurst(0.24, 'lowpass', 1520, 0.9, 0.64 * att, 0.001);
+      this._noiseBurst(0.075, 'highpass', 2600, 1.1, 0.34 * att, 0.001);
+      if (distance < 30) this._noiseBurst(0.22, 'lowpass', 580, 0.7, 0.11 * att, 0.01, 0.08);
     } else if (weaponClass === 'smg') {
-      this._tone('triangle', 195, 54, 0.11, 0.48 * att);
-      this._noiseBurst(0.14, 'bandpass', 1700, 0.9, 0.54 * att, 0.001);
-      this._noiseBurst(0.045, 'highpass', 3400, 1.8, 0.25 * att, 0.008);
+      this._tone('triangle', 198, 54, 0.11, 0.50 * att);
+      this._noiseBurst(0.14, 'bandpass', 1750, 0.9, 0.55 * att, 0.001);
+      this._noiseBurst(0.042, 'highpass', 3450, 1.8, 0.25 * att, 0.007);
+      if (distance < 25) this._noiseBurst(0.18, 'lowpass', 620, 0.7, 0.09 * att, 0.01, 0.075);
     } else {
-      this._tone('triangle', 240, 74, 0.12, 0.46 * att);
-      this._noiseBurst(0.15, 'bandpass', 2100, 1.0, 0.48 * att, 0.001);
+      this._tone('triangle', 242, 74, 0.12, 0.48 * att);
+      this._noiseBurst(0.15, 'bandpass', 2150, 1.0, 0.48 * att, 0.001);
+      if (distance < 25) this._noiseBurst(0.18, 'lowpass', 640, 0.7, 0.09 * att, 0.01, 0.08);
     }
   }
 
@@ -158,10 +170,143 @@ export class WW2AudioEngine {
   }
 
   playReload(isGarand = false) {
-    this._noiseBurst(0.07, 'bandpass', 2200, 2.5, 0.24, 0.002, 0.05);
-    this._tone('triangle', 420, 280, 0.06, 0.14, 0.34);
-    this._noiseBurst(0.08, 'bandpass', 2900, 2.6, 0.26, 0.002, 0.7);
-    if (isGarand) this.playGarandPing();
+    this.playReloadSequence(1.8, 'rifle', isGarand);
+  }
+
+  // Multi-Stage Timed Weapon Reload SFX: Mag Release -> Mag-Out Slide -> Fresh Mag-In Clack -> Bolt/Slide Rack Snap!
+  playReloadSequence(reloadTime = 2.0, weaponClass = 'rifle', isGarand = false) {
+    if (!this.ensureInit()) return;
+    const t = Math.max(0.9, reloadTime);
+    // 1. Magazine catch release click
+    this._tone('square', 1180, 720, 0.032, 0.14, 0.04);
+    this._noiseBurst(0.045, 'bandpass', 3100, 3.2, 0.18, 0.001, 0.04);
+    // 2. Mag-out / bolt open slide
+    this._noiseBurst(0.12, 'bandpass', 1850, 2.1, 0.22, 0.005, t * 0.26);
+    this._tone('triangle', 520, 310, 0.06, 0.10, t * 0.28);
+    // 3. Fresh magazine / stripper clip solid insertion clack
+    this._tone('triangle', 330, 135, 0.075, 0.22, t * 0.60);
+    this._noiseBurst(0.075, 'bandpass', 2450, 2.5, 0.28, 0.001, t * 0.60);
+    // 4. Crisp bolt/slide rack back & forward lock
+    const rackFreq = weaponClass === 'pistol' ? 3500 : 2850;
+    this._noiseBurst(0.055, 'bandpass', rackFreq, 2.9, 0.26, 0.001, t * 0.82);
+    this._noiseBurst(0.068, 'bandpass', rackFreq - 450, 2.5, 0.30, 0.001, t * 0.90);
+    if (isGarand) {
+      // Iconic M1 Garand en-bloc clip insertion ping
+      this._tone('sine', 2790, 2760, 0.45, 0.22, t * 0.58);
+    }
+  }
+
+  playObjectiveTick(dt) {
+    this._objTickAccum += dt;
+    if (this._objTickAccum >= 0.22) {
+      this._objTickAccum = 0;
+      this._tone('triangle', 1560, 1280, 0.035, 0.16);
+      this._noiseBurst(0.03, 'bandpass', 3200, 3.0, 0.15, 0.001);
+    }
+  }
+
+  // Spatialized Armored Vehicles & Tanks Audio: Diesel Engine Rumble + Metallic Track Clatter + Turret Whirr!
+  updateSpatialVehicleAudio(dt, nearestDist = Infinity, speedRatio = 0, turretTurnSpeed = 0) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const active = nearestDist < 85;
+    if (active && !this._tankNodes) {
+      const now = this.ctx.currentTime;
+      const osc1 = this.ctx.createOscillator();
+      const osc2 = this.ctx.createOscillator();
+      osc1.type = 'sawtooth';
+      osc2.type = 'triangle';
+      osc1.frequency.setValueAtTime(42, now);
+      osc2.frequency.setValueAtTime(63, now);
+      const filt = this.ctx.createBiquadFilter();
+      filt.type = 'lowpass';
+      filt.frequency.setValueAtTime(165, now);
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, now);
+      osc1.connect(filt);
+      osc2.connect(filt);
+      filt.connect(gain);
+      gain.connect(this.ambGain);
+      osc1.start(now);
+      osc2.start(now);
+      this._tankNodes = { osc1, osc2, filt, gain };
+    }
+
+    if (this._tankNodes) {
+      const now = this.ctx.currentTime;
+      const att = active ? Math.max(0, 1 / (1 + nearestDist * 0.065)) : 0;
+      const rev = Math.min(1, Math.abs(speedRatio));
+      this._tankNodes.osc1.frequency.setTargetAtTime(40 + rev * 34, now, 0.08);
+      this._tankNodes.osc2.frequency.setTargetAtTime(61 + rev * 48, now, 0.08);
+      this._tankNodes.filt.frequency.setTargetAtTime(150 + rev * 210, now, 0.08);
+      this._tankNodes.gain.gain.setTargetAtTime(att * (0.08 + rev * 0.14), now, 0.08);
+
+      // Rhythmic heavy metallic track clatter while tank is rolling
+      if (att > 0.12 && rev > 0.08) {
+        this._trackClatterAccum += dt * (4.5 + rev * 8.5);
+        if (this._trackClatterAccum >= 1.0) {
+          this._trackClatterAccum = 0;
+          this._noiseBurst(0.045, 'bandpass', 1450, 2.2, 0.14 * att * rev, 0.002, 0, 'amb');
+        }
+      }
+      // Subtle hydraulic turret whirr when slewing turret
+      if (att > 0.25 && turretTurnSpeed > 0.25 && Math.random() < dt * 9) {
+        this._tone('sine', 290, 320, 0.07, 0.045 * att, 0, 'amb');
+      }
+    }
+  }
+
+  // Spatialized WWII Airplane Propeller Roar with Doppler Pitch Shift + Distant Flak Bursts!
+  updateSpatialAircraftAudio(dt, nearestDist = Infinity, dopplerFactor = 1.0, hasAirEvent = false) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const active = hasAirEvent && nearestDist < 340;
+    if (active && !this._planeNodes) {
+      const now = this.ctx.currentTime;
+      const osc1 = this.ctx.createOscillator();
+      const osc2 = this.ctx.createOscillator();
+      osc1.type = 'sawtooth';
+      osc2.type = 'sawtooth';
+      osc1.frequency.setValueAtTime(84, now);
+      osc2.frequency.setValueAtTime(126, now);
+      const filt = this.ctx.createBiquadFilter();
+      filt.type = 'bandpass';
+      filt.frequency.setValueAtTime(255, now);
+      filt.Q.value = 1.3;
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, now);
+      osc1.connect(filt);
+      osc2.connect(filt);
+      filt.connect(gain);
+      gain.connect(this.ambGain);
+      osc1.start(now);
+      osc2.start(now);
+      this._planeNodes = { osc1, osc2, filt, gain };
+    }
+
+    if (this._planeNodes) {
+      const now = this.ctx.currentTime;
+      const att = active ? Math.max(0, 1 / (1 + nearestDist * 0.018)) : 0;
+      const dop = Math.max(0.72, Math.min(1.38, dopplerFactor));
+      this._planeNodes.osc1.frequency.setTargetAtTime(84 * dop, now, 0.1);
+      this._planeNodes.osc2.frequency.setTargetAtTime(127 * dop, now, 0.1);
+      this._planeNodes.filt.frequency.setTargetAtTime(240 * dop, now, 0.1);
+      this._planeNodes.gain.gain.setTargetAtTime(att * 0.14, now, 0.12);
+
+      // Occasional distant anti-aircraft flak thump during aerial dogfights/flyovers
+      if (active) {
+        this._flakSoundAccum += dt;
+        if (this._flakSoundAccum > 2.6 + Math.random() * 2.8) {
+          this._flakSoundAccum = 0;
+          this._noiseBurst(0.55, 'lowpass', 420, 0.9, 0.16 * Math.max(0.35, att), 0.005, 0, 'amb');
+        }
+      }
+    }
+  }
+
+  muteBattlefieldLoops() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (this._tankNodes) this._tankNodes.gain.gain.setTargetAtTime(0.0001, now, 0.05);
+    if (this._planeNodes) this._planeNodes.gain.gain.setTargetAtTime(0.0001, now, 0.05);
   }
 
   playDryFire() {

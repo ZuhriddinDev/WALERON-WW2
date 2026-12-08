@@ -66,9 +66,20 @@ export class VehicleAndAirManager {
       new THREE.Vector3(x + (faction === 'allied' ? 14 : -14), y, z + (faction === 'allied' ? -22 : 18)),
     ] : null);
 
+    // Find any wheel/track/turret sub-meshes for realistic wheel spin & turret traversal
+    const wheels = [];
+    let turret = null;
+    mesh.traverse((child) => {
+      if (!child.name) return;
+      if (/wheel|tire|sprocket|roller/i.test(child.name)) wheels.push(child);
+      if (!turret && /turret|tower|gun_mount/i.test(child.name)) turret = child;
+    });
+
     const veh = {
       assetKey,
       mesh,
+      wheels,
+      turret,
       faction,
       isJeep,
       drivable: Boolean(cloned.spec.drivable),
@@ -84,6 +95,14 @@ export class VehicleAndAirManager {
       coaxTimer: 1.0 + Math.random() * 2.0,
       playerFireCd: 0,
       speed: 0,
+      turnVel: 0,
+      suspPhase: Math.random() * Math.PI * 2,
+      recoilPitch: 0,
+      pitch: 0,
+      roll: 0,
+      dustAccum: 0,
+      prevAimYaw: rotY,
+      turretTurnSpeed: 0,
       baseY: y,
       dimensions: cloned.dimensions,
       colliderIndex: -1,
@@ -135,13 +154,76 @@ export class VehicleAndAirManager {
     return best;
   }
 
+  _applyVehiclePhysicsPose(veh, dt, nx, nz, getTerrainHeight) {
+    const ny = getTerrainHeight ? getTerrainHeight(nx, nz) : veh.baseY;
+    const yaw = veh.mesh.rotation.y;
+    const sinY = Math.sin(yaw);
+    const cosY = Math.cos(yaw);
+
+    // Sample terrain 2.0m ahead/behind & 1.3m left/right for true terrain-following pitch & roll!
+    let targetPitch = 0;
+    let targetRoll = 0;
+    if (getTerrainHeight) {
+      const hFront = getTerrainHeight(nx - sinY * 2.0, nz - cosY * 2.0);
+      const hBack = getTerrainHeight(nx + sinY * 2.0, nz + cosY * 2.0);
+      const hRight = getTerrainHeight(nx + cosY * 1.3, nz - sinY * 1.3);
+      const hLeft = getTerrainHeight(nx - cosY * 1.3, nz + sinY * 1.3);
+      targetPitch = Math.atan2(hFront - hBack, 4.0);
+      targetRoll = Math.atan2(hLeft - hRight, 2.6);
+    }
+
+    const absSpd = Math.abs(veh.speed);
+    if (absSpd > 0.25) veh.suspPhase += dt * (4.5 + absSpd * 1.4);
+    const suspBob = absSpd > 0.25 ? Math.sin(veh.suspPhase) * 0.032 * Math.min(1, absSpd / 5) : 0;
+
+    veh.recoilPitch = THREE.MathUtils.lerp(veh.recoilPitch, 0, Math.min(1, dt * 6.5));
+    veh.pitch = THREE.MathUtils.lerp(veh.pitch, targetPitch + veh.recoilPitch, Math.min(1, dt * 8));
+    veh.roll = THREE.MathUtils.lerp(veh.roll, targetRoll - veh.turnVel * 0.045, Math.min(1, dt * 8));
+
+    veh.mesh.position.set(nx, ny + suspBob, nz);
+    veh.mesh.rotation.order = 'YXZ';
+    veh.mesh.rotation.x = veh.pitch;
+    veh.mesh.rotation.z = veh.roll;
+
+    // Spin wheel/sprocket sub-meshes synced to travel speed
+    if (veh.wheels.length > 0 && absSpd > 0.05) {
+      const spin = veh.speed * dt * 2.4;
+      for (let i = 0; i < veh.wheels.length; i++) veh.wheels[i].rotation.x -= spin;
+    }
+
+    // Kick up track/wheel dirt & dust puffs behind moving armor
+    if (absSpd > 1.4) {
+      veh.dustAccum += dt * absSpd * 2.2;
+      if (veh.dustAccum >= 1.0) {
+        veh.dustAccum = 0;
+        const side = Math.random() < 0.5 ? -1.1 : 1.1;
+        const rx = nx + sinY * 2.1 + cosY * side;
+        const rz = nz + cosY * 2.1 - sinY * side;
+        this.wasm.spawnFxParticle(
+          rx, ny + 0.28, rz,
+          sinY * 1.2 + (Math.random() - 0.5) * 1.1,
+          0.9 + Math.random() * 1.1,
+          cosY * 1.2 + (Math.random() - 0.5) * 1.1,
+          0.85, 0.45, 2.0
+        );
+      }
+    }
+
+    // O(1) fast AABB collider update using cached dimensions (NO slow per-frame Box3 mesh traversal!)
+    const hx = Math.max(1.4, (veh.dimensions?.x || 3.2) * 0.52);
+    const hz = Math.max(1.6, (veh.dimensions?.z || 4.8) * 0.52);
+    const hy = Math.max(1.6, veh.dimensions?.y || 2.4);
+    this.wasm.updateColliderBox(veh.colliderIndex, nx - hx, ny, nz - hz, nx + hx, ny + hy, nz + hz);
+  }
+
   drivePlayerVehicle(veh, dt, keys, aimYaw, aimPitch, firingHeld, getTerrainHeight, spawnTracerFn) {
     if (!veh || veh.destroyed) return;
     veh.playerOccupied = true;
 
-    const accel = veh.isJeep ? 18 : 11;
-    const maxSpd = veh.isJeep ? 16.5 : 9.2;
-    const turnSpd = veh.isJeep ? 1.95 : 1.15;
+    const accel = veh.isJeep ? 16.5 : 8.5;
+    const brakeDecel = veh.isJeep ? 22.0 : 13.5;
+    const maxSpd = veh.isJeep ? 16.5 : 9.0;
+    const maxTurn = veh.isJeep ? 1.85 : 1.05;
 
     let throttle = 0;
     if (keys['KeyW'] || keys['ArrowUp']) throttle += 1;
@@ -151,23 +233,33 @@ export class VehicleAndAirManager {
     if (keys['KeyA'] || keys['ArrowLeft']) steer += 1;
     if (keys['KeyD'] || keys['ArrowRight']) steer -= 1;
 
-    if (throttle !== 0) veh.speed = THREE.MathUtils.clamp(veh.speed + throttle * accel * dt, -maxSpd * 0.5, maxSpd);
-    else veh.speed = THREE.MathUtils.lerp(veh.speed, 0, Math.min(1, dt * 4.5));
-
-    if (Math.abs(steer) > 0.01) {
-      veh.mesh.rotation.y += steer * turnSpd * dt * (veh.speed >= -0.1 ? 1 : -1);
+    // Smooth inertia acceleration & heavy braking
+    if (throttle !== 0) {
+      const opposing = throttle * veh.speed < -0.2;
+      const rate = opposing ? brakeDecel : accel;
+      veh.speed = THREE.MathUtils.clamp(veh.speed + throttle * rate * dt, -maxSpd * 0.48, maxSpd);
+    } else {
+      veh.speed = THREE.MathUtils.lerp(veh.speed, 0, Math.min(1, dt * 3.4));
+      if (Math.abs(veh.speed) < 0.04) veh.speed = 0;
     }
+
+    // Smooth turning inertia (tanks pivot in place slightly; jeeps steer proportionally to speed)
+    const steerScale = veh.isJeep ? Math.min(1, Math.abs(veh.speed) / 3.5 + 0.15) : 0.85;
+    const targetTurn = steer * maxTurn * steerScale * (veh.speed >= -0.15 ? 1 : -1);
+    veh.turnVel = THREE.MathUtils.lerp(veh.turnVel, targetTurn, Math.min(1, dt * (veh.isJeep ? 7.5 : 4.5)));
+    veh.mesh.rotation.y += veh.turnVel * dt;
+
+    // Track turret rotation speed for hydraulic whirr audio
+    const yawDiff = Math.abs(aimYaw - veh.prevAimYaw);
+    veh.turretTurnSpeed = yawDiff / Math.max(0.001, dt);
+    veh.prevAimYaw = aimYaw;
 
     const fwdX = -Math.sin(veh.mesh.rotation.y);
     const fwdZ = -Math.cos(veh.mesh.rotation.y);
     const nx = veh.mesh.position.x + fwdX * veh.speed * dt;
     const nz = veh.mesh.position.z + fwdZ * veh.speed * dt;
-    const ny = getTerrainHeight(nx, nz);
 
-    veh.mesh.position.set(nx, ny, nz);
-    veh.mesh.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(veh.mesh);
-    this.wasm.updateColliderBox(veh.colliderIndex, box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z);
+    this._applyVehiclePhysicsPose(veh, dt, nx, nz, getTerrainHeight);
 
     if (veh.playerFireCd > 0) veh.playerFireCd -= dt;
     if (firingHeld && veh.playerFireCd <= 0) {
@@ -189,6 +281,7 @@ export class VehicleAndAirManager {
         });
       } else {
         veh.playerFireCd = 1.85;
+        veh.recoilPitch = -0.075; // Heavy cannon hull recoil rock!
         this.audio.playTankCannon(0);
         this.spawnArtilleryShell(muzzle.addScaledVector(dir, 3.2), dir, 98, 12.5, 280, 'player_shell');
       }
@@ -366,11 +459,15 @@ export class VehicleAndAirManager {
       }
     }
 
-    // 2. Update AI-Crewed Tanks & Armored Vehicles (Tactical Patrol + Target Tracking + Main Cannon + Coaxial MG!)
+    // 2. Update AI-Crewed Tanks & Armored Vehicles + Spatialized Diesel/Track Audio!
+    let nearestTankDist = Infinity;
+    let nearestTankSpeedRatio = 0;
+    let nearestTurretTurn = 0;
+
     for (let i = 0; i < this.vehicles.length; i++) {
       const v = this.vehicles[i];
       if (v.destroyed) {
-        if (Math.random() < dt * 6) {
+        if (Math.random() < dt * 4.5) {
           this.wasm.spawnFxParticle(
             v.mesh.position.x + (Math.random() - 0.5) * 1.4, v.mesh.position.y + 1.8, v.mesh.position.z + (Math.random() - 0.5) * 1.4,
             (Math.random() - 0.5) * 0.5, 2.4 + Math.random() * 1.2, (Math.random() - 0.5) * 0.5,
@@ -380,35 +477,52 @@ export class VehicleAndAirManager {
         continue;
       }
 
-      if (!v.combatActive || v.playerOccupied) continue;
+      if (v.playerOccupied) {
+        nearestTankDist = 0;
+        nearestTankSpeedRatio = Math.abs(v.speed) / (v.isJeep ? 16.5 : 9.0);
+        nearestTurretTurn = v.turretTurnSpeed || 0;
+        continue;
+      }
 
-      // AI Tank Tactical Movement along patrol route
+      if (!v.combatActive) continue;
+
+      const dPlayer = v.mesh.position.distanceTo(playerPos);
+      if (dPlayer < nearestTankDist) {
+        nearestTankDist = dPlayer;
+        nearestTankSpeedRatio = Math.abs(v.speed) / (v.isJeep ? 8.0 : 4.0);
+      }
+
+      // AI Tank Tactical Movement along patrol route with smooth acceleration & terrain pitch/roll!
       if (v.patrolRoute && v.patrolRoute.length >= 2) {
         const dest = v.patrolRoute[v.patrolIdx];
         const dx = dest.x - v.mesh.position.x;
         const dz = dest.z - v.mesh.position.z;
         const dist = Math.hypot(dx, dz);
-        if (dist < 2.2) {
+        if (dist < 2.6) {
           v.patrolIdx = (v.patrolIdx + 1) % v.patrolRoute.length;
+          v.speed = THREE.MathUtils.lerp(v.speed, 0.5, Math.min(1, dt * 3));
         } else {
           const desiredYaw = Math.atan2(-dx, -dz);
-          v.mesh.rotation.y = THREE.MathUtils.lerp(v.mesh.rotation.y, desiredYaw, Math.min(1, dt * 1.4));
-          const spd = v.isJeep ? 4.2 : 2.3;
-          const nx = v.mesh.position.x + (dx / dist) * spd * dt;
-          const nz = v.mesh.position.z + (dz / dist) * spd * dt;
-          const ny = getTerrainHeight ? getTerrainHeight(nx, nz) : v.baseY;
-          v.mesh.position.set(nx, ny, nz);
-          v.mesh.updateMatrixWorld(true);
-          const box = new THREE.Box3().setFromObject(v.mesh);
-          this.wasm.updateColliderBox(v.colliderIndex, box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z);
+          let diff = desiredYaw - v.mesh.rotation.y;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          v.turnVel = THREE.MathUtils.clamp(diff * 1.6, -0.95, 0.95);
+          v.mesh.rotation.y += v.turnVel * dt;
+
+          const targetSpd = v.isJeep ? 4.6 : 2.6;
+          v.speed = THREE.MathUtils.lerp(v.speed, targetSpd, Math.min(1, dt * 2.5));
+          const nx = v.mesh.position.x - Math.sin(v.mesh.rotation.y) * v.speed * dt;
+          const nz = v.mesh.position.z - Math.cos(v.mesh.rotation.y) * v.speed * dt;
+          this._applyVehiclePhysicsPose(v, dt, nx, nz, getTerrainHeight);
         }
       }
 
       // Find nearest opposing target for AI tank cannon & coaxial MG
       let targetPos = v.faction === 'axis' ? playerPos : null;
-      let bestDist = v.faction === 'axis' ? v.mesh.position.distanceTo(playerPos) : Infinity;
+      let bestDist = v.faction === 'axis' ? dPlayer : Infinity;
       const oppSoldiers = v.faction === 'axis' ? allies : enemies;
-      for (const s of oppSoldiers) {
+      for (let sIdx = 0; sIdx < oppSoldiers.length; sIdx++) {
+        const s = oppSoldiers[sIdx];
         if (s.dead) continue;
         const d = v.mesh.position.distanceTo(s.position);
         if (d < bestDist) { bestDist = d; targetPos = s.position; }
@@ -418,11 +532,12 @@ export class VehicleAndAirManager {
         const muzzle = v.mesh.position.clone().add(new THREE.Vector3(0, 2.0, 0));
         const toTarget = targetPos.clone().add(new THREE.Vector3(0, 1.0, 0)).sub(muzzle).normalize();
 
-        // Main Cannon Shell
+        // Main Cannon Shell + Hull Recoil Rock!
         v.fireTimer -= dt;
         if (v.fireTimer <= 0) {
           v.fireTimer = 5.0 + Math.random() * 3.5;
-          this.audio.playTankCannon(v.mesh.position.distanceTo(playerPos));
+          v.recoilPitch = -0.065;
+          this.audio.playTankCannon(dPlayer);
           const shotDir = toTarget.clone();
           shotDir.x += (Math.random() - 0.5) * 0.09;
           shotDir.y += 0.06;
@@ -435,10 +550,14 @@ export class VehicleAndAirManager {
         v.coaxTimer -= dt;
         if (v.coaxTimer <= 0 && bestDist < 95) {
           v.coaxTimer = 0.8 + Math.random() * 1.1;
-          this.audio.playGunshot('lmg', v.mesh.position.distanceTo(playerPos));
+          this.audio.playGunshot('lmg', dPlayer);
           if (spawnTracerFn) spawnTracerFn(muzzle, toTarget, v.faction === 'axis' ? 0xff9244 : 0xffe49c);
         }
       }
+    }
+
+    if (this.audio.updateSpatialVehicleAudio) {
+      this.audio.updateSpatialVehicleAudio(dt, nearestTankDist, nearestTankSpeedRatio, nearestTurretTurn);
     }
 
     // 3. Offshore Warships Ocean Swell
@@ -448,9 +567,13 @@ export class VehicleAndAirManager {
       s.mesh.rotation.z = Math.sin(s.phase * 0.7) * 0.018;
     }
 
-    // 4. Purposeful WWII Air Choreography (Flyovers, Strafing/Bombing Runs, Dogfights)
+    // 4. Purposeful WWII Air Choreography + Spatialized Doppler Propeller Audio!
+    let nearestPlaneDist = Infinity;
+    let nearestPlaneDoppler = 1.0;
+
     for (let i = this.aircraft.length - 1; i >= 0; i--) {
       const a = this.aircraft[i];
+      const prevPos = a.mesh.position.clone();
       a.t += dt * a.speed;
       if (a.loop) {
         a.t = a.t % 1;
@@ -470,6 +593,15 @@ export class VehicleAndAirManager {
       a.mesh.lookAt(pos.clone().add(tangent));
       a.mesh.rotateZ(bankAngle);
       if (a.prop) a.prop.rotation.z += dt * 40;
+
+      // Compute Doppler pitch shift relative to player
+      const dPl = pos.distanceTo(playerPos);
+      if (dPl < nearestPlaneDist) {
+        nearestPlaneDist = dPl;
+        const prevD = prevPos.distanceTo(playerPos);
+        const radialVel = (prevD - dPl) / Math.max(0.001, dt); // positive = approaching
+        nearestPlaneDoppler = THREE.MathUtils.clamp(1.0 + radialVel * 0.0055, 0.74, 1.34);
+      }
 
       // Strafing/Bombing Run drops ordnance at midpoint of dive!
       if (a.eventType === 'strafing_run' && !a.bombDropped && a.t > 0.44) {
@@ -497,6 +629,10 @@ export class VehicleAndAirManager {
       f.life -= dt;
       f.mesh.scale.addScalar(dt * 0.5);
       if (f.life <= 0) { this.scene.remove(f.mesh); this.flakPuffs.splice(i, 1); }
+    }
+
+    if (this.audio.updateSpatialAircraftAudio) {
+      this.audio.updateSpatialAircraftAudio(dt, nearestPlaneDist, nearestPlaneDoppler, this.aircraft.length > 0);
     }
   }
 }

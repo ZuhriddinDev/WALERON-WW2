@@ -115,76 +115,111 @@ function stylizeLowPolyMaterial(mat, maxTexDim = 512, isWeapon = false, meshName
   return stdMat;
 }
 
-function autoOrientWeapon(innerGroup) {
-  innerGroup.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(innerGroup);
+const TOP_MAG_WEAPONS = new Set(['wpn_bren', 'wpn_owen']);
+
+function computeExactVertexBox(root) {
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  const v = new THREE.Vector3();
+  let hasVerts = false;
+  root.traverse((obj) => {
+    if (!obj.isMesh || !obj.geometry?.attributes?.position) return;
+    const pos = obj.geometry.attributes.position;
+    const step = Math.max(1, Math.floor(pos.count / 1800));
+    for (let i = 0; i < pos.count; i += step) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(obj.matrixWorld);
+      box.expandByPoint(v);
+      hasVerts = true;
+    }
+  });
+  return hasVerts ? box : new THREE.Box3().setFromObject(root);
+}
+
+function autoOrientWeapon(rawScene, key = '') {
+  // 1. Measure exact vertex bounding box without mutating rawScene's internal GLTF rotation
+  const box = computeExactVertexBox(rawScene);
   const size = new THREE.Vector3();
   box.getSize(size);
 
+  // Sort dimensions descending: [0]=longest (barrel->stock -> Z), [1]=middle (height -> Y), [2]=shortest (width -> X)
   const dims = [
     { axis: 'x', val: size.x },
     { axis: 'y', val: size.y },
     { axis: 'z', val: size.z },
   ].sort((a, b) => b.val - a.val);
 
-  const longest = dims[0].axis;
-  const middle = dims[1].axis;
+  const axisVec = {
+    x: new THREE.Vector3(1, 0, 0),
+    y: new THREE.Vector3(0, 1, 0),
+    z: new THREE.Vector3(0, 0, 1),
+  };
+  const newZ = axisVec[dims[0].axis].clone();
+  const newY = axisVec[dims[1].axis].clone();
+  const newX = new THREE.Vector3().crossVectors(newY, newZ);
+  // Ensure right-handed orthonormal basis (det = +1) so mesh winding never inverts!
+  if (newX.lengthSq() < 0.5) newX.set(1, 0, 0);
+  const basis = new THREE.Matrix4().makeBasis(newX, newY, newZ).transpose();
+
+  const axisWrapper = new THREE.Group();
+  axisWrapper.applyMatrix4(basis);
+  axisWrapper.add(rawScene);
 
   const rotHolder = new THREE.Group();
-  rotHolder.add(innerGroup);
-
-  if (longest === 'x') {
-    innerGroup.rotation.y = Math.PI / 2;
-    if (middle === 'z') innerGroup.rotation.z = Math.PI / 2;
-  } else if (longest === 'y') {
-    innerGroup.rotation.x = -Math.PI / 2;
-    if (middle === 'x') innerGroup.rotation.z = Math.PI / 2;
-  } else if (longest === 'z' && middle === 'x') {
-    innerGroup.rotation.z = Math.PI / 2;
-  }
-
+  rotHolder.add(axisWrapper);
   rotHolder.updateMatrixWorld(true);
-  const b2 = new THREE.Box3().setFromObject(rotHolder);
-  const minZ = b2.min.z;
-  const maxZ = b2.max.z;
-  const lenZ = Math.max(0.001, maxZ - minZ);
-  const midY = (b2.min.y + b2.max.y) * 0.5;
 
-  // Compare outermost 14% tip cross-section (muzzle barrel is always slender, stock/grip end is taller!)
+  // 2. Sample exact transformed vertices to guarantee:
+  //    (a) Slender barrel tip points strictly forward (-Z) and heavy buttstock/grip points rear (+Z)
+  //    (b) Barrel/sights sit along top (+Y) and pistol grip/magazine extend downward (-Y)
+  const b2 = computeExactVertexBox(rotHolder);
+  const s2 = new THREE.Vector3();
+  b2.getSize(s2);
+  const lenZ = Math.max(0.0001, s2.z);
+  const lenY = Math.max(0.0001, s2.y);
+
   let minYNeg = Infinity, maxYNeg = -Infinity, cntNeg = 0;
   let minYPos = Infinity, maxYPos = -Infinity, cntPos = 0;
-  let topCount = 0, botCount = 0;
+  let sumNormY = 0, totalPts = 0;
   const v = new THREE.Vector3();
 
   rotHolder.traverse((obj) => {
     if (!obj.isMesh || !obj.geometry?.attributes?.position) return;
     const pos = obj.geometry.attributes.position;
-    const step = Math.max(1, Math.floor(pos.count / 500));
+    const step = Math.max(1, Math.floor(pos.count / 1800));
     for (let i = 0; i < pos.count; i += step) {
       v.fromBufferAttribute(pos, i).applyMatrix4(obj.matrixWorld);
-      const t = (v.z - minZ) / lenZ;
-      if (t < 0.16) {
+      const tz = (v.z - b2.min.z) / lenZ;
+      const ty = (v.y - b2.min.y) / lenY;
+      sumNormY += ty;
+      totalPts++;
+      if (tz < 0.18) {
         if (v.y < minYNeg) minYNeg = v.y;
         if (v.y > maxYNeg) maxYNeg = v.y;
         cntNeg++;
-      } else if (t > 0.84) {
+      } else if (tz > 0.82) {
         if (v.y < minYPos) minYPos = v.y;
         if (v.y > maxYPos) maxYPos = v.y;
         cntPos++;
       }
-      if (v.y > midY) topCount++;
-      else botCount++;
     }
   });
 
-  const spreadNeg = cntNeg > 1 ? maxYNeg - minYNeg : 1;
-  const spreadPos = cntPos > 1 ? maxYPos - minYPos : 1;
+  const endHNeg = cntNeg > 1 ? (maxYNeg - minYNeg) / lenY : 1;
+  const endHPos = cntPos > 1 ? (maxYPos - minYPos) / lenY : 1;
+  const meanY = totalPts > 0 ? sumNormY / totalPts : 0.6;
 
-  // Slender muzzle MUST point forward (-Z in Three.js FPS camera space!)
-  if (spreadNeg > spreadPos * 1.06) {
+  // Slender barrel tip ALWAYS has smaller vertical profile than buttstock/grip! Put barrel at -Z:
+  if (endHNeg > endHPos) {
     rotHolder.rotation.y = Math.PI;
   }
 
+  // Ensure weapon is right-side up (barrel along top +Y -> meanY > 0.50; top-mag Bren/Owen have tall top mag -> meanY < 0.52)
+  const isTopMag = TOP_MAG_WEAPONS.has(key);
+  if ((!isTopMag && meanY < 0.50) || (isTopMag && meanY > 0.54)) {
+    rotHolder.rotation.z = Math.PI;
+  }
+
+  rotHolder.updateMatrixWorld(true);
   return rotHolder;
 }
 
@@ -294,7 +329,7 @@ export class AssetManager {
     });
 
     const isWeapon = spec.category === 'weapon';
-    const castShadows = !isWeapon && meshCount <= 140;
+    const castShadows = !isWeapon && meshCount <= 64;
     let mIdx = 0;
 
     rawScene.traverse((child) => {
@@ -315,7 +350,7 @@ export class AssetManager {
 
     let aligned = rawScene;
     if (isWeapon) {
-      aligned = autoOrientWeapon(rawScene);
+      aligned = autoOrientWeapon(rawScene, key);
     } else if (spec.category === 'vehicle') {
       rawScene.updateMatrixWorld(true);
       const preBox = new THREE.Box3().setFromObject(rawScene);
@@ -334,7 +369,7 @@ export class AssetManager {
     pivotRoot.add(aligned);
     pivotRoot.updateMatrixWorld(true);
 
-    const box = new THREE.Box3().setFromObject(aligned);
+    const box = isWeapon ? computeExactVertexBox(aligned) : new THREE.Box3().setFromObject(aligned);
     const size = new THREE.Vector3();
     box.getSize(size);
 
@@ -349,7 +384,7 @@ export class AssetManager {
     aligned.scale.multiplyScalar(scale);
     pivotRoot.updateMatrixWorld(true);
 
-    const normBox = new THREE.Box3().setFromObject(aligned);
+    const normBox = isWeapon ? computeExactVertexBox(aligned) : new THREE.Box3().setFromObject(aligned);
     const normSize = new THREE.Vector3();
     const normCenter = new THREE.Vector3();
     normBox.getSize(normSize);

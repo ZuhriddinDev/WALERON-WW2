@@ -500,10 +500,23 @@
 
     #interact-prompt {
       position: absolute; top: 60%; left: 50%; transform: translateX(-50%);
-      background: rgba(16, 22, 15, 0.92); border: 1px solid var(--brass);
-      padding: 7px 16px; font-size: 14px; font-weight: 800; color: #fff; letter-spacing: 0.8px;
+      background: rgba(16, 22, 15, 0.94); border: 1px solid var(--brass);
+      border-left: 4px solid var(--brass-bright);
+      padding: 8px 18px; font-size: 13px; font-weight: 800; color: #fff; letter-spacing: 1px;
+      display: flex; flex-direction: column; gap: 6px; min-width: 240px; text-align: center;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.65);
     }
     #interact-prompt.hidden { display: none; }
+    .interact-bar-wrap {
+      width: 100%; height: 6px; background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(217, 167, 74, 0.45); overflow: hidden;
+    }
+    .interact-bar-wrap.hidden { display: none; }
+    .interact-bar-fill {
+      width: 0%; height: 100%;
+      background: linear-gradient(90deg, #d9a74a, #ffe08a);
+      transition: width 0.05s linear;
+    }
   </style>
 </head>
 <body>
@@ -635,7 +648,12 @@
       <line x1="21" y1="21" x2="15" y2="15" />
     </svg>
 
-    <div id="interact-prompt" class="hidden">[E]</div>
+    <div id="interact-prompt" class="hidden">
+      <span id="interact-text">[E]</span>
+      <div class="interact-bar-wrap hidden" id="interact-bar-wrap">
+        <div class="interact-bar-fill" id="interact-bar-fill"></div>
+      </div>
+    </div>
 
     <!-- AA Upgraded Bottom-Right Tactical Weapon HUD -->
     <div class="hud-bottom-right">

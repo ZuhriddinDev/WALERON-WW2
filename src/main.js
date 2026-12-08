@@ -35,7 +35,7 @@ class WaleronWW2Game {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 1.18;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -50,16 +50,16 @@ class WaleronWW2Game {
     this.yawObject.add(this.pitchObject);
     this.scene.add(this.yawObject);
 
-    // 3-Point Wartime Lighting Rig: Cool slate-blue sky + warm muddy ground bounce, warm low-angle key sun, warm battle horizon rim!
-    this.hemiLight = new THREE.HemisphereLight(0x6d87a8, 0x3a2d22, 0.85);
+    // 3-Point Wartime Lighting Rig: Bright crisp foreground readability + fiery dusk horizon contrast!
+    this.hemiLight = new THREE.HemisphereLight(0x7a96ba, 0x4a3d2f, 1.35);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xffb46e, 2.2);
+    this.sunLight = new THREE.DirectionalLight(0xffbe78, 2.25);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(2048, 2048);
+    this.sunLight.shadow.mapSize.set(1024, 1024);
     this.sunLight.shadow.camera.near = 1;
-    this.sunLight.shadow.camera.far = 220;
-    const sc = 62;
+    this.sunLight.shadow.camera.far = 175;
+    const sc = 46;
     this.sunLight.shadow.camera.left = -sc;
     this.sunLight.shadow.camera.right = sc;
     this.sunLight.shadow.camera.top = sc;
@@ -68,9 +68,18 @@ class WaleronWW2Game {
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
-    this.rimLight = new THREE.DirectionalLight(0xff8c42, 0.58);
-    this.rimLight.position.set(-60, 26, -95);
+    this.rimLight = new THREE.DirectionalLight(0xff9c4a, 2.2);
+    this.rimLight.position.set(-60, 28, -95);
     this.scene.add(this.rimLight);
+
+    this._projP0 = new THREE.Vector3();
+    this._projP1 = new THREE.Vector3();
+    this._projDir = new THREE.Vector3();
+    this._projClamp = new THREE.Vector3();
+    this._camFwd = new THREE.Vector3();
+    this._toItem = new THREE.Vector3();
+    this._interactHoldProgress = 0;
+    this._interactHoldTarget = null;
 
     this.menuFX = new MainMenuFX(this.audio);
     this.vfx = new WW2VfxPool(this.scene);
@@ -241,12 +250,13 @@ class WaleronWW2Game {
   applyGraphicsQuality(preset = 'HIGH', shadowsOn = true) {
     this.assetManager.setQuality(preset);
     this.vfx.setQuality(preset);
+    // Strict pixelRatio cap <= 1.25 + optimized 1024x1024 default shadow map for smooth 50-60 FPS!
     if (preset === 'ULTRA') {
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
-      this.sunLight.shadow.mapSize.set(2048, 2048);
-    } else if (preset === 'HIGH') {
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
       this.sunLight.shadow.mapSize.set(2048, 2048);
+    } else if (preset === 'HIGH') {
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.15));
+      this.sunLight.shadow.mapSize.set(1024, 1024);
     } else {
       this.renderer.setPixelRatio(1.0);
       this.sunLight.shadow.mapSize.set(1024, 1024);
@@ -263,21 +273,21 @@ class WaleronWW2Game {
     const isNight = ch.id === 6 || ch.id === 13;
     const isSnow = ch.weather === 'snow';
 
-    this.renderer.toneMappingExposure = isNight ? 1.06 : 1.12;
-    const fogHex = isNight ? 0x1d2430 : isSnow ? 0x5c6875 : 0x3b424c;
-    const fogDens = isNight ? 0.0092 : isSnow ? 0.0072 : 0.0085;
+    this.renderer.toneMappingExposure = isNight ? 1.14 : 1.18;
+    const fogHex = isNight ? 0x242d3b : isSnow ? 0x626e7c : 0x414852;
+    const fogDens = isNight ? 0.0062 : isSnow ? 0.0052 : 0.0056;
     this.scene.fog = new THREE.FogExp2(fogHex, fogDens);
 
-    // 3-Point Wartime Lighting: cool slate-blue shadows vs warm sunset-amber key & battle horizon rim!
-    this.hemiLight.color.setHex(isNight ? 0x4b6488 : isSnow ? 0x8da6c2 : 0x6d87a8);
-    this.hemiLight.groundColor.setHex(isSnow ? 0x4b4e52 : 0x3a2d22);
-    this.hemiLight.intensity = isNight ? 0.72 : 0.85;
+    // Bright readable foreground + rich warm dusk rim contrast (ZERO pitch-black silhouettes!)
+    this.hemiLight.color.setHex(isNight ? 0x6882a8 : isSnow ? 0x9ab2cc : 0x7a96ba);
+    this.hemiLight.groundColor.setHex(isSnow ? 0x56595e : 0x4a3d2f);
+    this.hemiLight.intensity = isNight ? 1.22 : 1.35;
 
-    this.sunLight.color.setHex(isNight ? 0x9bb7df : 0xffb46e);
-    this.sunLight.intensity = isNight ? 1.55 : 2.2;
+    this.sunLight.color.setHex(isNight ? 0xaec8ed : 0xffbe78);
+    this.sunLight.intensity = isNight ? 1.75 : 2.25;
 
-    this.rimLight.color.setHex(isNight ? 0xd96b27 : 0xff8c42);
-    this.rimLight.intensity = isNight ? 0.65 : 0.58;
+    this.rimLight.color.setHex(isNight ? 0xe07b34 : 0xff9c4a);
+    this.rimLight.intensity = isNight ? 1.65 : 2.2;
 
     if (this.skyDome) {
       this.scene.remove(this.skyDome);
@@ -379,6 +389,7 @@ class WaleronWW2Game {
     this.controlMode = 'FOOT';
     this.activeVehicle = null;
     this.activeEmplacement = null;
+    this.audio.muteBattlefieldLoops?.();
     this.hud.setVehicleModeBanner(null);
     this._exitPointerLock();
     this.hud.showMainMenu();
@@ -480,8 +491,8 @@ class WaleronWW2Game {
 
       if (this.state !== 'PLAYING') return;
 
-      if (code === 'KeyE') {
-        this._tryInteract();
+      if (code === 'KeyE' || code === 'KeyF') {
+        this._tryInteract(false);
         return;
       }
 
@@ -537,10 +548,19 @@ class WaleronWW2Game {
   _findNearestInteractable() {
     let best = null;
     let bestD = Infinity;
+    this.camera.getWorldDirection(this._camFwd);
+    const camX = this.player.pos.x;
+    const camY = this.player.pos.y + (this.player.crouching ? 1.15 : 1.65);
+    const camZ = this.player.pos.z;
+
     for (const item of this.mapBuilder.interactables) {
       if (item.used) continue;
       const d = this.player.pos.distanceTo(item.pos);
       if (d <= item.radius && d < bestD) {
+        if (item.requireLook) {
+          this._toItem.set(item.pos.x - camX, item.pos.y - camY, item.pos.z - camZ).normalize();
+          if (this._camFwd.dot(this._toItem) < 0.56) continue;
+        }
         best = item;
         bestD = d;
       }
@@ -548,7 +568,65 @@ class WaleronWW2Game {
     return best;
   }
 
-  _tryInteract() {
+  _executeMissionInteractable(item) {
+    if (item.type === 'mission_action') {
+      if (this.currentChapter.id === 1 && this.mission.poligonTargetsHit < 5) {
+        this.hud.showRadio(
+          'HQ',
+          this.i18n.lang === 'RU'
+            ? `Сначала поразите 5 мишеней на стрельбище! (${this.mission.poligonTargetsHit}/5)`
+            : this.i18n.lang === 'EN'
+            ? `Hit 5 shooting targets on the range first! (${this.mission.poligonTargetsHit}/5)`
+            : `Avval poligondagi 5 ta nishonni urib tushiring! (${this.mission.poligonTargetsHit}/5)`,
+          4.0
+        );
+        return;
+      }
+      if (this.currentChapter.requireEnemyVehiclesDestroyed && this.vehicles.getActiveEnemyVehicles().length > 0) {
+        this.hud.showRadio(
+          'HQ',
+          this.i18n.lang === 'RU'
+            ? 'Сначала уничтожьте вражеские танки Panzer в секторе!'
+            : this.i18n.lang === 'EN'
+            ? 'Destroy the remaining Axis armor in the sector first!'
+            : 'Avval sektordagi dushman Panzer tanklarini yakson qiling!',
+          4.0
+        );
+        return;
+      }
+      item.used = true;
+      this.mission.objectiveActionDone = true;
+      if (item.actionKind === 'sabotage') {
+        this.triggerExplosion(item.pos.clone(), 12.0, 240, 'sabotage');
+      } else {
+        this.audio.playRadioBeep();
+      }
+      this._completeChapter();
+      return;
+    }
+
+    if (item.type === 'plant_bunker_bomb') {
+      item.used = true;
+      if (item.beaconMesh) item.beaconMesh.material.color.setHex(0xff0000);
+      this.audio.playBunkerAlarm();
+      this.mission.bunkerStage = 'ESCAPE';
+      this.mission.bunkerTimer = 35.0;
+      this.mission.waypoint.set(0, 0.5, 90);
+      this._refreshObjectiveHeader();
+      this.hud.revealObjectiveFor(8.0);
+      this.hud.showRadio(
+        'MAXSUS TOPSHIRIQ',
+        this.i18n.lang === 'RU'
+          ? 'Взрывчатка заложена! Генерал Штайнер заперт в бункере! Бегите наружу к джипу эвакуации!'
+          : this.i18n.lang === 'EN'
+          ? 'Charges planted! General Shtayner is trapped inside! Sprint outside to the extraction jeep!'
+          : 'Dinamit o‘rnatildi! General Shtayner bunker ichida qamaldi! Tashqaridagi evakuatsiya jipiga yuguring!',
+        7.5
+      );
+    }
+  }
+
+  _tryInteract(fromHoldComplete = false) {
     // 1. If currently inside a Tank/Jeep or mounted on an MG/Artillery -> EXIT!
     if (this.controlMode === 'VEHICLE' && this.activeVehicle) {
       this.activeVehicle.playerOccupied = false;
@@ -574,7 +652,7 @@ class WaleronWW2Game {
       return;
     }
 
-    // 2. Check map interactables (Weapons, Dropped Enemy Loot, Ammo, Bombs, Sabotage)
+    // 2. Check map interactables (Weapons, Dropped Enemy Loot, Ammo, Hold-to-Plant Bombs/Sabotage)
     const item = this._findNearestInteractable();
     if (item) {
       if (item.type === 'weapon_pickup') {
@@ -592,31 +670,10 @@ class WaleronWW2Game {
         this.weapons.resupplyAll();
         return;
       }
-      if (item.type === 'mission_action') {
-        item.used = true;
-        this.mission.objectiveActionDone = true;
-        this.triggerExplosion(item.pos.clone(), 10.0, 200, 'sabotage');
-        this._completeChapter();
-        return;
-      }
-      if (item.type === 'plant_bunker_bomb') {
-        item.used = true;
-        if (item.beaconMesh) item.beaconMesh.material.color.setHex(0xff0000);
-        this.audio.playBunkerAlarm();
-        this.mission.bunkerStage = 'ESCAPE';
-        this.mission.bunkerTimer = 35.0;
-        this.mission.waypoint.set(0, 0.5, 90);
-        this._refreshObjectiveHeader();
-        this.hud.revealObjectiveFor(8.0);
-        this.hud.showRadio(
-          'MAXSUS TOPSHIRIQ',
-          this.i18n.lang === 'RU'
-            ? 'Взрывчатка заложена! Генерал Штайнер заперт в бункере! Бегите наружу к джипу эвакуации!'
-            : this.i18n.lang === 'EN'
-            ? 'Charges planted! General Shtayner is trapped inside! Sprint outside to the extraction jeep!'
-            : 'Dinamit o‘rnatildi! General Shtayner bunker ichida qamaldi! Tashqaridagi evakuatsiya jipiga yuguring!',
-          7.5
-        );
+      if (item.type === 'mission_action' || item.type === 'plant_bunker_bomb') {
+        if (fromHoldComplete || !item.requireHold) {
+          this._executeMissionInteractable(item);
+        }
         return;
       }
     }
@@ -838,9 +895,9 @@ class WaleronWW2Game {
   _processWasmProjectiles() {
     const buf = this.wasm.getProjectileBuffer();
     const { f32, offset, stride, max, meta } = buf;
-    const p0 = new THREE.Vector3();
-    const p1 = new THREE.Vector3();
-    const dir = new THREE.Vector3();
+    const p0 = this._projP0;
+    const p1 = this._projP1;
+    const dir = this._projDir;
 
     for (let i = 0; i < max; i++) {
       const base = offset + i * stride;
@@ -865,7 +922,7 @@ class WaleronWW2Game {
 
       // 2. Check Enemy Soldier Hitboxes ONLY closer than solid cover!
       if (info.owner === 'player') {
-        const clampedEnd = worldHit ? new THREE.Vector3(worldHit.point.x, worldHit.point.y, worldHit.point.z) : p1;
+        const clampedEnd = worldHit ? this._projClamp.set(worldHit.point.x, worldHit.point.y, worldHit.point.z) : p1;
         const soldierHit = this.soldiers.testSegmentHitEnemies(p0, clampedEnd, info.damage);
         if (soldierHit && soldierHit.distance <= worldDist) {
           this.audio.playHitmarker(soldierHit.isHeadshot);
@@ -1091,11 +1148,6 @@ class WaleronWW2Game {
     const ch = this.currentChapter;
     const distToWp = this.player.pos.distanceTo(this.mission.waypoint);
 
-    if (ch.id === 1) {
-      if (distToWp < 8.5) this._completeChapter();
-      return;
-    }
-
     if (ch.isFinaleBunker) {
       if (this.mission.bunkerStage === 'ESCAPE' && this.mission.bunkerTimer !== null) {
         this.mission.bunkerTimer -= dt;
@@ -1120,12 +1172,9 @@ class WaleronWW2Game {
       return;
     }
 
-    if (ch.interactObjective) return;
-
-    const aliveEnemies = this.soldiers.getAliveEnemyCount();
-    const aliveTanks = ch.requireEnemyVehiclesDestroyed ? this.vehicles.getActiveEnemyVehicles().length : 0;
-    if ((aliveEnemies === 0 && aliveTanks === 0) || (distToWp < 12 && aliveEnemies <= 2 && aliveTanks === 0)) {
-      this._completeChapter();
+    // All 13 chapters culminate in a player-driven interactive action (Hold [E]/[F] at objectivePos!)
+    if (distToWp < 28) {
+      this.hud.revealObjectiveFor(1.5);
     }
   }
 
@@ -1149,9 +1198,11 @@ class WaleronWW2Game {
         this.skyDome.material.uniforms.uTime.value += dt;
       }
     }
-    // Warm low-angle sunset key light tracking player camera so shadows stay razor-sharp
-    this.sunLight.position.set(this.yawObject.position.x + 68, this.yawObject.position.y + 52, this.yawObject.position.z - 58);
-    this.sunLight.target.position.copy(this.yawObject.position);
+    // Quantize shadow-camera anchor to 2m grid steps to eliminate sub-pixel shadow shimmer & matrix rebuild overhead
+    const sx = Math.round(this.yawObject.position.x * 0.5) * 2;
+    const sz = Math.round(this.yawObject.position.z * 0.5) * 2;
+    this.sunLight.position.set(sx + 58, this.yawObject.position.y + 52, sz - 52);
+    this.sunLight.target.position.set(sx, this.yawObject.position.y, sz);
 
     if (this.state === 'MENU') {
       // Main Menu uses crisp full-screen waleron-banner.jpg — skip heavy 3D menu rendering so background GLB prefetch is 100% smooth & fast!
@@ -1192,7 +1243,8 @@ class WaleronWW2Game {
         (x, z) => this.mapBuilder.getTerrainHeight(x, z),
         (dmg) => this._damagePlayer(dmg),
         (s, d, c) => this.weapons.spawnExternalTracer(s, d, c),
-        (pos) => this.weapons.getNearestIncomingGrenade(pos, null)
+        (pos) => this.weapons.getNearestIncomingGrenade(pos, null),
+        this.mission.waypoint
       );
 
       this.audio.updateBattlefieldAmbience(dt, this.currentChapter.id === 1 ? 0.2 : 1.0);
@@ -1202,22 +1254,46 @@ class WaleronWW2Game {
       const nearGrenade = this.weapons.getNearestIncomingGrenade(this.player.pos, 'player');
       this.hud.setGrenadeWarning(Boolean(nearGrenade), nearGrenade ? nearGrenade.dist : 0);
 
-      // Context-sensitive [E] interaction prompt (Loot / Weapons / Vehicles / Emplacements / Bombs)
+      // Context-sensitive [E] / [F] interaction prompt + Tactical Hold Progress Bar for Mission Objectives!
       if (this.controlMode !== 'FOOT') {
+        this._interactHoldProgress = 0;
         this.hud.updateInteractPrompt(null);
       } else {
         const near = this._findNearestInteractable();
         if (near) {
           if (near.type === 'weapon_pickup' || near.type === 'dropped_loot') {
+            this._interactHoldProgress = 0;
             this.hud.updateInteractPrompt(`${this.i18n.t('promptPickupWeapon')} ${near.extraLabel}`);
           } else if (near.type === 'ammo_supply') {
+            this._interactHoldProgress = 0;
             this.hud.updateInteractPrompt(this.i18n.t('promptAmmoSupply'));
-          } else if (near.type === 'plant_bunker_bomb') {
-            this.hud.updateInteractPrompt(this.i18n.t('promptPlantBomb'));
-          } else {
-            this.hud.updateInteractPrompt(this.i18n.t('promptObjectiveAction'));
+          } else if (near.type === 'plant_bunker_bomb' || near.type === 'mission_action') {
+            const label = near.customLabels
+              ? this.i18n.pick(near.customLabels)
+              : near.type === 'plant_bunker_bomb'
+              ? this.i18n.t('promptPlantBomb')
+              : this.i18n.t('promptObjectiveAction');
+
+            const holdingKey = Boolean(this.keys['KeyE'] || this.keys['KeyF']);
+            if (holdingKey) {
+              if (this._interactHoldTarget !== near) {
+                this._interactHoldTarget = near;
+                this._interactHoldProgress = 0;
+              }
+              this._interactHoldProgress += dt / 1.15;
+              this.audio.playObjectiveTick?.(dt);
+              if (this._interactHoldProgress >= 1.0) {
+                this._interactHoldProgress = 0;
+                this._tryInteract(true);
+              }
+            } else {
+              this._interactHoldProgress = Math.max(0, this._interactHoldProgress - dt * 2.5);
+            }
+            this.hud.updateInteractPrompt(label, this._interactHoldProgress);
           }
         } else {
+          this._interactHoldProgress = 0;
+          this._interactHoldTarget = null;
           const nearVeh = this.vehicles.findNearestInteractiveVehicleOrGun(this.player.pos);
           if (nearVeh) {
             this.hud.updateInteractPrompt(
