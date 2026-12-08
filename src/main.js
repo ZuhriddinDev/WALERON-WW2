@@ -123,6 +123,8 @@ class WaleronWW2Game {
       grounded: true,
       crouching: false,
       dead: false,
+      respawnTimer: 0,
+      invulnTimer: 0,
       stepAccum: 0,
       shake: 0,
     };
@@ -345,6 +347,8 @@ class WaleronWW2Game {
     this.player.stamina = 100;
     this.player.crouching = false;
     this.player.dead = false;
+    this.player.respawnTimer = 0;
+    this.player.invulnTimer = 0;
     this.player.shake = 0;
     this.hud.updateBloodVignette(1.0, 0);
 
@@ -432,20 +436,20 @@ class WaleronWW2Game {
     });
 
     document.addEventListener('mousemove', (e) => {
-      if (this.state !== 'PLAYING' || document.pointerLockElement !== this.canvas) return;
+      if (this.state !== 'PLAYING' || this.player.dead || document.pointerLockElement !== this.canvas) return;
       const wpn = this.weapons.getActiveWeapon();
-      const adsScale = this.weapons.adsFactor > 0.5 ? (wpn?.scoped ? 0.32 : 0.58) : 1.0;
+      const adsScale = this.weapons.adsFactor > 0.5 ? (wpn?.scoped ? 0.32 : 0.56) : this.weapons.isAds ? 0.58 : 1.0;
       const sens = 0.0021 * this.sensitivity * adsScale;
       this.player.yaw -= e.movementX * sens;
       this.player.pitch = THREE.MathUtils.clamp(
         this.player.pitch - e.movementY * sens,
-        this.controlMode === 'FOOT' ? -Math.PI * 0.47 : -0.25,
-        this.controlMode === 'FOOT' ? Math.PI * 0.47 : 0.45
+        this.controlMode === 'FOOT' ? -Math.PI * 0.47 : -0.45,
+        this.controlMode === 'FOOT' ? Math.PI * 0.47 : 0.62
       );
     });
 
     document.addEventListener('mousedown', (e) => {
-      if (this.state !== 'PLAYING') return;
+      if (this.state !== 'PLAYING' || this.player.dead) return;
       this.audio.ensureInit();
       if (document.pointerLockElement !== this.canvas) {
         this._requestPointerLock();
@@ -454,7 +458,7 @@ class WaleronWW2Game {
       if (e.button === 0) {
         this.weapons.isFiringHeld = true;
         this.weapons.semiLatch = false;
-      } else if (e.button === 2 && this.controlMode === 'FOOT') {
+      } else if (e.button === 2 && (this.controlMode === 'FOOT' || this.controlMode === 'EMPLACEMENT')) {
         this.weapons.isAds = true;
       }
     });
@@ -466,6 +470,11 @@ class WaleronWW2Game {
       } else if (e.button === 2) {
         this.weapons.isAds = false;
       }
+    });
+
+    window.addEventListener('blur', () => {
+      this.weapons.isFiringHeld = false;
+      this.weapons.isAds = false;
     });
 
     window.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -731,27 +740,50 @@ class WaleronWW2Game {
   }
 
   _damagePlayer(amount) {
-    if (this.player.dead || this.state !== 'PLAYING') return;
+    if (this.player.dead || this.player.invulnTimer > 0 || this.state !== 'PLAYING') return;
     const mult = this.controlMode === 'VEHICLE' ? 0.22 : 1.0;
     this.player.hp = Math.max(0, this.player.hp - amount * mult);
     this.player.timeSinceHit = 0;
     this.player.shake = Math.max(this.player.shake, 0.14);
 
     if (this.player.hp <= 0) {
+      // IN-PLACE RESPAWN (2.5s brief pause, then respawn right near death spot with full HP & ammo — mission progress preserved!)
       this.player.dead = true;
-      this.state = 'ENDED';
+      this.player.respawnTimer = 2.5;
       this.weapons.isFiringHeld = false;
-      this._exitPointerLock();
-      this.hud.showModal({
-        title: this.i18n.t('missionFailed'),
-        desc: `CH.${String(this.currentChapter.id).padStart(2, '0')} — ${this.i18n.pick(this.currentChapter.title)}`,
-        primaryLabel: this.i18n.t('restartBtn'),
-        onPrimary: () => {
-          this.hud.hideModal();
-          this.loadAndStartChapter(this.currentChapter.id);
-        },
-      });
+      this.weapons.isAds = false;
+      this.hud.setScopeVisible(false);
+      this.hud.updateBloodVignette(0, 1.0);
+      this.audio.playHeartbeat();
     }
+  }
+
+  _respawnPlayerInPlace() {
+    // Exit vehicle/emplacement cleanly if killed while mounted
+    if (this.activeVehicle) { this.activeVehicle.playerOccupied = false; this.activeVehicle = null; }
+    if (this.activeEmplacement) { this.activeEmplacement.playerMounted = false; this.activeEmplacement = null; }
+    this.controlMode = 'FOOT';
+    this.hud.setVehicleModeBanner(null);
+
+    // Offset 3.5m safely behind death spot using WASM collision resolver
+    const safeX = this.player.pos.x + Math.sin(this.player.yaw) * 3.5;
+    const safeZ = this.player.pos.z + Math.cos(this.player.yaw) * 3.5;
+    const res = this.wasm.resolveEntityMovement(safeX, this.player.pos.y + 0.15, safeZ, 0.45, 1.75);
+    this.player.pos.set(res.x, this.mapBuilder.getTerrainHeight(res.x, res.z), res.z);
+    this.player.velY = 0;
+    this.player.pitch = 0;
+    this.player.hp = 100;
+    this.player.timeSinceHit = 99;
+    this.player.stamina = 100;
+    this.player.crouching = false;
+    this.player.dead = false;
+    this.player.respawnTimer = 0;
+    this.player.invulnTimer = 2.2; // Brief spawn protection
+
+    this.weapons.setVisible(true);
+    this.weapons.resupplyAll();
+    this.hud.updateBloodVignette(1.0, 0);
+    if (this.mission.bunkerTimer === null) this.hud.updateCountdown(null);
   }
 
   _completeChapter() {
@@ -1030,6 +1062,30 @@ class WaleronWW2Game {
     const shakeX = (Math.random() - 0.5) * this.player.shake;
     const shakeY = (Math.random() - 0.5) * this.player.shake;
 
+    if (this.player.invulnTimer > 0) this.player.invulnTimer = Math.max(0, this.player.invulnTimer - dt);
+
+    // Handle 2.5s In-Place Respawn Countdown without losing chapter progress!
+    if (this.player.dead) {
+      this.player.respawnTimer -= dt;
+      const cdEl = this.hud.elCountdown;
+      if (cdEl) {
+        const lbl =
+          this.i18n.lang === 'RU'
+            ? `ВЫ ПОГИБЛИ — ВОЗРОЖДЕНИЕ: ${Math.max(0, this.player.respawnTimer).toFixed(1)}s`
+            : this.i18n.lang === 'EN'
+            ? `KILLED IN ACTION — RESPAWNING: ${Math.max(0, this.player.respawnTimer).toFixed(1)}s`
+            : `HALOK BO‘LDINGIZ — QAYTA TIRILISH: ${Math.max(0, this.player.respawnTimer).toFixed(1)}s`;
+        cdEl.textContent = lbl;
+        cdEl.classList.remove('hidden');
+      }
+      this.yawObject.position.set(this.player.pos.x, this.player.pos.y + 0.45, this.player.pos.z);
+      this.pitchObject.rotation.x = THREE.MathUtils.lerp(this.pitchObject.rotation.x, -0.35, Math.min(1, dt * 6));
+      if (this.player.respawnTimer <= 0) {
+        this._respawnPlayerInPlace();
+      }
+      return { horizSpeed: 0, sprinting: false };
+    }
+
     // MODE A: DRIVING WWII TANK OR JEEP
     if (this.controlMode === 'VEHICLE' && this.activeVehicle) {
       this.vehicles.drivePlayerVehicle(
@@ -1050,7 +1106,7 @@ class WaleronWW2Game {
       return { horizSpeed: 0, sprinting: false };
     }
 
-    // MODE B: OPERATING MOUNTED HEAVY MG OR FIELD ARTILLERY
+    // MODE B: OPERATING MOUNTED HEAVY MG OR FIELD ARTILLERY (Positioned BEHIND gun shield + RMB Zoom!)
     if (this.controlMode === 'EMPLACEMENT' && this.activeEmplacement) {
       this.vehicles.operateMountedGun(
         this.activeEmplacement,
@@ -1060,8 +1116,20 @@ class WaleronWW2Game {
         this.weapons.isFiringHeld,
         (s, d, c) => this.weapons.spawnExternalTracer(s, d, c)
       );
-      this.player.pos.copy(this.activeEmplacement.pos);
-      this.yawObject.position.set(this.player.pos.x + shakeX, this.player.pos.y + 1.85 + shakeY, this.player.pos.z);
+      // Smooth RMB Zoom while operating MG or Artillery!
+      const targetFov = this.weapons.isAds ? 44 : this.weapons.baseFov;
+      if (Math.abs(this.camera.fov - targetFov) > 0.08) {
+        this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, Math.min(1, dt * 12));
+        this.camera.updateProjectionMatrix();
+      }
+      const isArt = this.activeEmplacement.mountType === 'artillery';
+      const backDist = isArt ? 2.05 : 0.95;
+      const camH = isArt ? 1.72 : 1.58;
+      const ep = this.activeEmplacement.basePos || this.activeEmplacement.pos;
+      const cx = ep.x + Math.sin(this.player.yaw) * backDist;
+      const cz = ep.z + Math.cos(this.player.yaw) * backDist;
+      this.player.pos.set(cx, ep.y, cz);
+      this.yawObject.position.set(cx + shakeX, ep.y + camH + shakeY, cz);
       this.yawObject.rotation.y = this.player.yaw;
       this.pitchObject.rotation.x = this.player.pitch;
       return { horizSpeed: 0, sprinting: false };

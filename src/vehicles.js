@@ -30,14 +30,33 @@ export class VehicleAndAirManager {
     this._propMat = new THREE.MeshBasicMaterial({
       color: 0x222528, transparent: true, opacity: 0.42, side: THREE.DoubleSide,
     });
+
+    // Pre-allocated Object Pools for Artillery Shells & Flak Puffs (zero GC lag!)
+    this._shellPool = [];
+    for (let i = 0; i < 16; i++) {
+      const m = new THREE.Mesh(this._shellGeo, this._shellMat);
+      m.visible = false;
+      this.scene.add(m);
+      this._shellPool.push({ mesh: m, active: false });
+    }
+    this._flakPool = [];
+    for (let i = 0; i < 16; i++) {
+      const m = new THREE.Mesh(this._flakGeo, this._flakMat);
+      m.visible = false;
+      this.scene.add(m);
+      this._flakPool.push({ mesh: m, active: false });
+    }
+    this._tmpDir = new THREE.Vector3();
+    this._tmpMuzzle = new THREE.Vector3();
+    this._tmpCross = new THREE.Vector3();
   }
 
   clear() {
     for (const v of this.vehicles) this.scene.remove(v.mesh);
     for (const a of this.aircraft) this.scene.remove(a.mesh);
     for (const s of this.ships) this.scene.remove(s.mesh);
-    for (const f of this.flakPuffs) this.scene.remove(f.mesh);
-    for (const sh of this.shells) this.scene.remove(sh.mesh);
+    for (const f of this.flakPuffs) { f.mesh.visible = false; if (f.slot) f.slot.active = false; }
+    for (const sh of this.shells) { sh.mesh.visible = false; if (sh.slot) sh.slot.active = false; }
     this.vehicles.length = 0;
     this.emplacements.length = 0;
     this.aircraft.length = 0;
@@ -123,11 +142,13 @@ export class VehicleAndAirManager {
     this.emplacements.push({
       assetKey,
       mesh,
+      basePos: new THREE.Vector3(x, y, z),
       pos: new THREE.Vector3(x, y, z),
       mountType,
       operator: null,
       playerMounted: false,
       fireCd: 0,
+      recoilOffset: 0,
     });
   }
 
@@ -291,38 +312,65 @@ export class VehicleAndAirManager {
   operateMountedGun(emp, dt, aimYaw, aimPitch, firingHeld, spawnTracerFn) {
     if (!emp) return;
     if (emp.fireCd > 0) emp.fireCd -= dt;
-    if (emp.mesh) emp.mesh.rotation.y = aimYaw + Math.PI;
+    emp.recoilOffset = THREE.MathUtils.lerp(emp.recoilOffset || 0, 0, Math.min(1, dt * 6.5));
+
+    // Smooth yaw + pitch traversal AND real carriage/barrel recoil kickback!
+    if (emp.mesh) {
+      emp.mesh.rotation.order = 'YXZ';
+      emp.mesh.rotation.y = aimYaw + Math.PI;
+      emp.mesh.rotation.x = THREE.MathUtils.clamp(-aimPitch * 0.65, -0.42, 0.35);
+      const bp = emp.basePos || emp.pos;
+      const kick = emp.recoilOffset || 0;
+      emp.mesh.position.set(
+        bp.x + Math.sin(aimYaw) * kick,
+        bp.y,
+        bp.z + Math.cos(aimYaw) * kick
+      );
+    }
 
     if (firingHeld && emp.fireCd <= 0) {
-      const muzzle = emp.pos.clone().add(new THREE.Vector3(0, 1.65, 0));
-      const dir = new THREE.Vector3(
+      const dir = this._tmpDir.set(
         -Math.sin(aimYaw) * Math.cos(aimPitch),
         Math.sin(aimPitch),
         -Math.cos(aimYaw) * Math.cos(aimPitch)
       ).normalize();
+      const muzzle = this._tmpMuzzle.copy(emp.pos);
+      muzzle.y += emp.mountType === 'artillery' ? 1.55 : 1.32;
 
       if (emp.mountType === 'mg') {
-        emp.fireCd = 0.085;
+        emp.fireCd = 0.068; // 880 RPM continuous rapid MG fire!
+        emp.recoilOffset = 0.055;
         this.audio.playGunshot('lmg', 0);
-        if (spawnTracerFn) spawnTracerFn(muzzle.clone().addScaledVector(dir, 1.2), dir, 0xffe084);
+        if (spawnTracerFn) spawnTracerFn(muzzle.clone().addScaledVector(dir, 1.15), dir, 0xffe084);
         this.wasm.spawnProjectile({
-          x: muzzle.x + dir.x * 1.2, y: muzzle.y + dir.y * 1.2, z: muzzle.z + dir.z * 1.2,
+          x: muzzle.x + dir.x * 1.15, y: muzzle.y + dir.y * 1.15, z: muzzle.z + dir.z * 1.15,
           vx: dir.x * 680, vy: dir.y * 680, vz: dir.z * 680,
           life: 1.6, gravityScale: 0.45, damage: 55, owner: 'player', weaponClass: 'lmg', antiArmor: false,
         });
       } else {
-        emp.fireCd = 1.6;
-        this.audio.playTankCannon(0);
-        this.spawnArtilleryShell(muzzle.addScaledVector(dir, 2.5), dir, 110, 13.5, 320, 'player_shell');
+        emp.fireCd = 1.9;
+        emp.recoilOffset = 0.58; // Dramatic heavy artillery barrel recoil kickback!
+        if (this.audio.playArtilleryBlast) this.audio.playArtilleryBlast(0);
+        else this.audio.playTankCannon(0);
+        // Parabolic long-range arcing artillery shell!
+        const arcDir = dir.clone();
+        arcDir.y += 0.14;
+        arcDir.normalize();
+        this.spawnArtilleryShell(muzzle.clone().addScaledVector(dir, 3.0), arcDir, 94, 14.5, 340, 'player_shell');
       }
     }
   }
 
   spawnArtilleryShell(origin, dir, speed = 95, radius = 12, damage = 240, source = 'shell') {
-    const mesh = new THREE.Mesh(this._shellGeo, this._shellMat);
-    mesh.position.copy(origin);
-    this.scene.add(mesh);
-    this.shells.push({ mesh, vel: dir.clone().multiplyScalar(speed), radius, damage, source, life: 4.8 });
+    let slot = null;
+    for (let i = 0; i < this._shellPool.length; i++) {
+      if (!this._shellPool[i].active) { slot = this._shellPool[i]; break; }
+    }
+    if (!slot) return;
+    slot.active = true;
+    slot.mesh.position.copy(origin);
+    slot.mesh.visible = true;
+    this.shells.push({ slot, mesh: slot.mesh, vel: dir.clone().multiplyScalar(speed), radius, damage, source, life: 5.5 });
   }
 
   spawnShip({ assetKey, x, y = -0.4, z, rotY = 0 }) {
@@ -437,13 +485,13 @@ export class VehicleAndAirManager {
   }
 
   update(dt, playerPos, spawnTracerFn, getTerrainHeight = null, allies = [], enemies = []) {
-    // 1. Update Arcing Tank & Artillery Explosive Shells
+    // 1. Update Pooled Arcing Tank & Artillery Explosive Shells
     for (let i = this.shells.length - 1; i >= 0; i--) {
       const sh = this.shells[i];
       sh.life -= dt;
-      sh.vel.y -= 11.5 * dt;
+      sh.vel.y -= 13.5 * dt;
       const step = sh.vel.length() * dt;
-      const dir = sh.vel.clone().normalize();
+      const dir = this._tmpDir.copy(sh.vel).normalize();
       const hit = this.wasm.raycastWorld(
         sh.mesh.position.x, sh.mesh.position.y, sh.mesh.position.z,
         dir.x, dir.y, dir.z, step + 0.4
@@ -453,7 +501,8 @@ export class VehicleAndAirManager {
 
       if (hit || sh.mesh.position.y <= groundY || sh.life <= 0) {
         const pos = hit ? new THREE.Vector3(hit.point.x, hit.point.y, hit.point.z) : sh.mesh.position.clone();
-        this.scene.remove(sh.mesh);
+        sh.mesh.visible = false;
+        if (sh.slot) sh.slot.active = false;
         this.shells.splice(i, 1);
         if (this.onExplosion) this.onExplosion(pos, sh.radius, sh.damage, sh.source);
       }
@@ -615,11 +664,18 @@ export class VehicleAndAirManager {
         if (spawnTracerFn && (a.eventType === 'dogfight' || a.eventType === 'strafing_run')) {
           spawnTracerFn(pos.clone(), tangent, 0xffcc66);
         }
-        if (a.eventType === 'dogfight' && Math.random() < 0.45 && this.flakPuffs.length < 16) {
-          const puff = new THREE.Mesh(this._flakGeo, this._flakMat);
-          puff.position.set(pos.x + (Math.random() - 0.5) * 24, pos.y + (Math.random() - 0.5) * 9, pos.z + (Math.random() - 0.5) * 24);
-          this.scene.add(puff);
-          this.flakPuffs.push({ mesh: puff, life: 2.6 });
+        if (a.eventType === 'dogfight' && Math.random() < 0.45) {
+          let fSlot = null;
+          for (let fi = 0; fi < this._flakPool.length; fi++) {
+            if (!this._flakPool[fi].active) { fSlot = this._flakPool[fi]; break; }
+          }
+          if (fSlot) {
+            fSlot.active = true;
+            fSlot.mesh.scale.setScalar(1.0);
+            fSlot.mesh.position.set(pos.x + (Math.random() - 0.5) * 24, pos.y + (Math.random() - 0.5) * 9, pos.z + (Math.random() - 0.5) * 24);
+            fSlot.mesh.visible = true;
+            this.flakPuffs.push({ slot: fSlot, mesh: fSlot.mesh, life: 2.6 });
+          }
         }
       }
     }
@@ -628,7 +684,11 @@ export class VehicleAndAirManager {
       const f = this.flakPuffs[i];
       f.life -= dt;
       f.mesh.scale.addScalar(dt * 0.5);
-      if (f.life <= 0) { this.scene.remove(f.mesh); this.flakPuffs.splice(i, 1); }
+      if (f.life <= 0) {
+        f.mesh.visible = false;
+        if (f.slot) f.slot.active = false;
+        this.flakPuffs.splice(i, 1);
+      }
     }
 
     if (this.audio.updateSpatialAircraftAudio) {

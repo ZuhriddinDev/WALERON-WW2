@@ -9,167 +9,167 @@ export const WEAPON_CATALOG = {
   // ==================== ALLIED FACTION WEAPONS ====================
   m1_garand: {
     id: 'm1_garand', name: 'M1 GARAND', faction: 'allied', assetKey: 'wpn_m1_garand', weaponClass: 'rifle',
-    auto: false, isGarand: true, rpm: 280, damage: 68, muzzleVel: 780, magSize: 8, reserveMax: 96, reloadTime: 1.85,
-    recoilPitch: 0.036, recoilYaw: 0.011, recoilKick: 0.062, hipSpread: 0.02, adsSpread: 0.0022, adsFov: 48,
-    vmScale: 0.56, vmOffset: [0.21, -0.21, -0.47], adsOffset: [0.0, -0.142, -0.36],
+    auto: false, isGarand: true, rpm: 290, damage: 68, muzzleVel: 780, magSize: 8, reserveMax: 96, reloadTime: 1.85,
+    recoilPitch: 0.032, recoilYaw: 0.009, recoilKick: 0.056, hipSpread: 0.019, adsSpread: 0.002, adsFov: 48,
+    vmScale: 0.76, vmOffset: [0.20, -0.20, -0.46], adsOffset: [0.0, -0.125, -0.34],
   },
   mosin: {
     id: 'mosin', name: 'MOSIN-NAGANT M91/30', faction: 'allied', assetKey: 'wpn_mosin', weaponClass: 'rifle',
-    auto: false, boltAction: true, rpm: 60, damage: 96, muzzleVel: 860, magSize: 5, reserveMax: 60, reloadTime: 2.2,
-    recoilPitch: 0.055, recoilYaw: 0.012, recoilKick: 0.08, hipSpread: 0.024, adsSpread: 0.001, adsFov: 46,
-    vmScale: 0.56, vmOffset: [0.21, -0.21, -0.49], adsOffset: [0.0, -0.142, -0.37],
+    auto: false, boltAction: true, rpm: 62, damage: 96, muzzleVel: 860, magSize: 5, reserveMax: 60, reloadTime: 2.2,
+    recoilPitch: 0.048, recoilYaw: 0.01, recoilKick: 0.072, hipSpread: 0.022, adsSpread: 0.001, adsFov: 46,
+    vmScale: 0.76, vmOffset: [0.20, -0.20, -0.48], adsOffset: [0.0, -0.125, -0.36],
   },
   mosin_sniper: {
     id: 'mosin_sniper', name: 'MOSIN PU SNIPER', faction: 'allied', assetKey: 'wpn_mosin_sniper', weaponClass: 'sniper',
-    auto: false, boltAction: true, scoped: true, rpm: 54, damage: 118, muzzleVel: 920, magSize: 5, reserveMax: 50, reloadTime: 2.35,
-    recoilPitch: 0.06, recoilYaw: 0.011, recoilKick: 0.085, hipSpread: 0.036, adsSpread: 0.0003, adsFov: 20,
-    vmScale: 0.56, vmOffset: [0.22, -0.21, -0.48], adsOffset: [0.0, -0.145, -0.35],
+    auto: false, boltAction: true, scoped: true, rpm: 56, damage: 118, muzzleVel: 920, magSize: 5, reserveMax: 50, reloadTime: 2.35,
+    recoilPitch: 0.052, recoilYaw: 0.01, recoilKick: 0.076, hipSpread: 0.034, adsSpread: 0.0003, adsFov: 20,
+    vmScale: 0.76, vmOffset: [0.21, -0.20, -0.47], adsOffset: [0.0, -0.13, -0.34],
   },
   springfield: {
     id: 'springfield', name: 'M1903 SPRINGFIELD', faction: 'allied', assetKey: 'wpn_springfield', weaponClass: 'rifle',
     auto: false, boltAction: true, rpm: 64, damage: 98, muzzleVel: 850, magSize: 5, reserveMax: 60, reloadTime: 2.15,
-    recoilPitch: 0.056, recoilYaw: 0.012, recoilKick: 0.08, hipSpread: 0.024, adsSpread: 0.001, adsFov: 46,
-    vmScale: 0.56, vmOffset: [0.21, -0.21, -0.49], adsOffset: [0.0, -0.142, -0.37],
+    recoilPitch: 0.048, recoilYaw: 0.01, recoilKick: 0.072, hipSpread: 0.022, adsSpread: 0.001, adsFov: 46,
+    vmScale: 0.76, vmOffset: [0.20, -0.20, -0.48], adsOffset: [0.0, -0.125, -0.36],
   },
   m1_carbine: {
     id: 'm1_carbine', name: 'M1 CARBINE', faction: 'allied', assetKey: 'wpn_m1_carbine', weaponClass: 'rifle',
-    auto: true, rpm: 420, damage: 44, muzzleVel: 610, magSize: 15, reserveMax: 150, reloadTime: 1.6,
-    recoilPitch: 0.022, recoilYaw: 0.009, recoilKick: 0.04, hipSpread: 0.018, adsSpread: 0.0028, adsFov: 50,
-    vmScale: 0.56, vmOffset: [0.21, -0.2, -0.45], adsOffset: [0.0, -0.142, -0.35],
+    auto: true, rpm: 600, damage: 44, muzzleVel: 610, magSize: 15, reserveMax: 150, reloadTime: 1.6,
+    recoilPitch: 0.018, recoilYaw: 0.008, recoilKick: 0.036, hipSpread: 0.018, adsSpread: 0.0025, adsFov: 50,
+    vmScale: 0.76, vmOffset: [0.20, -0.19, -0.45], adsOffset: [0.0, -0.125, -0.34],
   },
   ppsh41: {
     id: 'ppsh41', name: 'PPSh-41', faction: 'allied', assetKey: 'wpn_ppsh41_lp', weaponClass: 'smg',
-    auto: true, rpm: 880, damage: 24, muzzleVel: 460, magSize: 71, reserveMax: 284, reloadTime: 2.25,
-    recoilPitch: 0.015, recoilYaw: 0.012, recoilKick: 0.034, hipSpread: 0.032, adsSpread: 0.007, adsFov: 54,
-    vmScale: 0.56, vmOffset: [0.22, -0.21, -0.46], adsOffset: [0.0, -0.145, -0.36],
+    auto: true, rpm: 800, damage: 24, muzzleVel: 460, magSize: 71, reserveMax: 284, reloadTime: 2.25,
+    recoilPitch: 0.012, recoilYaw: 0.009, recoilKick: 0.030, hipSpread: 0.03, adsSpread: 0.006, adsFov: 54,
+    vmScale: 0.80, vmOffset: [0.21, -0.20, -0.44], adsOffset: [0.0, -0.128, -0.34],
   },
   ppsh41_hd: {
     id: 'ppsh41_hd', name: 'PPSh-41 GUARDS', faction: 'allied', assetKey: 'wpn_ppsh41_hd', weaponClass: 'smg',
-    auto: true, rpm: 860, damage: 26, muzzleVel: 470, magSize: 71, reserveMax: 284, reloadTime: 2.2,
-    recoilPitch: 0.015, recoilYaw: 0.011, recoilKick: 0.034, hipSpread: 0.03, adsSpread: 0.0065, adsFov: 54,
-    vmScale: 0.56, vmOffset: [0.22, -0.21, -0.46], adsOffset: [0.0, -0.145, -0.36],
+    auto: true, rpm: 800, damage: 26, muzzleVel: 470, magSize: 71, reserveMax: 284, reloadTime: 2.2,
+    recoilPitch: 0.012, recoilYaw: 0.009, recoilKick: 0.030, hipSpread: 0.028, adsSpread: 0.0055, adsFov: 54,
+    vmScale: 0.80, vmOffset: [0.21, -0.20, -0.44], adsOffset: [0.0, -0.128, -0.34],
   },
   thompson_m1a1: {
     id: 'thompson_m1a1', name: 'THOMPSON M1A1', faction: 'allied', assetKey: 'wpn_thompson_m1a1', weaponClass: 'smg',
-    auto: true, rpm: 700, damage: 32, muzzleVel: 390, magSize: 30, reserveMax: 180, reloadTime: 1.85,
-    recoilPitch: 0.019, recoilYaw: 0.011, recoilKick: 0.042, hipSpread: 0.026, adsSpread: 0.0055, adsFov: 54,
-    vmScale: 0.56, vmOffset: [0.22, -0.21, -0.45], adsOffset: [0.0, -0.145, -0.35],
+    auto: true, rpm: 720, damage: 32, muzzleVel: 390, magSize: 30, reserveMax: 180, reloadTime: 1.85,
+    recoilPitch: 0.015, recoilYaw: 0.009, recoilKick: 0.036, hipSpread: 0.025, adsSpread: 0.005, adsFov: 54,
+    vmScale: 0.80, vmOffset: [0.21, -0.20, -0.44], adsOffset: [0.0, -0.128, -0.33],
   },
   owen: {
     id: 'owen', name: 'OWEN SMG', faction: 'allied', assetKey: 'wpn_owen', weaponClass: 'smg',
     auto: true, rpm: 700, damage: 28, muzzleVel: 410, magSize: 33, reserveMax: 198, reloadTime: 1.8,
-    recoilPitch: 0.017, recoilYaw: 0.009, recoilKick: 0.036, hipSpread: 0.024, adsSpread: 0.0055, adsFov: 54,
-    vmScale: 0.56, vmOffset: [0.22, -0.22, -0.44], adsOffset: [0.015, -0.155, -0.35],
+    recoilPitch: 0.014, recoilYaw: 0.008, recoilKick: 0.032, hipSpread: 0.023, adsSpread: 0.005, adsFov: 54,
+    vmScale: 0.78, vmOffset: [0.21, -0.21, -0.43], adsOffset: [0.012, -0.140, -0.34],
   },
   bar_m1918: {
     id: 'bar_m1918', name: 'BAR M1918A2', faction: 'allied', assetKey: 'wpn_bar_m1918', weaponClass: 'lmg',
-    auto: true, rpm: 550, damage: 46, muzzleVel: 760, magSize: 20, reserveMax: 180, reloadTime: 2.3,
-    recoilPitch: 0.024, recoilYaw: 0.011, recoilKick: 0.05, hipSpread: 0.028, adsSpread: 0.004, adsFov: 52,
-    vmScale: 0.54, vmOffset: [0.22, -0.22, -0.48], adsOffset: [0.0, -0.155, -0.37],
+    auto: true, rpm: 850, damage: 44, muzzleVel: 760, magSize: 20, reserveMax: 180, reloadTime: 2.3,
+    recoilPitch: 0.018, recoilYaw: 0.009, recoilKick: 0.042, hipSpread: 0.026, adsSpread: 0.004, adsFov: 52,
+    vmScale: 0.74, vmOffset: [0.21, -0.21, -0.48], adsOffset: [0.0, -0.135, -0.36],
   },
   bren: {
     id: 'bren', name: 'BREN MK II LMG', faction: 'allied', assetKey: 'wpn_bren', weaponClass: 'lmg',
-    auto: true, rpm: 520, damage: 43, muzzleVel: 740, magSize: 30, reserveMax: 210, reloadTime: 2.45,
-    recoilPitch: 0.022, recoilYaw: 0.01, recoilKick: 0.048, hipSpread: 0.03, adsSpread: 0.0042, adsFov: 52,
-    vmScale: 0.54, vmOffset: [0.23, -0.23, -0.48], adsOffset: [0.015, -0.165, -0.38],
+    auto: true, rpm: 850, damage: 42, muzzleVel: 740, magSize: 30, reserveMax: 210, reloadTime: 2.45,
+    recoilPitch: 0.017, recoilYaw: 0.009, recoilKick: 0.040, hipSpread: 0.028, adsSpread: 0.004, adsFov: 52,
+    vmScale: 0.74, vmOffset: [0.22, -0.22, -0.48], adsOffset: [0.014, -0.148, -0.37],
   },
   pzb39: {
     id: 'pzb39', name: 'PzB-39 ANTI-TANK', faction: 'allied', assetKey: 'wpn_pzb39', weaponClass: 'at_rifle',
-    auto: false, boltAction: true, antiArmor: true, rpm: 40, damage: 245, muzzleVel: 1120, magSize: 5, reserveMax: 30, reloadTime: 2.75,
-    recoilPitch: 0.095, recoilYaw: 0.018, recoilKick: 0.13, hipSpread: 0.042, adsSpread: 0.0015, adsFov: 42,
-    vmScale: 0.46, vmOffset: [0.23, -0.23, -0.52], adsOffset: [0.0, -0.155, -0.39],
+    auto: false, boltAction: true, antiArmor: true, rpm: 42, damage: 245, muzzleVel: 1120, magSize: 5, reserveMax: 30, reloadTime: 2.75,
+    recoilPitch: 0.085, recoilYaw: 0.015, recoilKick: 0.11, hipSpread: 0.04, adsSpread: 0.0015, adsFov: 42,
+    vmScale: 0.72, vmOffset: [0.22, -0.22, -0.50], adsOffset: [0.0, -0.140, -0.38],
   },
   m1911: {
     id: 'm1911', name: 'COLT M1911', faction: 'allied', assetKey: 'wpn_m1911', weaponClass: 'pistol',
     auto: false, rpm: 360, damage: 40, muzzleVel: 320, magSize: 7, reserveMax: 70, reloadTime: 1.3,
-    recoilPitch: 0.028, recoilYaw: 0.009, recoilKick: 0.042, hipSpread: 0.018, adsSpread: 0.0035, adsFov: 58,
-    vmScale: 0.68, vmOffset: [0.18, -0.19, -0.35], adsOffset: [0.0, -0.135, -0.28],
+    recoilPitch: 0.024, recoilYaw: 0.008, recoilKick: 0.036, hipSpread: 0.017, adsSpread: 0.003, adsFov: 56,
+    vmScale: 0.92, vmOffset: [0.17, -0.18, -0.35], adsOffset: [0.0, -0.118, -0.27],
   },
   webley: {
     id: 'webley', name: 'WEBLEY MK. VI', faction: 'allied', assetKey: 'wpn_webley', weaponClass: 'pistol',
     auto: false, rpm: 240, damage: 54, muzzleVel: 340, magSize: 6, reserveMax: 60, reloadTime: 1.75,
-    recoilPitch: 0.04, recoilYaw: 0.012, recoilKick: 0.055, hipSpread: 0.02, adsSpread: 0.003, adsFov: 58,
-    vmScale: 0.68, vmOffset: [0.18, -0.19, -0.35], adsOffset: [0.0, -0.135, -0.28],
+    recoilPitch: 0.034, recoilYaw: 0.01, recoilKick: 0.048, hipSpread: 0.019, adsSpread: 0.0028, adsFov: 56,
+    vmScale: 0.92, vmOffset: [0.17, -0.18, -0.35], adsOffset: [0.0, -0.118, -0.27],
   },
 
   // ==================== GERMAN / AXIS FACTION WEAPONS ====================
   stg44: {
     id: 'stg44', name: 'StG-44', faction: 'axis', assetKey: 'wpn_stg44', weaponClass: 'rifle',
-    auto: true, rpm: 580, damage: 38, muzzleVel: 685, magSize: 30, reserveMax: 180, reloadTime: 1.95,
-    recoilPitch: 0.02, recoilYaw: 0.01, recoilKick: 0.044, hipSpread: 0.024, adsSpread: 0.0038, adsFov: 52,
-    vmScale: 0.56, vmOffset: [0.22, -0.21, -0.46], adsOffset: [0.0, -0.145, -0.36],
+    auto: true, rpm: 640, damage: 38, muzzleVel: 685, magSize: 30, reserveMax: 180, reloadTime: 1.95,
+    recoilPitch: 0.016, recoilYaw: 0.009, recoilKick: 0.038, hipSpread: 0.022, adsSpread: 0.0035, adsFov: 52,
+    vmScale: 0.76, vmOffset: [0.21, -0.20, -0.46], adsOffset: [0.0, -0.130, -0.35],
   },
   mg42: {
     id: 'mg42', name: 'MG-42 BUZZSAW', faction: 'axis', assetKey: 'wpn_mg42', weaponClass: 'lmg',
     auto: true, rpm: 1050, damage: 34, muzzleVel: 780, magSize: 100, reserveMax: 300, reloadTime: 3.1,
-    recoilPitch: 0.018, recoilYaw: 0.014, recoilKick: 0.045, hipSpread: 0.038, adsSpread: 0.0065, adsFov: 53,
-    vmScale: 0.5, vmOffset: [0.23, -0.23, -0.49], adsOffset: [0.0, -0.165, -0.39],
+    recoilPitch: 0.014, recoilYaw: 0.011, recoilKick: 0.038, hipSpread: 0.034, adsSpread: 0.0055, adsFov: 52,
+    vmScale: 0.74, vmOffset: [0.22, -0.22, -0.49], adsOffset: [0.0, -0.142, -0.38],
   },
   gewehr43: {
     id: 'gewehr43', name: 'GEWEHR 43', faction: 'axis', assetKey: 'wpn_gewehr43', weaponClass: 'rifle',
-    auto: false, rpm: 270, damage: 64, muzzleVel: 775, magSize: 10, reserveMax: 100, reloadTime: 1.9,
-    recoilPitch: 0.035, recoilYaw: 0.01, recoilKick: 0.06, hipSpread: 0.02, adsSpread: 0.0022, adsFov: 48,
-    vmScale: 0.56, vmOffset: [0.21, -0.21, -0.47], adsOffset: [0.0, -0.142, -0.36],
+    auto: false, rpm: 280, damage: 64, muzzleVel: 775, magSize: 10, reserveMax: 100, reloadTime: 1.9,
+    recoilPitch: 0.032, recoilYaw: 0.009, recoilKick: 0.054, hipSpread: 0.019, adsSpread: 0.002, adsFov: 48,
+    vmScale: 0.76, vmOffset: [0.20, -0.20, -0.46], adsOffset: [0.0, -0.125, -0.35],
   },
   kar98k: {
     id: 'kar98k', name: 'KAR98K', faction: 'axis', assetKey: 'wpn_kar98k', weaponClass: 'rifle',
     auto: false, boltAction: true, rpm: 64, damage: 98, muzzleVel: 850, magSize: 5, reserveMax: 60, reloadTime: 2.2,
-    recoilPitch: 0.056, recoilYaw: 0.012, recoilKick: 0.082, hipSpread: 0.026, adsSpread: 0.001, adsFov: 46,
-    vmScale: 0.56, vmOffset: [0.21, -0.21, -0.49], adsOffset: [0.0, -0.142, -0.38],
+    recoilPitch: 0.048, recoilYaw: 0.01, recoilKick: 0.072, hipSpread: 0.024, adsSpread: 0.001, adsFov: 46,
+    vmScale: 0.76, vmOffset: [0.20, -0.20, -0.48], adsOffset: [0.0, -0.125, -0.36],
   },
   kar98k_zf4: {
     id: 'kar98k_zf4', name: 'KAR98K SNIPER', faction: 'axis', assetKey: 'wpn_kar98k', weaponClass: 'sniper',
     auto: false, boltAction: true, scoped: true, rpm: 56, damage: 118, muzzleVel: 920, magSize: 5, reserveMax: 50, reloadTime: 2.35,
-    recoilPitch: 0.06, recoilYaw: 0.011, recoilKick: 0.085, hipSpread: 0.036, adsSpread: 0.0003, adsFov: 20,
-    vmScale: 0.56, vmOffset: [0.22, -0.21, -0.48], adsOffset: [0.0, -0.145, -0.35],
+    recoilPitch: 0.052, recoilYaw: 0.01, recoilKick: 0.076, hipSpread: 0.034, adsSpread: 0.0003, adsFov: 20,
+    vmScale: 0.76, vmOffset: [0.21, -0.20, -0.47], adsOffset: [0.0, -0.130, -0.34],
   },
   mp40: {
     id: 'mp40', name: 'MP-40', faction: 'axis', assetKey: 'wpn_mp40', weaponClass: 'smg',
-    auto: true, rpm: 550, damage: 29, muzzleVel: 410, magSize: 32, reserveMax: 192, reloadTime: 1.8,
-    recoilPitch: 0.017, recoilYaw: 0.009, recoilKick: 0.04, hipSpread: 0.024, adsSpread: 0.005, adsFov: 54,
-    vmScale: 0.56, vmOffset: [0.22, -0.22, -0.44], adsOffset: [0.0, -0.148, -0.35],
+    auto: true, rpm: 620, damage: 29, muzzleVel: 410, magSize: 32, reserveMax: 192, reloadTime: 1.8,
+    recoilPitch: 0.014, recoilYaw: 0.008, recoilKick: 0.034, hipSpread: 0.022, adsSpread: 0.0045, adsFov: 54,
+    vmScale: 0.80, vmOffset: [0.21, -0.21, -0.44], adsOffset: [0.0, -0.132, -0.34],
   },
   sten: {
     id: 'sten', name: 'STEN MK II', faction: 'axis', assetKey: 'wpn_sten', weaponClass: 'smg',
-    auto: true, rpm: 560, damage: 28, muzzleVel: 390, magSize: 32, reserveMax: 192, reloadTime: 1.75,
-    recoilPitch: 0.016, recoilYaw: 0.009, recoilKick: 0.038, hipSpread: 0.025, adsSpread: 0.0055, adsFov: 54,
-    vmScale: 0.56, vmOffset: [0.22, -0.22, -0.44], adsOffset: [0.0, -0.148, -0.35],
+    auto: true, rpm: 620, damage: 28, muzzleVel: 390, magSize: 32, reserveMax: 192, reloadTime: 1.75,
+    recoilPitch: 0.014, recoilYaw: 0.008, recoilKick: 0.034, hipSpread: 0.023, adsSpread: 0.0048, adsFov: 54,
+    vmScale: 0.80, vmOffset: [0.21, -0.21, -0.44], adsOffset: [0.0, -0.132, -0.34],
   },
   thompson_1928: {
     id: 'thompson_1928', name: 'THOMPSON M1928', faction: 'axis', assetKey: 'wpn_thompson_1928', weaponClass: 'smg',
-    auto: true, rpm: 750, damage: 31, muzzleVel: 395, magSize: 50, reserveMax: 200, reloadTime: 2.1,
-    recoilPitch: 0.018, recoilYaw: 0.012, recoilKick: 0.042, hipSpread: 0.028, adsSpread: 0.006, adsFov: 54,
-    vmScale: 0.56, vmOffset: [0.22, -0.21, -0.45], adsOffset: [0.0, -0.145, -0.35],
+    auto: true, rpm: 780, damage: 31, muzzleVel: 395, magSize: 50, reserveMax: 200, reloadTime: 2.1,
+    recoilPitch: 0.015, recoilYaw: 0.01, recoilKick: 0.036, hipSpread: 0.026, adsSpread: 0.0052, adsFov: 54,
+    vmScale: 0.80, vmOffset: [0.21, -0.20, -0.44], adsOffset: [0.0, -0.128, -0.33],
   },
   browning_m1917: {
     id: 'browning_m1917', name: 'BROWNING M1917', faction: 'axis', assetKey: 'wpn_browning_m1917', weaponClass: 'lmg',
-    auto: true, rpm: 560, damage: 46, muzzleVel: 760, magSize: 100, reserveMax: 300, reloadTime: 3.0,
-    recoilPitch: 0.024, recoilYaw: 0.013, recoilKick: 0.052, hipSpread: 0.036, adsSpread: 0.006, adsFov: 52,
-    vmScale: 0.44, vmOffset: [0.24, -0.25, -0.48], adsOffset: [0.0, -0.175, -0.38],
+    auto: true, rpm: 860, damage: 42, muzzleVel: 760, magSize: 100, reserveMax: 300, reloadTime: 3.0,
+    recoilPitch: 0.018, recoilYaw: 0.01, recoilKick: 0.044, hipSpread: 0.032, adsSpread: 0.0055, adsFov: 52,
+    vmScale: 0.72, vmOffset: [0.23, -0.23, -0.48], adsOffset: [0.0, -0.150, -0.38],
   },
   luger_p08: {
     id: 'luger_p08', name: 'LUGER P08', faction: 'axis', assetKey: 'wpn_luger_p08', weaponClass: 'pistol',
     auto: false, rpm: 380, damage: 36, muzzleVel: 350, magSize: 8, reserveMax: 80, reloadTime: 1.35,
-    recoilPitch: 0.024, recoilYaw: 0.008, recoilKick: 0.036, hipSpread: 0.017, adsSpread: 0.003, adsFov: 58,
-    vmScale: 0.68, vmOffset: [0.18, -0.19, -0.35], adsOffset: [0.0, -0.135, -0.28],
+    recoilPitch: 0.022, recoilYaw: 0.007, recoilKick: 0.032, hipSpread: 0.016, adsSpread: 0.0028, adsFov: 56,
+    vmScale: 0.92, vmOffset: [0.17, -0.18, -0.35], adsOffset: [0.0, -0.118, -0.27],
   },
   mauser_c96: {
     id: 'mauser_c96', name: 'MAUSER C96', faction: 'axis', assetKey: 'wpn_mauser_c96', weaponClass: 'pistol',
-    auto: true, rpm: 480, damage: 36, muzzleVel: 420, magSize: 10, reserveMax: 100, reloadTime: 1.5,
-    recoilPitch: 0.022, recoilYaw: 0.009, recoilKick: 0.036, hipSpread: 0.019, adsSpread: 0.0035, adsFov: 56,
-    vmScale: 0.64, vmOffset: [0.18, -0.19, -0.36], adsOffset: [0.0, -0.135, -0.29],
+    auto: true, rpm: 640, damage: 34, muzzleVel: 420, magSize: 10, reserveMax: 100, reloadTime: 1.5,
+    recoilPitch: 0.019, recoilYaw: 0.008, recoilKick: 0.032, hipSpread: 0.018, adsSpread: 0.0032, adsFov: 56,
+    vmScale: 0.90, vmOffset: [0.17, -0.18, -0.35], adsOffset: [0.0, -0.118, -0.27],
   },
   tokarev: {
     id: 'tokarev', name: 'TOKAREV TT-30', faction: 'axis', assetKey: 'wpn_tokarev', weaponClass: 'pistol',
     auto: false, rpm: 370, damage: 39, muzzleVel: 420, magSize: 8, reserveMax: 80, reloadTime: 1.35,
-    recoilPitch: 0.026, recoilYaw: 0.009, recoilKick: 0.038, hipSpread: 0.018, adsSpread: 0.0032, adsFov: 58,
-    vmScale: 0.68, vmOffset: [0.18, -0.19, -0.35], adsOffset: [0.0, -0.135, -0.28],
+    recoilPitch: 0.023, recoilYaw: 0.008, recoilKick: 0.034, hipSpread: 0.017, adsSpread: 0.003, adsFov: 56,
+    vmScale: 0.92, vmOffset: [0.17, -0.18, -0.35], adsOffset: [0.0, -0.118, -0.27],
   },
   flamethrower: {
     id: 'flamethrower', name: 'FLAMMENWERFER 35', faction: 'axis', assetKey: 'wpn_flamethrower', weaponClass: 'flamer',
-    auto: true, isFlamer: true, rpm: 720, damage: 16, muzzleVel: 26, magSize: 100, reserveMax: 200, reloadTime: 2.8,
+    auto: true, isFlamer: true, rpm: 760, damage: 16, muzzleVel: 26, magSize: 100, reserveMax: 200, reloadTime: 2.8,
     recoilPitch: 0.005, recoilYaw: 0.005, recoilKick: 0.015, hipSpread: 0.08, adsSpread: 0.05, adsFov: 62,
-    vmScale: 0.52, vmOffset: [0.24, -0.25, -0.48], adsOffset: [0.12, -0.2, -0.42],
+    vmScale: 0.72, vmOffset: [0.23, -0.24, -0.48], adsOffset: [0.10, -0.18, -0.40],
   },
 };
 
@@ -294,6 +294,20 @@ export class WeaponSystem {
       this.scene.add(m);
       this._casingPool.push({ mesh: m, active: false });
     }
+    this._flamePool = [];
+    for (let i = 0; i < 36; i++) {
+      const m = new THREE.Mesh(
+        this._flameGeo,
+        new THREE.MeshBasicMaterial({ color: 0xffaa22, transparent: true, opacity: 0.9 })
+      );
+      m.visible = false;
+      m.frustumCulled = false;
+      this.scene.add(m);
+      this._flamePool.push({ mesh: m, active: false });
+    }
+    this._tmpOrigin = new THREE.Vector3();
+    this._tmpForward = new THREE.Vector3();
+    this._tmpRight = new THREE.Vector3();
   }
 
   _createRadialMuzzleTexture() {
@@ -586,40 +600,48 @@ export class WeaponSystem {
   }
 
   spawnFlameStreamPuff(origin, dir, owner = 'enemy') {
-    const col = Math.random() < 0.45 ? 0xffaa22 : Math.random() < 0.7 ? 0xff5a14 : 0xffe46b;
-    const mat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.9 });
-    const mesh = new THREE.Mesh(this._flameGeo, mat);
+    let slot = null;
+    for (let i = 0; i < this._flamePool.length; i++) {
+      if (!this._flamePool[i].active) { slot = this._flamePool[i]; break; }
+    }
+    if (!slot) return;
+    slot.active = true;
+    const mesh = slot.mesh;
+    mesh.material.color.setHex(Math.random() < 0.45 ? 0xffaa22 : Math.random() < 0.7 ? 0xff5a14 : 0xffe46b);
+    mesh.material.opacity = 0.9;
     mesh.position.copy(origin);
     mesh.scale.setScalar(0.35);
-    this.scene.add(mesh);
+    mesh.visible = true;
 
     const vel = dir.clone().multiplyScalar(17 + Math.random() * 5);
     vel.x += (Math.random() - 0.5) * 2.2;
     vel.y += (Math.random() - 0.3) * 1.4;
     vel.z += (Math.random() - 0.5) * 2.2;
 
-    this.flamePuffs.push({ mesh, vel, age: 0, maxAge: 0.62, owner });
+    this.flamePuffs.push({ slot, mesh, vel, age: 0, maxAge: 0.62, owner });
   }
 
   tryFire(onRecoilCamera) {
-    if (!this.visible) return;
+    if (!this.visible) return false;
     const wpn = this.getActiveWeapon();
-    if (!wpn || this.isReloading || this.fireCooldown > 0) return;
-    if (!wpn.auto && this.semiLatch) return;
+    if (!wpn || this.isReloading || this.fireCooldown > 0) return false;
+    if (!wpn.auto && this.semiLatch) return false;
 
     if (wpn.mag <= 0) {
       this.semiLatch = true;
       this.audio.playDryFire();
       if (wpn.reserve > 0) this.startReload();
-      return;
+      return false;
     }
 
     wpn.mag--;
     this.semiLatch = true;
-    this.fireCooldown = 60 / wpn.rpm;
+    // Accumulator-safe cooldown addition (prevents framerate-capped slow auto fire!)
+    const interval = 60 / wpn.rpm;
+    this.fireCooldown = wpn.auto ? Math.max(0.01, this.fireCooldown + interval) : interval;
 
-    const origin = new THREE.Vector3();
-    const forward = new THREE.Vector3();
+    const origin = this._tmpOrigin;
+    const forward = this._tmpForward;
     this.camera.getWorldPosition(origin);
     this.camera.getWorldDirection(forward);
 
@@ -630,18 +652,18 @@ export class WeaponSystem {
       this.flashTimer = 0.08;
       this.spawnFlameStreamPuff(origin.clone().addScaledVector(forward, 0.8), forward, 'player');
       if (this.onFlameDamage) this.onFlameDamage(origin, forward, 13.5, 16, 'player');
-      return;
+      return true;
     }
 
     this.audio.playGunshot(wpn.weaponClass, 0);
     if (wpn.boltAction) this.audio.playBoltCycle();
     if (wpn.isGarand && wpn.mag === 0) this.audio.playGarandPing();
 
-    this.recoilBack = Math.min(0.15, this.recoilBack + wpn.recoilKick);
-    this.recoilTilt = Math.min(0.22, this.recoilTilt + wpn.recoilPitch * 2.1);
-    this.dynamicSpread = Math.min(0.05, this.dynamicSpread + wpn.hipSpread * 0.32);
+    this.recoilBack = Math.min(0.14, this.recoilBack + wpn.recoilKick);
+    this.recoilTilt = Math.min(0.20, this.recoilTilt + wpn.recoilPitch * 2.0);
+    this.dynamicSpread = Math.min(0.045, this.dynamicSpread + wpn.hipSpread * 0.28);
 
-    const adsMult = 1 - this.adsFactor * 0.45;
+    const adsMult = 1 - this.adsFactor * 0.48;
     if (onRecoilCamera) {
       onRecoilCamera(wpn.recoilPitch * adsMult, (Math.random() - 0.5) * 2 * wpn.recoilYaw * adsMult);
     }
@@ -688,6 +710,7 @@ export class WeaponSystem {
         if (this.getActiveWeapon() === wpn && wpn.mag === 0) this.startReload();
       }, 220);
     }
+    return true;
   }
 
   _spawnTracer(start, dir, speed, color = 0xffcf6b) {
@@ -764,7 +787,10 @@ export class WeaponSystem {
     }
     for (const g of this.grenades) this.scene.remove(g.mesh);
     for (const s of this.smokePuffs) this.scene.remove(s.mesh);
-    for (const f of this.flamePuffs) this.scene.remove(f.mesh);
+    for (const f of this.flamePuffs) {
+      f.mesh.visible = false;
+      if (f.slot) f.slot.active = false;
+    }
     this.casings.length = 0;
     this.tracers.length = 0;
     this.grenades.length = 0;
@@ -776,7 +802,11 @@ export class WeaponSystem {
     const wpn = this.getActiveWeapon();
     if (!wpn) return;
 
-    if (this.fireCooldown > 0) this.fireCooldown -= dt;
+    // True high-RPM accumulator for AUTO weapons (600-1050 RPM continuous fire even at 30 FPS!)
+    if (this.fireCooldown > 0) {
+      this.fireCooldown -= dt;
+      if (this.fireCooldown < 0 && !this.isFiringHeld) this.fireCooldown = 0;
+    }
     this.dynamicSpread = Math.max(0, this.dynamicSpread - dt * 0.09);
 
     if (this.visible) {
@@ -790,7 +820,12 @@ export class WeaponSystem {
           wpn.reserve -= take;
         }
       } else if (this.isFiringHeld) {
-        this.tryFire(onRecoilCamera);
+        let burstCap = 0;
+        while (this.fireCooldown <= 0 && burstCap < 3) {
+          if (!this.tryFire(onRecoilCamera)) break;
+          burstCap++;
+          if (!wpn.auto) break;
+        }
       }
 
       const wantAds = this.isAds && !this.isReloading && !sprinting;
@@ -833,13 +868,13 @@ export class WeaponSystem {
       }
     }
 
-    // Update Flamethrower Volumetric Low-Poly Flame Stream Puffs
+    // Update Pooled Flamethrower Volumetric Low-Poly Flame Stream Puffs (zero GC!)
     for (let i = this.flamePuffs.length - 1; i >= 0; i--) {
       const fp = this.flamePuffs[i];
       fp.age += dt;
       if (fp.age >= fp.maxAge) {
-        this.scene.remove(fp.mesh);
-        fp.mesh.material.dispose();
+        fp.mesh.visible = false;
+        if (fp.slot) fp.slot.active = false;
         this.flamePuffs.splice(i, 1);
         continue;
       }

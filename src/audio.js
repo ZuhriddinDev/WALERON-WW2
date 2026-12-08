@@ -351,6 +351,17 @@ export class WW2AudioEngine {
     this._noiseBurst(0.95, 'lowpass', 680, 0.85, 0.82 * att, 0.002);
   }
 
+  // Earth-shaking low-frequency heavy field artillery blast + shockwave + rolling valley thunder echo
+  playArtilleryBlast(distance = 0) {
+    if (!this.ensureInit()) return;
+    const att = Math.max(0.18, 1 / (1 + distance * 0.015));
+    this._tone('sine', 74, 16, 1.35, 1.0 * att);
+    this._tone('sawtooth', 118, 22, 0.92, 0.72 * att);
+    this._noiseBurst(1.45, 'lowpass', 520, 0.75, 1.0 * att, 0.002);
+    this._noiseBurst(0.42, 'bandpass', 1650, 1.1, 0.48 * att, 0.001);
+    this._noiseBurst(1.85, 'lowpass', 240, 0.65, 0.42 * att, 0.08, 0.22); // Rolling valley echo!
+  }
+
   playStukaSiren() {
     if (!this.ensureInit()) return;
     const now = this.ctx.currentTime;

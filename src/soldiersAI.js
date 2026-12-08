@@ -626,7 +626,10 @@ export class SoldiersAIManager {
       if (emp.pos.distanceTo(u.position) < 9.5) {
         emp.operator = u;
         u.mannedEmplacement = emp;
-        u.position.set(emp.pos.x, getTerrainHeight(emp.pos.x, emp.pos.z), emp.pos.z + (u.faction === 'axis' ? -1.4 : 1.4));
+        // Position gunner BEHIND the gun shield / breech (NEVER in front of the barrel!)
+        const backDist = emp.mountType === 'artillery' ? 2.1 : 1.15;
+        const backZ = u.faction === 'axis' ? emp.pos.z - backDist : emp.pos.z + backDist;
+        u.position.set(emp.pos.x, getTerrainHeight(emp.pos.x, backZ), backZ);
         return;
       }
     }
@@ -879,12 +882,14 @@ export class SoldiersAIManager {
                   this.applyFlameConeDamage(this._tmpNozzle, this._tmpDir, 15.0, 9, 'enemy', onPlayerHit, playerPos);
                 } else if (u.mannedEmplacement && u.mannedEmplacement.mountType === 'artillery') {
                   u.shootCooldown = 4.2 + Math.random() * 2.5;
-                  this.audio.playTankCannon(u.position.distanceTo(playerPos));
+                  if (this.audio.playArtilleryBlast) this.audio.playArtilleryBlast(u.position.distanceTo(playerPos));
+                  else this.audio.playTankCannon(u.position.distanceTo(playerPos));
+                  u.mannedEmplacement.recoilOffset = 0.52;
                   if (this.vehicles) {
                     const arcDir = this._tmpDir.clone();
                     arcDir.y += 0.22;
                     arcDir.normalize();
-                    this.vehicles.spawnArtilleryShell(new THREE.Vector3(eyeAx, eyeAy + 0.5, eyeAz).addScaledVector(this._tmpDir, 2.2), arcDir, 68, 10, 120);
+                    this.vehicles.spawnArtilleryShell(new THREE.Vector3(eyeAx, eyeAy + 0.5, eyeAz).addScaledVector(this._tmpDir, 2.8), arcDir, 76, 11.5, 130);
                   }
                 } else {
                   const isMGNest = Boolean(u.mannedEmplacement && u.mannedEmplacement.mountType === 'mg');
