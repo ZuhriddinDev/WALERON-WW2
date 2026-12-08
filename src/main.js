@@ -15,6 +15,8 @@ import { WeaponSystem } from './weapons.js';
 import { VehicleAndAirManager } from './vehicles.js';
 import { SoldiersAIManager } from './soldiersAI.js';
 import { WW2MapBuilder } from './mapBuilder.js';
+import { MainMenuFX } from './menuFX.js';
+import { WW2VfxPool, createStormySkyDome } from './vfx.js';
 
 class WaleronWW2Game {
   constructor() {
@@ -33,7 +35,7 @@ class WaleronWW2Game {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.22;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -48,15 +50,16 @@ class WaleronWW2Game {
     this.yawObject.add(this.pitchObject);
     this.scene.add(this.yawObject);
 
-    this.hemiLight = new THREE.HemisphereLight(0xdceaff, 0x5c5b46, 1.28);
+    // 3-Point Wartime Lighting Rig: Cool slate-blue sky + warm muddy ground bounce, warm low-angle key sun, warm battle horizon rim!
+    this.hemiLight = new THREE.HemisphereLight(0x6d87a8, 0x3a2d22, 0.85);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff0d4, 2.2);
+    this.sunLight = new THREE.DirectionalLight(0xffb46e, 2.2);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(1024, 1024);
+    this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 1;
     this.sunLight.shadow.camera.far = 220;
-    const sc = 64;
+    const sc = 62;
     this.sunLight.shadow.camera.left = -sc;
     this.sunLight.shadow.camera.right = sc;
     this.sunLight.shadow.camera.top = sc;
@@ -64,6 +67,13 @@ class WaleronWW2Game {
     this.sunLight.shadow.bias = -0.0005;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
+
+    this.rimLight = new THREE.DirectionalLight(0xff8c42, 0.58);
+    this.rimLight.position.set(-60, 26, -95);
+    this.scene.add(this.rimLight);
+
+    this.menuFX = new MainMenuFX(this.audio);
+    this.vfx = new WW2VfxPool(this.scene);
 
     this.flashlight = new THREE.SpotLight(0xfff1d0, 0, 42, Math.PI / 5.2, 0.45, 1.2);
     this.flashlight.position.set(0, 0, 0);
@@ -189,6 +199,7 @@ class WaleronWW2Game {
       wasm: this.wasm,
       vehicles: this.vehicles,
       soldiers: this.soldiers,
+      vfx: this.vfx,
     });
 
     this._initParticleInstancedMesh();
@@ -205,6 +216,7 @@ class WaleronWW2Game {
     this.hud.hideLoading();
     this.state = 'MENU';
     this.hud.showMainMenu();
+    this.menuFX.setActive(true);
 
     // Priority silent background preload (smallest core weapons & Ch.01 Poligon first!)
     const priorityAssets = [
@@ -228,30 +240,44 @@ class WaleronWW2Game {
 
   applyGraphicsQuality(preset = 'HIGH', shadowsOn = true) {
     this.assetManager.setQuality(preset);
+    this.vfx.setQuality(preset);
     if (preset === 'ULTRA') {
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
       this.sunLight.shadow.mapSize.set(2048, 2048);
     } else if (preset === 'HIGH') {
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
-      this.sunLight.shadow.mapSize.set(1024, 1024);
+      this.sunLight.shadow.mapSize.set(2048, 2048);
     } else {
       this.renderer.setPixelRatio(1.0);
-      this.sunLight.shadow.mapSize.set(512, 512);
+      this.sunLight.shadow.mapSize.set(1024, 1024);
     }
-    this.renderer.shadowMap.enabled = shadowsOn && preset !== 'MEDIUM';
+    if (this.sunLight.shadow.map) {
+      this.sunLight.shadow.map.dispose();
+      this.sunLight.shadow.map = null;
+    }
+    this.renderer.shadowMap.enabled = shadowsOn;
     this.sunLight.castShadow = this.renderer.shadowMap.enabled;
   }
 
   _applyChapterAtmosphere(ch) {
-    this.renderer.toneMappingExposure = ch.exposure || 1.22;
-    this.scene.fog = new THREE.FogExp2(ch.fogColor, ch.fogDensity || 0.0034);
+    const isNight = ch.id === 6 || ch.id === 13;
+    const isSnow = ch.weather === 'snow';
 
-    this.hemiLight.color.setHex(ch.hemiSky);
-    this.hemiLight.groundColor.setHex(ch.hemiGround);
-    this.hemiLight.intensity = ch.hemiIntensity || 1.28;
+    this.renderer.toneMappingExposure = isNight ? 1.06 : 1.12;
+    const fogHex = isNight ? 0x1d2430 : isSnow ? 0x5c6875 : 0x3b424c;
+    const fogDens = isNight ? 0.0092 : isSnow ? 0.0072 : 0.0085;
+    this.scene.fog = new THREE.FogExp2(fogHex, fogDens);
 
-    this.sunLight.color.setHex(ch.sunColor);
-    this.sunLight.intensity = ch.sunIntensity || 2.15;
+    // 3-Point Wartime Lighting: cool slate-blue shadows vs warm sunset-amber key & battle horizon rim!
+    this.hemiLight.color.setHex(isNight ? 0x4b6488 : isSnow ? 0x8da6c2 : 0x6d87a8);
+    this.hemiLight.groundColor.setHex(isSnow ? 0x4b4e52 : 0x3a2d22);
+    this.hemiLight.intensity = isNight ? 0.72 : 0.85;
+
+    this.sunLight.color.setHex(isNight ? 0x9bb7df : 0xffb46e);
+    this.sunLight.intensity = isNight ? 1.55 : 2.2;
+
+    this.rimLight.color.setHex(isNight ? 0xd96b27 : 0xff8c42);
+    this.rimLight.intensity = isNight ? 0.65 : 0.58;
 
     if (this.skyDome) {
       this.scene.remove(this.skyDome);
@@ -259,42 +285,24 @@ class WaleronWW2Game {
       this.skyDome.material.dispose();
     }
 
-    const skyGeo = new THREE.IcosahedronGeometry(520, 2);
-    const pos = skyGeo.attributes.position;
-    const cols = new Float32Array(pos.count * 3);
-    const topCol = new THREE.Color(ch.skyTop);
-    const horCol = new THREE.Color(ch.skyHorizon);
-    const tmp = new THREE.Color();
-
-    for (let i = 0; i < pos.count; i++) {
-      const ny = THREE.MathUtils.clamp((pos.getY(i) + 40) / 420, 0, 1);
-      tmp.copy(horCol).lerp(topCol, Math.pow(ny, 0.65));
-      cols[i * 3 + 0] = tmp.r;
-      cols[i * 3 + 1] = tmp.g;
-      cols[i * 3 + 2] = tmp.b;
-    }
-    skyGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-    const skyMat = new THREE.MeshBasicMaterial({
-      vertexColors: true,
-      side: THREE.BackSide,
-      fog: false,
-      depthWrite: false,
-    });
-    this.skyDome = new THREE.Mesh(skyGeo, skyMat);
+    this.skyDome = createStormySkyDome(ch);
     this.scene.add(this.skyDome);
 
+    // Build crisp PMREM environment reflection from a lightweight gradient sky
     const envScene = new THREE.Scene();
-    envScene.add(new THREE.Mesh(skyGeo, skyMat));
+    envScene.background = new THREE.Color(isNight ? 0x1e2838 : 0x444e5c);
+    envScene.add(new THREE.HemisphereLight(0x7d98ba, 0x5e442c, 1.2));
     if (this.envRenderTarget) this.envRenderTarget.dispose();
     this.envRenderTarget = this.pmremGenerator.fromScene(envScene, 0.04);
     this.scene.environment = this.envRenderTarget.texture;
 
-    const pCount = this.hud.quality === 'MEDIUM' ? 240 : 480;
+    const pCount = this.hud.quality === 'MEDIUM' ? 220 : 440;
     const fall = ch.weather === 'rain' ? -15.5 : ch.weather === 'snow' ? -3.4 : -1.8;
     this.wasm.initWeatherParticles(pCount, 44, fall);
   }
 
   async loadAndStartChapter(chapterId) {
+    this.menuFX.setActive(false); // 0% CPU overhead during gameplay!
     const ch = CAMPAIGN_CHAPTERS.find((c) => c.id === chapterId) || CAMPAIGN_CHAPTERS[0];
     this.currentChapter = ch;
     this.state = 'BOOT';
@@ -374,6 +382,7 @@ class WaleronWW2Game {
     this.hud.setVehicleModeBanner(null);
     this._exitPointerLock();
     this.hud.showMainMenu();
+    this.menuFX.setActive(true);
   }
 
   _refreshObjectiveHeader() {
@@ -642,33 +651,8 @@ class WaleronWW2Game {
     const shakeAmt = Math.max(0, 1 - distToPlayer / 48) * 0.45;
     this.player.shake = Math.max(this.player.shake, shakeAmt);
 
-    const fireball = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(1.0, 1),
-      new THREE.MeshBasicMaterial({ color: 0xff9a2e, transparent: true, opacity: 0.94 })
-    );
-    fireball.position.copy(center);
-    this.scene.add(fireball);
-
-    const flashLight = new THREE.PointLight(0xff8c2b, 8.0, radius * 3.5);
-    flashLight.position.copy(center).add(new THREE.Vector3(0, 1.2, 0));
-    this.scene.add(flashLight);
-
-    this.explosions.push({ mesh: fireball, light: flashLight, maxScale: radius * 0.72, age: 0, duration: 0.58 });
-
-    for (let i = 0; i < 18; i++) {
-      this.wasm.spawnFxParticle(
-        center.x, center.y + 0.4, center.z,
-        (Math.random() - 0.5) * 18, 4 + Math.random() * 11, (Math.random() - 0.5) * 18,
-        0.95, 0.22, 1.0
-      );
-    }
-    for (let i = 0; i < 10; i++) {
-      this.wasm.spawnFxParticle(
-        center.x + (Math.random() - 0.5) * 2.5, center.y + 0.8, center.z + (Math.random() - 0.5) * 2.5,
-        (Math.random() - 0.5) * 2.5, 2.6 + Math.random() * 2.4, (Math.random() - 0.5) * 2.5,
-        2.6, 1.05, 2.0
-      );
-    }
+    // Pooled Iconic Faceted Low-Poly 3D Explosion (Core + Fireball + Smoke + Debris + Embers + PointLight!)
+    this.vfx.spawnExplosion(center, radius);
 
     this.soldiers.applyExplosionDamage(center, radius, maxDamage, source);
     for (const v of this.vehicles.getActiveEnemyVehicles()) {
@@ -823,6 +807,7 @@ class WaleronWW2Game {
   }
 
   _clearExplosionsAndDebris() {
+    this.vfx.clear();
     for (const ex of this.explosions) {
       this.scene.remove(ex.mesh);
       this.scene.remove(ex.light);
@@ -1158,8 +1143,14 @@ class WaleronWW2Game {
       this.hud.updateTelemetry(this.currentFps);
     }
 
-    this.skyDome?.position.copy(this.yawObject.position);
-    this.sunLight.position.set(this.yawObject.position.x + 55, this.yawObject.position.y + 85, this.yawObject.position.z + 45);
+    if (this.skyDome) {
+      this.skyDome.position.copy(this.yawObject.position);
+      if (this.skyDome.material?.uniforms?.uTime) {
+        this.skyDome.material.uniforms.uTime.value += dt;
+      }
+    }
+    // Warm low-angle sunset key light tracking player camera so shadows stay razor-sharp
+    this.sunLight.position.set(this.yawObject.position.x + 68, this.yawObject.position.y + 52, this.yawObject.position.z - 58);
     this.sunLight.target.position.copy(this.yawObject.position);
 
     if (this.state === 'MENU') {
@@ -1262,6 +1253,7 @@ class WaleronWW2Game {
       }
     }
 
+    this.vfx.update(dt);
     this._syncWasmParticlesToInstancedMesh();
     this.renderer.render(this.scene, this.camera);
   }

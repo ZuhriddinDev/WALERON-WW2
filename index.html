@@ -117,51 +117,136 @@
       margin-top: 8px; font-size: 11px; letter-spacing: 2px; color: var(--muted); text-transform: uppercase;
     }
 
-    /* ==================== AAA CLEAN MAIN MENU (UNCROPPED BOTTOM-RIGHT LOGOS!) ==================== */
+    /* ==================== AAA CLEAN MAIN MENU + CINEMATIC WWII FX ==================== */
     #main-menu {
       position: fixed; inset: 0; z-index: 60;
-      background: linear-gradient(95deg, rgba(8,10,8,0.88) 0%, rgba(10,13,10,0.52) 38%, rgba(8,10,8,0.04) 72%, rgba(0,0,0,0) 100%);
+      background: linear-gradient(90deg, rgba(5, 7, 10, 0.72) 0%, rgba(5, 7, 10, 0.28) 38%, transparent 55%);
       display: flex; flex-direction: column; justify-content: space-between;
       padding: 36px 60px; overflow: hidden;
     }
     #main-menu.hidden { display: none !important; }
     #menu-banner-bg {
       position: absolute; inset: 0; width: 100%; height: 100%;
-      object-fit: cover; object-position: right bottom; z-index: -1;
+      object-fit: cover; object-position: right bottom; z-index: -3;
       pointer-events: none;
     }
-    .hero-top { display: flex; justify-content: flex-end; align-items: center; }
+    #menu-embers-canvas {
+      position: fixed; inset: 0; width: 100vw; height: 100vh;
+      pointer-events: none; z-index: 1;
+    }
+    /* Pure CSS Live Explosion & Muzzle-Flash Fire Flicker (mix-blend-mode: screen) */
+    .menu-fx-layer {
+      position: absolute; inset: 0; pointer-events: none; z-index: -2; overflow: hidden;
+    }
+    .fx-glow {
+      position: absolute; transform: translate(-50%, -50%);
+      border-radius: 50%; mix-blend-mode: screen; pointer-events: none; will-change: opacity, transform;
+    }
+    .fx-flicker-hill {
+      left: 69%; top: 21%; width: 32vw; height: 32vw;
+      background: radial-gradient(circle, rgba(255, 200, 95, 0.42) 0%, rgba(255, 112, 24, 0.24) 36%, rgba(190, 48, 12, 0) 72%);
+      animation: hillFireFlicker 2.8s ease-in-out infinite;
+    }
+    .fx-flicker-right {
+      left: 96%; top: 50%; width: 22vw; height: 22vw;
+      background: radial-gradient(circle, rgba(255, 175, 70, 0.36) 0%, rgba(255, 86, 18, 0.18) 42%, rgba(0, 0, 0, 0) 74%);
+      animation: rightBurstFlicker 2.1s ease-in-out infinite;
+    }
+    .fx-flicker-muzzle {
+      left: 84%; top: 49%; width: 10vw; height: 10vw;
+      background: radial-gradient(circle, rgba(255, 248, 196, 0.52) 0%, rgba(255, 185, 64, 0.26) 34%, rgba(255, 120, 20, 0) 68%);
+      animation: muzzleSparkFlicker 1.35s steps(1, end) infinite;
+    }
+    @keyframes hillFireFlicker {
+      0%, 100% { opacity: 0.62; transform: translate(-50%, -50%) scale(0.96); }
+      22% { opacity: 0.92; transform: translate(-50%, -50%) scale(1.06); }
+      48% { opacity: 0.70; transform: translate(-50%, -50%) scale(0.98); }
+      74% { opacity: 0.98; transform: translate(-50%, -50%) scale(1.08); }
+    }
+    @keyframes rightBurstFlicker {
+      0%, 100% { opacity: 0.55; transform: translate(-50%, -50%) scale(0.95); }
+      35% { opacity: 0.90; transform: translate(-50%, -50%) scale(1.08); }
+      68% { opacity: 0.64; transform: translate(-50%, -50%) scale(0.99); }
+    }
+    @keyframes muzzleSparkFlicker {
+      0%, 18%, 26%, 62%, 70%, 100% { opacity: 0.08; transform: translate(-50%, -50%) scale(0.75); }
+      19%, 23% { opacity: 0.82; transform: translate(-50%, -50%) scale(1.12); }
+      63%, 67% { opacity: 0.95; transform: translate(-50%, -50%) scale(1.18); }
+    }
+
+    /* Pure CSS Sweeping Bunker Searchlight Beams (GPU-composited transform only) */
+    .fx-searchlight {
+      position: absolute; right: 11%; top: 6%;
+      width: 26vw; height: 68vh;
+      transform-origin: 50% 0%;
+      background: linear-gradient(180deg, rgba(236, 244, 255, 0.26) 0%, rgba(210, 228, 255, 0.11) 48%, rgba(190, 214, 255, 0) 100%);
+      clip-path: polygon(46% 0%, 54% 0%, 100% 100%, 0% 100%);
+      filter: blur(5px);
+      mix-blend-mode: screen;
+      pointer-events: none;
+      will-change: transform;
+    }
+    .fx-searchlight-1 { animation: sweepBeamA 11s ease-in-out infinite alternate; }
+    .fx-searchlight-2 { right: 9%; top: 7%; opacity: 0.78; animation: sweepBeamB 14.5s ease-in-out infinite alternate; }
+    @keyframes sweepBeamA {
+      0% { transform: rotate(18deg); }
+      100% { transform: rotate(62deg); }
+    }
+    @keyframes sweepBeamB {
+      0% { transform: rotate(52deg); }
+      100% { transform: rotate(8deg); }
+    }
+
+    .hero-top { position: relative; z-index: 4; display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
     .lang-bar { display: flex; gap: 6px; }
-    .lang-btn {
+    .lang-btn, .sound-toggle-btn {
       padding: 7px 14px; background: rgba(14,18,14,0.82); border: 1px solid rgba(255,255,255,0.22);
       color: var(--muted); font-weight: 800; font-size: 12px; letter-spacing: 1.5px; cursor: pointer;
+      transition: all 0.16s ease;
     }
     .lang-btn.active { background: var(--brass); color: #121510; border-color: var(--brass-bright); }
+    .sound-toggle-btn {
+      display: flex; align-items: center; justify-content: center; padding: 6px 10px;
+      color: var(--brass-bright); border-color: rgba(217, 167, 74, 0.42);
+    }
+    .sound-toggle-btn:hover { background: rgba(217, 167, 74, 0.22); border-color: var(--brass-bright); }
+    .sound-toggle-btn.muted { color: #7c8478; border-color: rgba(255,255,255,0.18); }
 
-    .hero-center { max-width: 460px; display: flex; flex-direction: column; gap: 14px; margin-bottom: 36px; }
+    .hero-center { position: relative; z-index: 4; max-width: 460px; display: flex; flex-direction: column; gap: 14px; margin-bottom: 36px; }
     .main-logo {
       font-size: 66px; font-weight: 900; letter-spacing: 4px; line-height: 0.96;
       background: linear-gradient(180deg, #ffffff 0%, #d4d9ce 52%, #879082 100%);
       -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-      filter: drop-shadow(0 6px 24px rgba(0,0,0,0.9));
+      filter: drop-shadow(0 6px 24px rgba(0,0,0,0.92));
     }
-    .main-sub { font-size: 12px; letter-spacing: 2.5px; color: #d6dec9; margin-bottom: 14px; text-transform: uppercase; text-shadow: 0 2px 8px rgba(0,0,0,0.9); }
+    .main-sub { font-size: 12px; letter-spacing: 2.5px; color: #e2e8d6; margin-bottom: 14px; text-transform: uppercase; text-shadow: 0 2px 10px rgba(0,0,0,0.95); }
 
     .nav-stack { display: flex; flex-direction: column; gap: 10px; max-width: 340px; }
     .mil-btn {
-      position: relative; text-align: left; padding: 15px 22px;
-      background: rgba(16, 20, 15, 0.86); border: 1px solid rgba(255,255,255,0.18);
-      border-left: 4px solid rgba(255,255,255,0.38);
+      position: relative; overflow: hidden; text-align: left; padding: 15px 22px;
+      background: rgba(14, 18, 13, 0.86); border: 1px solid rgba(255,255,255,0.20);
+      border-left: 4px solid rgba(217, 167, 74, 0.55);
       color: var(--white); font-size: 15px; font-weight: 800; letter-spacing: 2.2px;
-      cursor: pointer; transition: all 0.16s ease; text-transform: uppercase;
+      cursor: pointer; transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.22s ease;
+      text-transform: uppercase;
+    }
+    .mil-btn::after {
+      content: ''; position: absolute; top: 0; left: -120%; width: 70%; height: 100%;
+      background: linear-gradient(105deg, transparent 15%, rgba(255, 206, 102, 0.36) 50%, rgba(255, 132, 36, 0.18) 65%, transparent 85%);
+      transition: left 0.45s cubic-bezier(0.22, 1, 0.36, 1); pointer-events: none;
     }
     .mil-btn:hover {
-      background: rgba(54, 66, 46, 0.95); border-left-color: var(--brass);
-      border-left-width: 8px; transform: translateX(4px);
+      background: linear-gradient(90deg, rgba(64, 52, 24, 0.94), rgba(26, 28, 20, 0.94));
+      border-color: rgba(255, 188, 72, 0.85);
+      border-left-color: #ffbe4d;
+      border-left-width: 8px;
+      box-shadow: 0 0 18px rgba(255, 146, 36, 0.34), inset 0 0 14px rgba(255, 188, 72, 0.14);
+      transform: translateX(4px);
     }
+    .mil-btn:hover::after { left: 135%; }
     .mil-btn.primary {
       background: linear-gradient(90deg, rgba(108, 128, 72, 0.94), rgba(36, 44, 28, 0.94));
-      border-left: 5px solid var(--brass); border-color: rgba(217,167,74,0.58);
+      border-left: 5px solid var(--brass); border-color: rgba(217,167,74,0.62);
     }
 
     /* ==================== AA WWII COMMAND WAR-ROOM & SETTINGS CONSOLE ==================== */
@@ -447,10 +532,25 @@
     </div>
   </div>
 
-  <!-- Clean AAA Main Menu (NO top-left ZS logo/text, NO overlap over bottom-right banner logos!) -->
+  <!-- Clean AAA Main Menu + Cinematic WWII FX Overlays (all pointer-events: none!) -->
   <div id="main-menu" class="hidden">
     <img id="menu-banner-bg" src="/waleron-banner.jpg" alt="WALERON: WW2" />
+    <div class="menu-fx-layer" aria-hidden="true">
+      <div class="fx-searchlight fx-searchlight-1"></div>
+      <div class="fx-searchlight fx-searchlight-2"></div>
+      <div class="fx-glow fx-flicker-hill"></div>
+      <div class="fx-glow fx-flicker-right"></div>
+      <div class="fx-glow fx-flicker-muzzle"></div>
+    </div>
+    <canvas id="menu-embers-canvas" aria-hidden="true"></canvas>
+
     <div class="hero-top">
+      <button class="sound-toggle-btn" id="btn-menu-sound" title="Sound: ON" aria-label="Toggle Menu Sound">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+          <path class="icon-snd-on" d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>
+          <path class="icon-snd-off" style="display:none" d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/>
+        </svg>
+      </button>
       <div class="lang-bar">
         <button class="lang-btn active" data-lang="UZ">UZ</button>
         <button class="lang-btn" data-lang="RU">RU</button>

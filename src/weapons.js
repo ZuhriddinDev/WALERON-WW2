@@ -241,12 +241,18 @@ export class WeaponSystem {
     this.vmRoot.add(this.fpArmsGroup);
 
     const flashMat = new THREE.MeshBasicMaterial({
-      color: 0xffdf80,
+      color: 0xffe896,
       transparent: true,
       opacity: 0,
+      blending: THREE.AdditiveBlending,
       depthTest: false,
+      depthWrite: false,
     });
-    this.muzzleFlashMesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 0), flashMat);
+    this.muzzleFlashMesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.068, 0), flashMat);
+    const spikeA = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.022, 0.022), flashMat);
+    const spikeB = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.20, 0.022), flashMat);
+    const spikeC = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.024, 0.24), flashMat);
+    this.muzzleFlashMesh.add(spikeA, spikeB, spikeC);
     this.vmRoot.add(this.muzzleFlashMesh);
 
     this.muzzleLight = new THREE.PointLight(0xffb452, 0, 9);
@@ -562,12 +568,13 @@ export class WeaponSystem {
       onRecoilCamera(wpn.recoilPitch * adsMult, (Math.random() - 0.5) * 2 * wpn.recoilYaw * adsMult);
     }
 
-    this.flashTimer = 0.045;
+    this.flashTimer = 0.06;
     this.muzzleFlashMesh.position.set(0, 0.04, -0.45);
     this.muzzleFlashMesh.rotation.z = Math.random() * Math.PI;
-    this.muzzleFlashMesh.material.opacity = 0.95;
-    this.muzzleLight.position.set(0, 0.04, -0.45);
-    this.muzzleLight.intensity = 3.8;
+    this.muzzleFlashMesh.scale.setScalar(0.95 + Math.random() * 0.45);
+    this.muzzleFlashMesh.material.opacity = 0.98;
+    this.muzzleLight.position.set(0, 0.04, -0.48);
+    this.muzzleLight.intensity = 4.6;
 
     const spread =
       THREE.MathUtils.lerp(wpn.hipSpread, wpn.adsSpread, this.adsFactor) +
@@ -603,17 +610,28 @@ export class WeaponSystem {
     }
   }
 
-  _spawnTracer(start, dir, speed, color = 0xffe49c) {
-    const len = Math.min(5.2, speed * 0.01);
-    const end = start.clone().addScaledVector(dir, len);
-    const geo = new THREE.BufferGeometry().setFromPoints([start, end]);
-    const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.88 });
-    const line = new THREE.Line(geo, mat);
-    this.scene.add(line);
-    this.tracers.push({ line, dir: dir.clone(), speed: Math.min(240, speed * 0.52), life: 0.12 });
+  _spawnTracer(start, dir, speed, color = 0xffcf6b) {
+    // Crisp elongated glowing amber/gold 3D tracer streak (AdditiveBlending)
+    const len = Math.min(6.4, Math.max(2.4, speed * 0.013));
+    if (!this._tracerGeo) {
+      this._tracerGeo = new THREE.BoxGeometry(0.036, 0.036, 1.0);
+    }
+    const mat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.94,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const streak = new THREE.Mesh(this._tracerGeo, mat);
+    streak.scale.set(1, 1, len);
+    streak.position.copy(start).addScaledVector(dir, len * 0.5);
+    streak.lookAt(start.clone().addScaledVector(dir, len + 1));
+    this.scene.add(streak);
+    this.tracers.push({ line: streak, dir: dir.clone(), speed: Math.min(250, speed * 0.56), life: 0.14 });
   }
 
-  spawnExternalTracer(start, dir, color = 0xff7b4a) {
+  spawnExternalTracer(start, dir, color = 0xff9238) {
     this._spawnTracer(start, dir, 300, color);
   }
 
@@ -760,7 +778,11 @@ export class WeaponSystem {
       const tr = this.tracers[i];
       tr.life -= dt;
       tr.line.position.addScaledVector(tr.dir, tr.speed * dt);
-      if (tr.life <= 0) { this.scene.remove(tr.line); tr.line.geometry.dispose(); this.tracers.splice(i, 1); }
+      if (tr.life <= 0) {
+        this.scene.remove(tr.line);
+        tr.line.material.dispose();
+        this.tracers.splice(i, 1);
+      }
     }
 
     const stepDir = new THREE.Vector3();

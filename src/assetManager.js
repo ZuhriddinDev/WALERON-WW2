@@ -105,9 +105,10 @@ function stylizeLowPolyMaterial(mat, maxTexDim = 512, isWeapon = false, meshName
     }
     stdMat.envMapIntensity = 0.55;
   } else {
-    if ('roughness' in stdMat) stdMat.roughness = Math.max(0.74, stdMat.roughness ?? 0.84);
-    if ('metalness' in stdMat) stdMat.metalness = Math.min(0.24, stdMat.metalness ?? 0.1);
-    if ('envMapIntensity' in stdMat) stdMat.envMapIntensity = 0.65;
+    // Matte Low-Poly Flat-Shaded military surface standard (roughness 0.82-0.95, low metalness 0.05-0.20)
+    if ('roughness' in stdMat) stdMat.roughness = THREE.MathUtils.clamp(Math.max(0.84, stdMat.roughness ?? 0.88), 0.82, 0.95);
+    if ('metalness' in stdMat) stdMat.metalness = THREE.MathUtils.clamp(stdMat.metalness ?? 0.08, 0.05, 0.20);
+    if ('envMapIntensity' in stdMat) stdMat.envMapIntensity = 0.58;
   }
 
   stdMat.needsUpdate = true;

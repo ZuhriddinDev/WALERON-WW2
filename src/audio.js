@@ -15,6 +15,11 @@ export class WW2AudioEngine {
     this.ambientTimer = 0;
     this.nextArtilleryIn = 4.5;
     this.noiseBuffer = null;
+
+    // Main Menu atmospheric wind & distant artillery loop state
+    this.menuAmbienceEnabled = localStorage.getItem('waleron_menu_snd') !== '0';
+    this._menuWindNodes = null;
+    this._menuRumbleTimer = null;
   }
 
   ensureInit() {
@@ -239,6 +244,92 @@ export class WW2AudioEngine {
 
   playC4Beep(urgent = false) {
     this._tone('square', urgent ? 1860 : 1380, urgent ? 1860 : 1380, 0.065, 0.22);
+  }
+
+  playMenuHoverTick() {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    this._noiseBurst(0.024, 'bandpass', 3600, 3.5, 0.065, 0.001, 0, 'sfx');
+    this._tone('triangle', 1420, 920, 0.028, 0.035, 0, 'sfx');
+  }
+
+  toggleMenuAmbience() {
+    this.menuAmbienceEnabled = !this.menuAmbienceEnabled;
+    localStorage.setItem('waleron_menu_snd', this.menuAmbienceEnabled ? '1' : '0');
+    if (this.menuAmbienceEnabled) {
+      this.startMenuAmbience();
+    } else {
+      this.stopMenuAmbience();
+    }
+    return this.menuAmbienceEnabled;
+  }
+
+  startMenuAmbience() {
+    if (!this.menuAmbienceEnabled) return;
+    if (!this.ensureInit() || !this.noiseBuffer) return;
+    if (this._menuWindNodes) return;
+
+    const now = this.ctx.currentTime;
+    const windSrc = this.ctx.createBufferSource();
+    windSrc.buffer = this.noiseBuffer;
+    windSrc.loop = true;
+
+    const windFilt = this.ctx.createBiquadFilter();
+    windFilt.type = 'bandpass';
+    windFilt.frequency.setValueAtTime(280, now);
+    windFilt.Q.value = 1.6;
+
+    // Subtle LFO modulating wartime wind pitch
+    const lfo = this.ctx.createOscillator();
+    lfo.type = 'sine';
+    lfo.frequency.value = 0.14;
+    const lfoGain = this.ctx.createGain();
+    lfoGain.gain.value = 95;
+    lfo.connect(lfoGain);
+    lfoGain.connect(windFilt.frequency);
+
+    const windGain = this.ctx.createGain();
+    windGain.gain.setValueAtTime(0.0001, now);
+    windGain.gain.linearRampToValueAtTime(0.055, now + 1.2);
+
+    windSrc.connect(windFilt);
+    windFilt.connect(windGain);
+    windGain.connect(this.ambGain);
+
+    windSrc.start(now);
+    lfo.start(now);
+    this._menuWindNodes = { windSrc, lfo, windGain };
+
+    const scheduleRumble = () => {
+      if (!this._menuWindNodes) return;
+      const delayMs = (4.2 + Math.random() * 4.8) * 1000;
+      this._menuRumbleTimer = setTimeout(() => {
+        if (!this._menuWindNodes || !this.ctx || this.ctx.state !== 'running') return;
+        this._noiseBurst(1.9, 'lowpass', 145 + Math.random() * 75, 0.85, 0.14, 0.12, 0, 'amb');
+        this._tone('sine', 54, 24, 1.15, 0.085, 0.04, 'amb');
+        scheduleRumble();
+      }, delayMs);
+    };
+    scheduleRumble();
+  }
+
+  stopMenuAmbience() {
+    if (this._menuRumbleTimer) {
+      clearTimeout(this._menuRumbleTimer);
+      this._menuRumbleTimer = null;
+    }
+    if (!this._menuWindNodes || !this.ctx) return;
+    const { windSrc, lfo, windGain } = this._menuWindNodes;
+    this._menuWindNodes = null;
+    try {
+      const now = this.ctx.currentTime;
+      windGain.gain.cancelScheduledValues(now);
+      windGain.gain.setValueAtTime(Math.max(0.0001, windGain.gain.value), now);
+      windGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.45);
+      windSrc.stop(now + 0.48);
+      lfo.stop(now + 0.48);
+    } catch (_) {
+      // Ignore if already stopped
+    }
   }
 
   updateBattlefieldAmbience(dt, intensity = 1.0) {

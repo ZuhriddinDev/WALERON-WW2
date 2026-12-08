@@ -5,6 +5,7 @@
 
 import * as THREE from 'three';
 import { WEAPON_CATALOG } from './weapons.js';
+import { createBunkerSearchlightRig } from './vfx.js';
 
 function pseudoRand(seed) {
   let s = seed % 2147483647;
@@ -16,12 +17,13 @@ function pseudoRand(seed) {
 }
 
 export class WW2MapBuilder {
-  constructor({ scene, assetManager, wasm, vehicles, soldiers }) {
+  constructor({ scene, assetManager, wasm, vehicles, soldiers, vfx = null }) {
     this.scene = scene;
     this.assetManager = assetManager;
     this.wasm = wasm;
     this.vehicles = vehicles;
     this.soldiers = soldiers;
+    this.vfx = vfx;
 
     this.mapGroup = new THREE.Group();
     this.scene.add(this.mapGroup);
@@ -30,6 +32,8 @@ export class WW2MapBuilder {
     this.interactables = []; // { type, pos, radius, labelKey, extraLabel, weaponId, used, mesh }
     this.shootingTargets = [];
     this.fireColumns = [];
+    this.searchlights = [];
+    this.craters = [];
     this.bunkerComplexGroup = null;
     this.bunkerCenter = new THREE.Vector3(0, 2, -80);
   }
@@ -42,6 +46,8 @@ export class WW2MapBuilder {
     this.interactables.length = 0;
     this.shootingTargets.length = 0;
     this.fireColumns.length = 0;
+    this.searchlights.length = 0;
+    this.craters.length = 0;
     this.bunkerComplexGroup = null;
   }
 
@@ -114,7 +120,26 @@ export class WW2MapBuilder {
       (Math.sin(x * 0.028) * Math.cos(z * 0.031) * 1.8 +
         Math.sin(x * 0.07 + z * 0.06) * 0.55) *
       centerFlatten;
-    return wave + rimLift;
+
+    // Sculpted artillery shell craters (raised dirt rim + sunken muddy bowl)
+    let craterDelta = 0;
+    for (let i = 0; i < this.craters.length; i++) {
+      const cr = this.craters[i];
+      const dx = x - cr.x;
+      const dz = z - cr.z;
+      const d2 = dx * dx + dz * dz;
+      const outerR = cr.r * 1.38;
+      if (d2 < outerR * outerR) {
+        const d = Math.sqrt(d2) / cr.r;
+        if (d < 1.0) {
+          craterDelta -= (1 - d * d) * cr.depth;
+        } else {
+          const rimT = (d - 1.0) / 0.38;
+          craterDelta += Math.sin(rimT * Math.PI) * cr.depth * 0.28;
+        }
+      }
+    }
+    return wave + rimLift + craterDelta;
   }
 
   buildChapter(chapter) {
@@ -127,6 +152,17 @@ export class WW2MapBuilder {
     const rand = pseudoRand(chapter.id * 7919);
     const size = chapter.mapSize;
     const half = size * 0.5;
+
+    // Generate deterministic shell craters for combat chapters (Ch.02-Ch.13)
+    if (chapter.id > 1 && chapter.theme !== 'river_bridge' && chapter.theme !== 'dockyard') {
+      const craterCount = chapter.theme === 'trenches' || chapter.theme === 'artillery_hill' ? 18 : 11;
+      for (let i = 0; i < craterCount; i++) {
+        const cx = (rand() - 0.5) * 115;
+        const cz = (rand() - 0.5) * 145;
+        if (Math.abs(cx) < 11) continue; // Keep central tank-track road passable
+        this.craters.push({ x: cx, z: cz, r: 3.4 + rand() * 3.8, depth: 0.75 + rand() * 0.75 });
+      }
+    }
 
     // 1. Build Low-Poly Flat-Shaded Terrain Mesh with crisp matte vertex colors
     this._buildLowPolyTerrain(chapter, rand);
@@ -153,13 +189,13 @@ export class WW2MapBuilder {
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
 
-    // Theme matte palettes (Synty POLYGON War / BattleBit crisp matte colors)
+    // Grounded 1940s WWII Matte Palettes (olive drab #4f5b33, muddy soil #4c3d2d, concrete #6a6f6b, pine #2c3e26)
     const palettes = {
-      snow: { base: new THREE.Color(0xdce4ea), road: new THREE.Color(0x7c8287), high: new THREE.Color(0xf0f5fa) },
-      mud: { base: new THREE.Color(0x635943), road: new THREE.Color(0x473e2f), high: new THREE.Color(0x767a52) },
-      steppe: { base: new THREE.Color(0x7e7b52), road: new THREE.Color(0x635843), high: new THREE.Color(0x968e63) },
-      forest: { base: new THREE.Color(0x465942), road: new THREE.Color(0x574f40), high: new THREE.Color(0x5b6e52) },
-      concrete: { base: new THREE.Color(0x6f7863), road: new THREE.Color(0x7b7e7c), high: new THREE.Color(0x838a73) },
+      snow: { base: new THREE.Color(0xcfd8df), road: new THREE.Color(0x5b5d5e), mud: new THREE.Color(0x4c3d2d), high: new THREE.Color(0xe6edf2) },
+      mud: { base: new THREE.Color(0x4f5b33), road: new THREE.Color(0x4c3d2d), mud: new THREE.Color(0x3a2e22), high: new THREE.Color(0x636b43) },
+      steppe: { base: new THREE.Color(0x5a613b), road: new THREE.Color(0x4c3d2d), mud: new THREE.Color(0x3f3224), high: new THREE.Color(0x74764c) },
+      forest: { base: new THREE.Color(0x2c3e26), road: new THREE.Color(0x4c3d2d), mud: new THREE.Color(0x352a1e), high: new THREE.Color(0x3f5234) },
+      concrete: { base: new THREE.Color(0x4f5b33), road: new THREE.Color(0x6a6f6b), mud: new THREE.Color(0x4c3d2d), high: new THREE.Color(0x626b49) },
     };
 
     let pal = palettes.steppe;
@@ -177,18 +213,33 @@ export class WW2MapBuilder {
       const vy = this.getTerrainHeight(vx, vz);
       pos.setY(i, vy);
 
-      const onRoad = Math.abs(vx) < 6.5 || (chapter.theme === 'airfield' && Math.abs(vx) < 16 && Math.abs(vz) < 145);
-      if (vy < -0.7) {
-        c.copy(pal.road).multiplyScalar(0.85);
+      // Tank-track dirt corridor & grass-to-mud vertex blending
+      const trackDist = Math.min(Math.abs(vx - 3.0), Math.abs(vx + 3.0));
+      const onTankTrack = trackDist < 1.85 && Math.abs(vz) < 135;
+      const onRoad = Math.abs(vx) < 6.8 || (chapter.theme === 'airfield' && Math.abs(vx) < 16 && Math.abs(vz) < 145);
+
+      // Check if inside a shell crater for charred/muddy bowl tint
+      let inCrater = false;
+      for (let k = 0; k < this.craters.length; k++) {
+        const cr = this.craters[k];
+        const dx = vx - cr.x, dz = vz - cr.z;
+        if (dx * dx + dz * dz < cr.r * cr.r * 1.15) { inCrater = true; break; }
+      }
+
+      if (inCrater || vy < -0.55) {
+        c.copy(pal.mud).multiplyScalar(inCrater ? 0.78 : 0.88);
+      } else if (onTankTrack) {
+        c.copy(pal.mud).lerp(pal.road, 0.35);
       } else if (onRoad) {
         c.copy(pal.road);
-      } else if (vy > 4.0) {
-        c.copy(pal.high);
+      } else if (vy > 3.6) {
+        c.copy(pal.base).lerp(pal.high, THREE.MathUtils.clamp((vy - 3.6) / 6.0, 0, 1));
       } else {
-        c.copy(pal.base);
+        const mudPatch = (Math.sin(vx * 0.085) * Math.cos(vz * 0.075) + 1) * 0.5;
+        c.copy(pal.base).lerp(pal.mud, mudPatch * 0.38);
       }
       // Subtle low-poly facet tint variation
-      const jitter = (rand() - 0.5) * 0.05;
+      const jitter = (rand() - 0.5) * 0.045;
       colors[i * 3 + 0] = THREE.MathUtils.clamp(c.r + jitter, 0, 1);
       colors[i * 3 + 1] = THREE.MathUtils.clamp(c.g + jitter, 0, 1);
       colors[i * 3 + 2] = THREE.MathUtils.clamp(c.b + jitter, 0, 1);
@@ -200,8 +251,8 @@ export class WW2MapBuilder {
     const mat = new THREE.MeshStandardMaterial({
       vertexColors: true,
       flatShading: true,
-      roughness: 0.9,
-      metalness: 0.04,
+      roughness: 0.93,
+      metalness: 0.05,
     });
     const terrain = new THREE.Mesh(geo, mat);
     terrain.receiveShadow = true;
@@ -273,6 +324,12 @@ export class WW2MapBuilder {
         mountType: cloned.spec.mountable,
       });
     }
+    // Automatically mount sweeping volumetric searchlights on field bunkers (max 3 per map for crisp 60 FPS!)
+    if (assetKey === 'map_field_bunker' && this.searchlights.length < 3) {
+      const sl = createBunkerSearchlightRig(x, y + 3.25, z);
+      this.mapGroup.add(sl.rig);
+      this.searchlights.push(sl);
+    }
     return obj;
   }
 
@@ -327,14 +384,22 @@ export class WW2MapBuilder {
 
   addBattlefieldFire(x, z) {
     const y = this.getTerrainHeight(x, z);
-    const flame = new THREE.Mesh(
-      new THREE.ConeGeometry(0.65, 1.5, 5),
-      new THREE.MeshBasicMaterial({ color: 0xff7b29 })
-    );
-    flame.position.set(x, y + 0.75, z);
+    // Charred rubble ring + glowing low-poly coal bed + warm flickering PointLight
+    const rubbleMat = new THREE.MeshStandardMaterial({ color: 0x2a241f, roughness: 0.95, flatShading: true });
+    const emberCoreMat = new THREE.MeshStandardMaterial({
+      color: 0xff7b1c, emissive: 0xff5a00, emissiveIntensity: 2.2, roughness: 0.7, flatShading: true,
+    });
+    const pit = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 0), rubbleMat);
+    pit.scale.set(1.3, 0.35, 1.3);
+    pit.position.set(x, y + 0.14, z);
+    this.mapGroup.add(pit);
+
+    const flame = new THREE.Mesh(new THREE.IcosahedronGeometry(0.48, 0), emberCoreMat);
+    flame.position.set(x, y + 0.38, z);
     this.mapGroup.add(flame);
-    this.addWarmLantern(x, y + 1.6, z, 0xff8533, 2.8, 18);
-    this.fireColumns.push(new THREE.Vector3(x, y + 1.0, z));
+
+    this.addWarmLantern(x, y + 1.45, z, 0xff8229, 3.2, 22);
+    this.fireColumns.push(new THREE.Vector3(x, y + 0.45, z));
   }
 
   addWeaponPickupStation(weaponId, x, z) {
@@ -451,21 +516,39 @@ export class WW2MapBuilder {
       }
     }
 
-    // Spawn rising smoke puffs from battlefield fire columns into WASM particle engine
+    // Animate volumetric sweeping bunker searchlights across the stormy sky
+    for (let i = 0; i < this.searchlights.length; i++) {
+      const sl = this.searchlights[i];
+      sl.phase += dt * sl.speed;
+      if (sl.pivots[0]) {
+        sl.pivots[0].rotation.z = 0.22 + Math.sin(sl.phase) * 0.42;
+        sl.pivots[0].rotation.x = 0.28 + Math.cos(sl.phase * 0.7) * 0.24;
+      }
+      if (sl.pivots[1]) {
+        sl.pivots[1].rotation.z = -0.22 + Math.cos(sl.phase * 0.85) * 0.42;
+        sl.pivots[1].rotation.x = 0.24 + Math.sin(sl.phase * 0.65) * 0.24;
+      }
+    }
+
+    // Spawn rising faceted fire/smoke/ember plumes from persistent battlefield fire pits!
     for (let i = 0; i < this.fireColumns.length; i++) {
-      if (Math.random() < dt * 7) {
+      if (Math.random() < dt * 4.5) {
         const fc = this.fireColumns[i];
-        this.wasm.spawnFxParticle(
-          fc.x + (Math.random() - 0.5) * 0.7,
-          fc.y + 0.5,
-          fc.z + (Math.random() - 0.5) * 0.7,
-          (Math.random() - 0.5) * 0.5,
-          2.2 + Math.random() * 1.2,
-          (Math.random() - 0.5) * 0.5,
-          2.6,
-          0.75,
-          2.0
-        );
+        if (this.vfx) {
+          this.vfx.spawnFirePitPuff(fc);
+        } else {
+          this.wasm.spawnFxParticle(
+            fc.x + (Math.random() - 0.5) * 0.7,
+            fc.y + 0.5,
+            fc.z + (Math.random() - 0.5) * 0.7,
+            (Math.random() - 0.5) * 0.5,
+            2.2 + Math.random() * 1.2,
+            (Math.random() - 0.5) * 0.5,
+            2.6,
+            0.75,
+            2.0
+          );
+        }
       }
     }
   }
@@ -516,6 +599,164 @@ export class WW2MapBuilder {
       this.mapGroup.add(wireGrp);
       this.wasm.addCollider(wx - 2.1, wy, wz - 0.35, wx + 2.1, wy + 1.1, wz + 0.35, { type: 'barbed_wire', materialType: 'metal' });
     }
+  }
+
+  // High-performance THREE.InstancedMesh battlefield details:
+  // Low-Poly pine trees (#2c3e26), charred dead trees, weathered sandbags (#968464), wooden trench planks & debris!
+  _addInstancedBattlefieldDetails(ch, rand) {
+    const half = ch.mapSize * 0.44;
+    const isSnow = ch.weather === 'snow';
+    const dummy = new THREE.Object3D();
+
+    // 1. Instanced Low-Poly Pine Trees (Trunk + 2 Faceted Foliage Cones = 3 draw calls for 68 trees!)
+    const pineCount = 68;
+    const trunkGeo = new THREE.CylinderGeometry(0.18, 0.28, 2.2, 5);
+    const coneLowGeo = new THREE.ConeGeometry(1.75, 4.2, 6);
+    const coneTopGeo = new THREE.ConeGeometry(1.22, 3.4, 6);
+
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4a3625, roughness: 0.94, metalness: 0.05, flatShading: true });
+    const pineMat = new THREE.MeshStandardMaterial({ color: isSnow ? 0x3b4f3d : 0x2c3e26, roughness: 0.92, metalness: 0.05, flatShading: true });
+    const pineTopMat = new THREE.MeshStandardMaterial({ color: isSnow ? 0xcad6df : 0x364d2e, roughness: 0.90, metalness: 0.05, flatShading: true });
+
+    const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, pineCount);
+    const conesLow = new THREE.InstancedMesh(coneLowGeo, pineMat, pineCount);
+    const conesTop = new THREE.InstancedMesh(coneTopGeo, pineTopMat, pineCount);
+    trunks.castShadow = true;
+    conesLow.castShadow = true;
+    conesLow.receiveShadow = true;
+    conesTop.castShadow = true;
+
+    let pIdx = 0;
+    for (let i = 0; i < pineCount; i++) {
+      const ang = (i / pineCount) * Math.PI * 2 + (rand() - 0.5) * 0.24;
+      const dist = 42 + rand() * (half - 46);
+      const x = Math.cos(ang) * dist;
+      const z = Math.sin(ang) * dist;
+      if (Math.abs(x) < 18 && Math.abs(z) < 130) continue;
+      if (ch.theme === 'dockyard' && z < -62) continue;
+      if (ch.theme === 'river_bridge' && Math.abs(z) < 28) continue;
+
+      const y = this.getTerrainHeight(x, z);
+      const s = 0.85 + rand() * 0.75;
+      const ry = rand() * Math.PI * 2;
+
+      dummy.position.set(x, y + 1.0 * s, z);
+      dummy.rotation.set(0, ry, 0);
+      dummy.scale.setScalar(s);
+      dummy.updateMatrix();
+      trunks.setMatrixAt(pIdx, dummy.matrix);
+
+      dummy.position.set(x, y + 3.4 * s, z);
+      dummy.updateMatrix();
+      conesLow.setMatrixAt(pIdx, dummy.matrix);
+
+      dummy.position.set(x, y + 5.7 * s, z);
+      dummy.updateMatrix();
+      conesTop.setMatrixAt(pIdx, dummy.matrix);
+      pIdx++;
+    }
+    trunks.count = conesLow.count = conesTop.count = pIdx;
+    this.mapGroup.add(trunks, conesLow, conesTop);
+
+    // 2. Instanced Charred Dead Trees (Battle-Scarred Timber!)
+    if (ch.id > 1) {
+      const deadCount = 24;
+      const deadGeo = new THREE.CylinderGeometry(0.10, 0.26, 4.6, 5);
+      const deadMat = new THREE.MeshStandardMaterial({ color: 0x2e2620, roughness: 0.95, metalness: 0.05, flatShading: true });
+      const deadTrees = new THREE.InstancedMesh(deadGeo, deadMat, deadCount);
+      deadTrees.castShadow = true;
+      let dIdx = 0;
+      for (let i = 0; i < deadCount; i++) {
+        const x = (rand() - 0.5) * 130;
+        const z = (rand() - 0.5) * 150;
+        if (Math.abs(x) < 13) continue;
+        if (ch.theme === 'dockyard' && z < -62) continue;
+        const y = this.getTerrainHeight(x, z);
+        const s = 0.7 + rand() * 0.7;
+        dummy.position.set(x, y + 2.1 * s, z);
+        dummy.rotation.set((rand() - 0.5) * 0.28, rand() * Math.PI * 2, (rand() - 0.5) * 0.28);
+        dummy.scale.setScalar(s);
+        dummy.updateMatrix();
+        deadTrees.setMatrixAt(dIdx++, dummy.matrix);
+      }
+      deadTrees.count = dIdx;
+      this.mapGroup.add(deadTrees);
+    }
+
+    // 3. Instanced Weathered Sandbags (#968464) & Wooden Trench Planks
+    const bagCount = ch.id === 1 ? 30 : 72;
+    const bagGeo = new THREE.BoxGeometry(0.86, 0.34, 0.44);
+    const bagMat = new THREE.MeshStandardMaterial({ color: 0x968464, roughness: 0.93, metalness: 0.05, flatShading: true });
+    const bags = new THREE.InstancedMesh(bagGeo, bagMat, bagCount);
+    bags.castShadow = true;
+    bags.receiveShadow = true;
+
+    let bIdx = 0;
+    const clusterCount = Math.floor(bagCount / 6);
+    for (let c = 0; c < clusterCount; c++) {
+      const cx = (c % 2 === 0 ? -1 : 1) * (10 + (c % 4) * 9);
+      const cz = 54 - c * 14;
+      if (ch.theme === 'dockyard' && cz < -62) continue;
+      if (ch.theme === 'river_bridge' && Math.abs(cz) < 28) continue;
+      const cy = this.getTerrainHeight(cx, cz);
+      const yaw = (rand() - 0.5) * 0.6;
+      for (let k = 0; k < 6 && bIdx < bagCount; k++) {
+        const row = Math.floor(k / 3);
+        const col = (k % 3) - 1;
+        dummy.position.set(cx + Math.cos(yaw) * col * 0.92, cy + 0.17 + row * 0.33, cz - Math.sin(yaw) * col * 0.92);
+        dummy.rotation.set(0, yaw, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        bags.setMatrixAt(bIdx++, dummy.matrix);
+      }
+    }
+    bags.count = bIdx;
+    this.mapGroup.add(bags);
+
+    // Trench Wooden Duckboards & Revetment Planks on trench sectors
+    if (ch.theme === 'trenches') {
+      const plankCount = 48;
+      const plankGeo = new THREE.BoxGeometry(2.1, 0.10, 0.36);
+      const plankMat = new THREE.MeshStandardMaterial({ color: 0x5c4630, roughness: 0.92, metalness: 0.05, flatShading: true });
+      const planks = new THREE.InstancedMesh(plankGeo, plankMat, plankCount);
+      planks.receiveShadow = true;
+      for (let i = 0; i < plankCount; i++) {
+        const pz = -52 + i * 2.6;
+        const px = Math.sin(pz * 0.12) * 5;
+        const py = this.getTerrainHeight(px, pz);
+        dummy.position.set(px, py + 0.05, pz);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        planks.setMatrixAt(i, dummy.matrix);
+      }
+      this.mapGroup.add(planks);
+    }
+
+    // 4. Instanced Faceted Battlefield Rocks & Rubble Debris (85 chunks in 1 draw call!)
+    const rockCount = 85;
+    const rockGeo = new THREE.DodecahedronGeometry(0.55, 0);
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x6a6f6b, roughness: 0.93, metalness: 0.08, flatShading: true });
+    const rocks = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
+    rocks.castShadow = true;
+    rocks.receiveShadow = true;
+
+    let rIdx = 0;
+    for (let i = 0; i < rockCount; i++) {
+      const rx = (rand() - 0.5) * (ch.mapSize * 0.74);
+      const rz = (rand() - 0.5) * (ch.mapSize * 0.74);
+      if (Math.abs(rx) < 8 && Math.abs(rz) < 120) continue;
+      if (ch.theme === 'dockyard' && rz < -65) continue;
+      const ry = this.getTerrainHeight(rx, rz);
+      const s = 0.45 + rand() * 1.45;
+      dummy.position.set(rx, ry + s * 0.25, rz);
+      dummy.rotation.set(rand() * 3, rand() * 3, rand() * 3);
+      dummy.scale.set(s * (0.8 + rand() * 0.5), s * (0.55 + rand() * 0.45), s * (0.8 + rand() * 0.5));
+      dummy.updateMatrix();
+      rocks.setMatrixAt(rIdx++, dummy.matrix);
+    }
+    rocks.count = rIdx;
+    this.mapGroup.add(rocks);
   }
 
   _scatterPerimeterForestAndRocks(chapter, rand, treeCount = 46, rockCount = 24) {
@@ -1078,6 +1319,17 @@ export class WW2MapBuilder {
     }
 
     this._addFrontlineFortifications(ch, rand);
+    this._addInstancedBattlefieldDetails(ch, rand);
+
+    // Ensure every combat chapter has living persistent burning fire pits / wreckage smoke plumes
+    if (ch.id > 1 && this.fireColumns.length < 4) {
+      const needed = 4 - this.fireColumns.length;
+      for (let f = 0; f < needed; f++) {
+        const fx = (f % 2 === 0 ? -1 : 1) * (16 + rand() * 34);
+        const fz = 35 - f * 32 + (rand() - 0.5) * 14;
+        this.addBattlefieldFire(fx, fz);
+      }
+    }
 
     // ==================== SPAWN FULL ALLIED ARMY PLATOON (12-16+ SOLDIERS) & GERMAN CLASSES ====================
     const allyCount = ch.squadCount || 12;
@@ -1199,9 +1451,12 @@ export class WW2MapBuilder {
       addWall(px, 3.2, pz, 2.0, 6.4, 2.0, darkTrimMat);
     }
 
-    // Thick Reinforced Concrete Bunker Roof + Sloped Overburden Cap
+    // Thick Reinforced Concrete Bunker Roof + Sloped Overburden Cap + Dual Volumetric Searchlights!
     addWall(0, 7.1, -66, 50, 1.4, 78, concreteMat, false);
     addWall(0, 8.4, -68, 38, 1.4, 62, darkTrimMat, false);
+    const roofSL = createBunkerSearchlightRig(0, 9.1, -34, 0xe2eeff);
+    bunker.add(roofSL.rig);
+    this.searchlights.push(roofSL);
 
     // Warm Bright Tungsten Bunker Ceiling Lights (ZERO dark corners!)
     const lightCoords = [
