@@ -219,7 +219,7 @@ export class WW2MapBuilder {
 
     // 3. Build Chapter-Specific Architecture, GLB Landmarks, Bunkers, Vehicles & Objectives
     const result = this._populateChapterWorld(chapter, rand);
-    buildApproach(this,chapter);
+    if (chapter.id > 1) buildApproach(this, chapter);
     if (chapter.id > 1 && this.soldiers.enemies.length) {
       const post = this.soldiers.enemies[0].position;
       this.placeProp('map_jerrycan', post.x + 2.4, post.z + 0.8, 0.28);

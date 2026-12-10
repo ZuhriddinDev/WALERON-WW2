@@ -88,7 +88,7 @@ export class FieldEffects {
     const g = this.game;
     this.clock += dt;
     for (const enemy of g.soldiers.enemies) {
-      if (enemy.dead || enemy.fieldHelmet || enemy.lostHelmet) continue;
+      if (enemy.dead || enemy.fieldHelmet || enemy.lostHelmet || enemy.rig) continue;
       const shell = new THREE.Mesh(this.helmetGeo, this.steel);
       shell.name = 'field_helmet';
       shell.position.set(0,1.72,0);

@@ -88,12 +88,20 @@ export class VehicleAndAirManager {
       new THREE.Vector3(x + (faction === 'allied' ? 14 : -14), y, z + (faction === 'allied' ? -22 : 18)),
     ] : null);
 
-    // Find any wheel/track/turret sub-meshes for realistic wheel spin & turret traversal
+    // Find any wheel/sprocket/turret sub-meshes (ONLY spin wheels whose local pivot is centered near their axle!)
     const wheels = [];
     let turret = null;
+    const tmpWheelBox = new THREE.Box3();
+    const tmpWheelCenter = new THREE.Vector3();
     mesh.traverse((child) => {
       if (!child.name) return;
-      if (child.isMesh && /wheel|tire|sprocket|roller/i.test(child.name)) wheels.push(child);
+      if (child.isMesh && /wheel|tire|sprocket|roller/i.test(child.name)) {
+        if (child.geometry) {
+          if (!child.geometry.boundingBox) child.geometry.computeBoundingBox();
+          tmpWheelBox.copy(child.geometry.boundingBox).getCenter(tmpWheelCenter);
+          if (tmpWheelCenter.length() < 0.35) wheels.push(child);
+        }
+      }
       if (!turret && /turret|tower|gun_mount/i.test(child.name) && !/ring|base|hatch/i.test(child.name)) turret = child;
     });
 
@@ -187,22 +195,51 @@ export class VehicleAndAirManager {
   _applyVehiclePhysicsPose(veh, dt, nx, nz, getTerrainHeight, oldYaw = veh.mesh.rotation.y) {
     const position = veh.mesh.position;
     let ny = getTerrainHeight ? getTerrainHeight(nx, nz) : veh.baseY;
-    const halfWidth = Math.max(0.65, veh.dimensions.x * 0.48);
-    const halfLength = Math.max(1, veh.dimensions.z * 0.43);
-    if (this.wasm.isVehiclePathBlocked(nx, ny, nz, veh.mesh.rotation.y, halfWidth, halfLength,
-      veh.dimensions.y, veh.colliderIndex, position.x, position.z, oldYaw)) {
-      nx = position.x;
-      nz = position.z;
-      ny = getTerrainHeight ? getTerrainHeight(nx, nz) : veh.baseY;
-      veh.speed = 0;
-      veh.turnVel = 0;
+    const halfWidth = Math.max(0.65, veh.dimensions.x * 0.45);
+    const halfLength = Math.max(1.0, veh.dimensions.z * 0.42);
+    const isTracked = !veh.isJeep;
+    const targetYaw = veh.mesh.rotation.y;
+
+    // 1. Check rotation independently so a vehicle touching a wall can ALWAYS pivot/turn away cleanly!
+    if (this.wasm.isVehiclePathBlocked(position.x, position.y, position.z, targetYaw, halfWidth, halfLength,
+      veh.dimensions.y, veh.colliderIndex, position.x, position.z, oldYaw, isTracked)) {
       veh.mesh.rotation.y = oldYaw;
+      veh.turnVel *= 0.25;
     }
+
+    const activeYaw = veh.mesh.rotation.y;
+    // 2. Smooth wall-sliding translation: try full (nx, nz) -> slide X -> slide Z -> soft bounce-stop!
+    if (this.wasm.isVehiclePathBlocked(nx, ny, nz, activeYaw, halfWidth, halfLength,
+      veh.dimensions.y, veh.colliderIndex, position.x, position.z, oldYaw, isTracked)) {
+      const nyX = getTerrainHeight ? getTerrainHeight(nx, position.z) : veh.baseY;
+      const canSlideX = !this.wasm.isVehiclePathBlocked(nx, nyX, position.z, activeYaw, halfWidth, halfLength,
+        veh.dimensions.y, veh.colliderIndex, position.x, position.z, oldYaw, isTracked);
+      const nyZ = getTerrainHeight ? getTerrainHeight(position.x, nz) : veh.baseY;
+      const canSlideZ = !this.wasm.isVehiclePathBlocked(position.x, nyZ, nz, activeYaw, halfWidth, halfLength,
+        veh.dimensions.y, veh.colliderIndex, position.x, position.z, oldYaw, isTracked);
+
+      if (canSlideX && Math.abs(nx - position.x) > 0.001) {
+        nz = position.z;
+        ny = nyX;
+        veh.speed *= 0.65;
+      } else if (canSlideZ && Math.abs(nz - position.z) > 0.001) {
+        nx = position.x;
+        ny = nyZ;
+        veh.speed *= 0.65;
+      } else {
+        nx = position.x;
+        nz = position.z;
+        ny = getTerrainHeight ? getTerrainHeight(nx, nz) : veh.baseY;
+        veh.speed *= -0.12; // Gentle metallic bump-back instead of permanent freeze!
+        if (Math.abs(veh.speed) < 0.15) veh.speed = 0;
+      }
+    }
+
     const yaw = veh.mesh.rotation.y;
     const sinY = Math.sin(yaw);
     const cosY = Math.cos(yaw);
 
-    // Sample terrain 2.0m ahead/behind & 1.3m left/right for true terrain-following pitch & roll!
+    // Sample terrain ahead/behind & left/right for true terrain-following pitch & roll (clamped to prevent wild jitter!)
     let targetPitch = 0;
     let targetRoll = 0;
     if (getTerrainHeight) {
@@ -210,23 +247,25 @@ export class VehicleAndAirManager {
       const hBack = getTerrainHeight(nx + sinY * halfLength, nz + cosY * halfLength);
       const hRight = getTerrainHeight(nx + cosY * halfWidth, nz - sinY * halfWidth);
       const hLeft = getTerrainHeight(nx - cosY * halfWidth, nz + sinY * halfWidth);
-      targetPitch = Math.atan2(hFront - hBack, 2 * halfLength);
-      targetRoll = Math.atan2(hRight - hLeft, 2 * halfWidth);
-      ny = Math.max(ny - 0.12, (hFront + hBack + hRight + hLeft) * 0.25);
+      targetPitch = THREE.MathUtils.clamp(Math.atan2(hFront - hBack, 2 * halfLength), -0.34, 0.34);
+      targetRoll = THREE.MathUtils.clamp(Math.atan2(hRight - hLeft, 2 * halfWidth), -0.28, 0.28);
+      ny = Math.max(ny - 0.10, (hFront + hBack + hRight + hLeft) * 0.25);
     }
 
     const absSpd = Math.abs(veh.speed);
-    if (absSpd > 0.25) veh.suspPhase += dt * (4.5 + absSpd * 1.4);
-    const suspBob = absSpd > 0.25 ? Math.sin(veh.suspPhase) * 0.032 * Math.min(1, absSpd / 5) : 0;
+    if (absSpd > 0.25) veh.suspPhase += dt * (4.8 + absSpd * 1.35);
+    const suspBob = absSpd > 0.25 ? Math.sin(veh.suspPhase) * (veh.isJeep ? 0.036 : 0.026) * Math.min(1, absSpd / 5) : 0;
 
     veh.recoilPitch = THREE.MathUtils.lerp(veh.recoilPitch, 0, Math.min(1, dt * 6.5));
-    veh.pitch = THREE.MathUtils.lerp(veh.pitch, targetPitch + veh.recoilPitch, Math.min(1, dt * 8));
-    veh.roll = THREE.MathUtils.lerp(veh.roll, targetRoll - veh.turnVel * 0.045, Math.min(1, dt * 8));
+    // Subtle acceleration squat / brake nose-dive for tactile heavy-armor weight!
+    const accelPitch = THREE.MathUtils.clamp((veh.accelDelta || 0) * (veh.isJeep ? 0.008 : 0.012), -0.045, 0.045);
+    veh.pitch = THREE.MathUtils.lerp(veh.pitch, targetPitch + veh.recoilPitch + accelPitch, Math.min(1, dt * 8.5));
+    veh.roll = THREE.MathUtils.lerp(veh.roll, targetRoll - veh.turnVel * (veh.isJeep ? 0.065 : 0.038), Math.min(1, dt * 8.5));
 
     const step = Math.min(dt, 0.035);
-    veh.suspensionVelocity += ((ny - veh.suspensionY) * 92 - veh.suspensionVelocity * 15) * step;
+    veh.suspensionVelocity += ((ny - veh.suspensionY) * 85 - veh.suspensionVelocity * 16) * step;
     veh.suspensionY += veh.suspensionVelocity * step;
-    veh.mesh.position.set(nx, Math.max(ny - 0.18, veh.suspensionY) + suspBob, nz);
+    veh.mesh.position.set(nx, Math.max(ny - 0.14, veh.suspensionY) + suspBob, nz);
     veh.mesh.rotation.order = 'YXZ';
     veh.mesh.rotation.x = veh.pitch;
     veh.mesh.rotation.z = veh.roll;
@@ -285,10 +324,11 @@ export class VehicleAndAirManager {
     if (!veh || veh.destroyed) return;
     veh.playerOccupied = true;
 
-    const accel = veh.isJeep ? 12 : 4.6;
-    const brakeDecel = veh.isJeep ? 22.0 : 13.5;
-    const maxSpd = veh.isJeep ? 16.5 : 9.0;
-    const maxTurn = veh.isJeep ? 1.85 : 1.05;
+    const accel = veh.isJeep ? 14.5 : 7.8;
+    const brakeDecel = veh.isJeep ? 26.0 : 18.0;
+    const maxSpd = veh.isJeep ? 18.5 : 11.8;
+    const maxRev = veh.isJeep ? 8.5 : 6.2;
+    const maxTurn = veh.isJeep ? 2.05 : 1.38;
 
     let throttle = 0;
     if (keys['KeyW'] || keys['ArrowUp']) throttle += 1;
@@ -298,21 +338,31 @@ export class VehicleAndAirManager {
     if (keys['KeyA'] || keys['ArrowLeft']) steer += 1;
     if (keys['KeyD'] || keys['ArrowRight']) steer -= 1;
 
-    // Smooth inertia acceleration & heavy braking
-    if (throttle !== 0) {
+    const handbrake = Boolean(keys['Space']);
+    const prevSpeed = veh.speed;
+
+    // Smooth high-torque acceleration, crisp hill climbing & heavy track braking
+    if (handbrake) {
+      veh.speed *= Math.exp(-dt * 9.0);
+      if (Math.abs(veh.speed) < 0.08) veh.speed = 0;
+    } else if (throttle !== 0) {
       const opposing = throttle * veh.speed < -0.2;
       const grade = -Math.sin(veh.pitch) * throttle;
-      const rate = opposing ? brakeDecel : accel * THREE.MathUtils.clamp(1 + grade, 0.48, 1.25);
-      veh.speed = THREE.MathUtils.clamp(veh.speed + throttle * rate * dt, -maxSpd * 0.48, maxSpd);
+      const rate = opposing ? brakeDecel : accel * THREE.MathUtils.clamp(1 + grade * 0.65, 0.62, 1.3);
+      veh.speed = THREE.MathUtils.clamp(veh.speed + throttle * rate * dt, -maxRev, maxSpd);
     } else {
-      veh.speed *= Math.exp(-dt * (veh.isJeep ? 1.85 : 2.8));
-      if (Math.abs(veh.speed) < 0.04) veh.speed = 0;
+      veh.speed *= Math.exp(-dt * (veh.isJeep ? 2.1 : 3.2));
+      if (Math.abs(veh.speed) < 0.05) veh.speed = 0;
     }
+    veh.accelDelta = (veh.speed - prevSpeed) / Math.max(0.001, dt);
 
-    // Smooth turning inertia (tanks pivot in place slightly; jeeps steer proportionally to speed)
-    const steerScale = veh.isJeep ? Math.min(1, Math.abs(veh.speed) / 3.5) : 1 - 0.32 * Math.abs(veh.speed) / maxSpd;
-    const targetTurn = steer * maxTurn * steerScale * (veh.isJeep && veh.speed < 0 ? -1 : 1);
-    veh.turnVel = THREE.MathUtils.lerp(veh.turnVel, targetTurn, Math.min(1, dt * (veh.isJeep ? 7.5 : 4.5)));
+    // Responsive WWII tank neutral-steer (pivots cleanly at speed 0!) & agile jeep steering
+    const steerScale = veh.isJeep
+      ? (Math.abs(veh.speed) > 0.2 ? THREE.MathUtils.clamp(0.45 + Math.abs(veh.speed) / 4.5, 0.45, 1.0) : 0.25)
+      : (1.0 - 0.24 * Math.abs(veh.speed) / maxSpd);
+    const reverseFlip = veh.isJeep && veh.speed < -0.2 ? -1 : 1;
+    const targetTurn = steer * maxTurn * steerScale * reverseFlip;
+    veh.turnVel = THREE.MathUtils.lerp(veh.turnVel, targetTurn, Math.min(1, dt * (veh.isJeep ? 9.0 : 6.2)));
     const oldYaw = veh.mesh.rotation.y;
     veh.mesh.rotation.y += veh.turnVel * dt;
 
@@ -321,7 +371,7 @@ export class VehicleAndAirManager {
     const nx = veh.mesh.position.x + fwdX * veh.speed * dt;
     const nz = veh.mesh.position.z + fwdZ * veh.speed * dt;
 
-    veh.engineLoad = Math.max(Math.abs(throttle), Math.abs(steer) * 0.52);
+    veh.engineLoad = Math.max(Math.abs(throttle), Math.abs(steer) * 0.58);
     this._applyVehiclePhysicsPose(veh, dt, nx, nz, getTerrainHeight, oldYaw);
     this._slewVehicleTurret(veh, aimYaw, dt);
 
@@ -591,13 +641,13 @@ export class VehicleAndAirManager {
         nearestTurretTurn = v.turretTurnSpeed;
       }
 
-      // AI Tank Tactical Movement along patrol route with smooth acceleration & terrain pitch/roll!
+      // AI Tank Tactical Movement along patrol route with smooth obstacle avoidance & terrain pitch/roll!
       if (v.patrolRoute && v.patrolRoute.length >= 2) {
         const dest = v.patrolRoute[v.patrolIdx];
         const dx = dest.x - v.mesh.position.x;
         const dz = dest.z - v.mesh.position.z;
         const dist = Math.hypot(dx, dz);
-        if (dist < 2.6) {
+        if (dist < 3.0) {
           v.patrolIdx = (v.patrolIdx + 1) % v.patrolRoute.length;
           v.blockedTime = 0;
         } else {
@@ -605,17 +655,24 @@ export class VehicleAndAirManager {
           let diff = desiredYaw - v.mesh.rotation.y;
           while (diff > Math.PI) diff -= Math.PI * 2;
           while (diff < -Math.PI) diff += Math.PI * 2;
-          v.turnVel = THREE.MathUtils.clamp(diff * 1.6, -0.95, 0.95);
+
+          // If momentarily blocked, smoothly steer around obstacle instead of oscillating in place
+          const avoidSteer = v.blockedTime > 0.35 ? 0.85 : 0;
+          v.turnVel = THREE.MathUtils.clamp(diff * 1.85 + avoidSteer, -1.15, 1.15);
           const oldYaw = v.mesh.rotation.y;
           v.mesh.rotation.y += v.turnVel * dt;
 
-          const targetSpd = (v.isJeep ? 4.6 : 2.6) * Math.max(0, Math.cos(diff));
-          v.speed = THREE.MathUtils.lerp(v.speed, targetSpd, Math.min(1, dt * 2.5));
-          const nx = v.mesh.position.x - Math.sin(v.mesh.rotation.y) * v.speed * dt;
-          const nz = v.mesh.position.z - Math.cos(v.mesh.rotation.y) * v.speed * dt;
+          const cruiseSpd = v.isJeep ? 5.6 : 3.4;
+          const targetSpd = v.blockedTime > 0.45 ? -1.4 : cruiseSpd * Math.max(0.15, Math.cos(diff));
+          v.speed = THREE.MathUtils.lerp(v.speed, targetSpd, Math.min(1, dt * 3.2));
+          const prevX = v.mesh.position.x;
+          const prevZ = v.mesh.position.z;
+          const nx = prevX - Math.sin(v.mesh.rotation.y) * v.speed * dt;
+          const nz = prevZ - Math.cos(v.mesh.rotation.y) * v.speed * dt;
           this._applyVehiclePhysicsPose(v, dt, nx, nz, getTerrainHeight, oldYaw);
-          v.blockedTime = targetSpd > 0.5 && v.speed === 0 ? v.blockedTime + dt : 0;
-          if (v.blockedTime > 0.9) {
+          const moved = Math.hypot(v.mesh.position.x - prevX, v.mesh.position.z - prevZ);
+          v.blockedTime = (Math.abs(targetSpd) > 0.6 && moved < 0.015) ? v.blockedTime + dt : Math.max(0, v.blockedTime - dt * 2);
+          if (v.blockedTime > 1.2) {
             v.patrolIdx = (v.patrolIdx + 1) % v.patrolRoute.length;
             v.blockedTime = 0;
           }

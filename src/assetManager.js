@@ -12,12 +12,12 @@ function encodeAssetUrl(relPath) {
   return '/' + relPath.split('/').map((seg) => encodeURIComponent(seg)).join('/');
 }
 
-function downscaleTextureIfNeeded(tex, maxDim = 512, posterize = false) {
+function downscaleTextureIfNeeded(tex, maxDim = 512) {
   if (!tex || !tex.image || tex.userData?.downscaled) return;
   const img = tex.image;
   const w = img.width || img.videoWidth || 0;
   const h = img.height || img.videoHeight || 0;
-  if (!w || !h || (!posterize && w <= maxDim && h <= maxDim)) return;
+  if (!w || !h || (w <= maxDim && h <= maxDim)) return;
 
   try {
     const scale = Math.min(1, maxDim / Math.max(w, h));
@@ -28,29 +28,6 @@ function downscaleTextureIfNeeded(tex, maxDim = 512, posterize = false) {
     canvas.height = nh;
     const ctx = canvas.getContext('2d');
     ctx.drawImage(img, 0, 0, nw, nh);
-    if (posterize) {
-      const pixels = ctx.getImageData(0, 0, nw, nh);
-      const palette = [0x202329,0x414747,0x747b78,0xb1b8af,0xe1e6dc,0x443428,0x74583c,0xa58158,0x505c38,0x81865a,0xbba08b,0x875144];
-      const rgb = palette.map(v => [v >> 16, (v >> 8) & 255, v & 255]);
-      const lookup = new Map();
-      const data = pixels.data;
-      for (let i=0; i<data.length; i+=4) {
-        const key = ((data[i] >> 4) << 8) | ((data[i+1] >> 4) << 4) | (data[i+2] >> 4);
-        let color = lookup.get(key);
-        if (!color) {
-          const luma = data[i]*0.3 + data[i+1]*0.59 + data[i+2]*0.11;
-          let best = Infinity;
-          for (const entry of rgb) {
-            let cost = 0;
-            for (let c=0;c<3;c++) cost += (luma+(data[i+c]-luma)*1.12-entry[c])**2;
-            if (cost < best) {best=cost; color=entry;}
-          }
-          lookup.set(key,color);
-        }
-        data[i]=color[0]; data[i+1]=color[1]; data[i+2]=color[2];
-      }
-      ctx.putImageData(pixels,0,0);
-    }
     tex.image = canvas;
     tex.needsUpdate = true;
     tex.userData = { ...(tex.userData || {}), downscaled: true };
@@ -81,7 +58,7 @@ function stylizeLowPolyMaterial(mat, maxTexDim = 512, isWeapon = false, meshName
   // Ensure crisp sRGB color space on all diffuse textures
   if (stdMat.map) {
     stdMat.map.colorSpace = THREE.SRGBColorSpace;
-    downscaleTextureIfNeeded(stdMat.map, maxTexDim, true);
+    downscaleTextureIfNeeded(stdMat.map, maxTexDim);
   }
   stdMat.normalMap = null;
   stdMat.bumpMap = null;
@@ -209,23 +186,39 @@ export class AssetManager {
 
     const url = encodeAssetUrl(spec.path);
     const promise = new Promise((resolve) => {
-      this.gltfLoader.load(
-        url,
-        (gltf) => {
-          const entry = this._normalizeLoadedGLTF(key, spec, gltf);
-          this.cache.set(key, entry);
-          this.inFlight.delete(key);
-          resolve(entry);
-        },
-        undefined,
-        () => {
-          this.failedKeys.add(key);
-          const fallback = this._createProceduralFallback(key, spec);
-          this.cache.set(key, fallback);
-          this.inFlight.delete(key);
-          resolve(fallback);
-        }
-      );
+      let settled = false;
+      const finish = (entry) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        this.cache.set(key, entry);
+        this.inFlight.delete(key);
+        resolve(entry);
+      };
+      const failFallback = () => {
+        this.failedKeys.add(key);
+        finish(this._createProceduralFallback(key, spec));
+      };
+      const timer = setTimeout(failFallback, 14000);
+
+      try {
+        this.gltfLoader.load(
+          url,
+          (gltf) => {
+            try {
+              finish(this._normalizeLoadedGLTF(key, spec, gltf));
+            } catch (err) {
+              console.warn(`[AssetManager] Normalize fallback for ${key}:`, err);
+              failFallback();
+            }
+          },
+          undefined,
+          () => failFallback()
+        );
+      } catch (err) {
+        console.warn(`[AssetManager] Load fallback for ${key}:`, err);
+        failFallback();
+      }
     });
 
     this.inFlight.set(key, promise);

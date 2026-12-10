@@ -147,22 +147,29 @@ export class WasmPhysicsEngine {
     };
   }
 
-  isVehiclePathBlocked(x, y, z, yaw, halfWidth, halfLength, height, ignore, oldX, oldZ, oldYaw) {
+  isVehiclePathBlocked(x, y, z, yaw, halfWidth, halfLength, height, ignore, oldX, oldZ, oldYaw, isTrackedTank = false) {
     const sin = Math.sin(yaw), cos = Math.cos(yaw);
     const oldSin = Math.sin(oldYaw), oldCos = Math.cos(oldYaw);
+    // Slightly inset vehicle footprint (0.86x) so armor glides cleanly through roads & doorways
+    const hw = halfWidth * 0.86;
+    const hl = halfLength * 0.86;
+    // Tracked WWII tanks crush/roll over low battlefield clutter (< 0.85m high like sandbags/crates)
+    const stepClearance = isTrackedTank ? 0.85 : 0.42;
     const overlaps = (dx, dz, bx, bz, s, c) => {
       const ac = Math.abs(c), as = Math.abs(s);
-      return Math.abs(dx) < bx + ac * halfWidth + as * halfLength &&
-        Math.abs(dz) < bz + as * halfWidth + ac * halfLength &&
-        Math.abs(dx * c - dz * s) < halfWidth + ac * bx + as * bz &&
-        Math.abs(dx * s + dz * c) < halfLength + as * bx + ac * bz;
+      return Math.abs(dx) < bx + ac * hw + as * hl &&
+        Math.abs(dz) < bz + as * hw + ac * hl &&
+        Math.abs(dx * c - dz * s) < hw + ac * bx + as * bz &&
+        Math.abs(dx * s + dz * c) < hl + as * bx + ac * bz;
     };
     for (let i = 0; i < this.colliderCount; i++) {
       if (i === ignore) continue;
       const b = AABB_F32 + i * AABB_STRIDE;
       const f = this.f32;
-      if (!f[b + 6] || f[b + 4] <= y + 0.23 || f[b + 1] >= y + height) continue;
+      if (!f[b + 6] || f[b + 4] <= y + stepClearance || f[b + 1] >= y + height) continue;
       const bx = (f[b + 3] - f[b]) * 0.5, bz = (f[b + 5] - f[b + 2]) * 0.5;
+      // Tanks can push past small thin posts/props (< 0.55m wide)
+      if (isTrackedTank && bx < 0.45 && bz < 0.45 && this.colliderMeta[i]?.type !== 'border') continue;
       const cx = f[b] + bx, cz = f[b + 2] + bz;
       if (overlaps(x - cx, z - cz, bx, bz, sin, cos) &&
           !overlaps(oldX - cx, oldZ - cz, bx, bz, oldSin, oldCos)) return true;

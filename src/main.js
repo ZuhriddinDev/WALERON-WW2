@@ -334,67 +334,73 @@ class WaleronWW2Game {
     const chTitle = `CH.${String(ch.id).padStart(2, '0')} • ${this.i18n.pick(ch.title)}`;
     this.hud.showLoading(chTitle, this.i18n.pick(ch.briefing));
 
-    const assets = ch.id > 1 ? [...new Set([...ch.assets, 'map_jerrycan', 'map_old_ammo_case'])] : ch.assets;
-    await this.assetManager.loadBatch(assets, (pct) => {
-      this.hud.updateLoadingProgress(pct);
-    });
+    try {
+      const assets = ch.id > 1 ? [...new Set([...ch.assets, 'map_jerrycan', 'map_old_ammo_case'])] : ch.assets;
+      await this.assetManager.loadBatch(assets, (pct) => {
+        this.hud.updateLoadingProgress(pct);
+      });
 
-    this.weapons.clearWorldFX();
-    this._clearExplosionsAndDebris();
-    this._applyChapterAtmosphere(ch);
+      this.weapons.clearWorldFX();
+      this._clearExplosionsAndDebris();
+      this._applyChapterAtmosphere(ch);
 
-    const spawnInfo = this.mapBuilder.buildChapter(ch);
+      const spawnInfo = this.mapBuilder.buildChapter(ch);
 
-    this.player.pos.copy(spawnInfo.playerSpawn);
-    this.player.velY = 0;
-    this.player.yaw = 0;
-    this.player.pitch = 0;
-    this.player.hp = 100;
-    this.player.timeSinceHit = 99;
-    this.player.heartbeatAccum = 0;
-    this.player.stamina = 100;
-    this.player.crouching = false;
-    this.player.dead = false;
-    this.player.respawnTimer = 0;
-    this.player.invulnTimer = 0;
-    this.player.shake = 0;
-    this.hud.updateBloodVignette(1.0, 0);
+      this.player.pos.copy(spawnInfo.playerSpawn);
+      this.player.velY = 0;
+      this.player.yaw = 0;
+      this.player.pitch = 0;
+      this.player.hp = 100;
+      this.player.timeSinceHit = 99;
+      this.player.heartbeatAccum = 0;
+      this.player.stamina = 100;
+      this.player.crouching = false;
+      this.player.dead = false;
+      this.player.respawnTimer = 0;
+      this.player.invulnTimer = 0;
+      this.player.shake = 0;
+      this.hud.updateBloodVignette(1.0, 0);
 
-    this.flashlightOn = ch.id === 6 || ch.id === 13;
-    this.flashlight.intensity = this.flashlightOn ? 4.5 : 0;
+      this.flashlightOn = ch.id === 6 || ch.id === 13;
+      this.flashlight.intensity = this.flashlightOn ? 4.5 : 0;
 
-    this.weapons.setVisible(true);
-    this.weapons.equipLoadout(
-      ch.primaryWeapon,
-      ch.secondaryWeapon,
-      ch.extraPrimaries || [],
-      ch.id === 1 ? 5 : 3,
-      ch.id === 1 ? 4 : 2
-    );
+      this.weapons.setVisible(true);
+      this.weapons.equipLoadout(
+        ch.primaryWeapon,
+        ch.secondaryWeapon,
+        ch.extraPrimaries || [],
+        ch.id === 1 ? 5 : 3,
+        ch.id === 1 ? 4 : 2
+      );
 
-    this.mission.waypoint.copy(spawnInfo.objectivePos);
-    this.front = new FrontSectors(this,spawnInfo.playerSpawn,spawnInfo.objectivePos);
-    this.mission.poligonTargetsHit = 0;
-    this.mission.objectiveActionDone = false;
-    this.mission.bunkerStage = 'BREACH';
-    this.mission.bunkerTimer = null;
-    this.mission.c4BeepAccum = 0;
+      this.mission.waypoint.copy(spawnInfo.objectivePos);
+      this.front = ch.id > 1 ? new FrontSectors(this, spawnInfo.playerSpawn, spawnInfo.objectivePos) : null;
+      this.mission.poligonTargetsHit = 0;
+      this.mission.objectiveActionDone = false;
+      this.mission.bunkerStage = 'BREACH';
+      this.mission.bunkerTimer = null;
+      this.mission.c4BeepAccum = 0;
 
-    this.hud.updateCountdown(null);
-    this.hud.setGrenadeWarning(false);
-    this.hud.hideLoading();
-    this.hud.showInGameHUD();
-    this._refreshObjectiveHeader();
-    this.hud.revealObjectiveFor(5.0);
+      this.hud.updateCountdown(null);
+      this.hud.setGrenadeWarning(false);
+      this.hud.hideLoading();
+      this.hud.showInGameHUD();
+      this._refreshObjectiveHeader();
+      this.hud.revealObjectiveFor(5.0);
 
-    this.state = 'PLAYING';
-    this._requestPointerLock();
+      this.state = 'PLAYING';
+      this._requestPointerLock();
 
-    setTimeout(() => {
-      if (this.state === 'PLAYING' && this.currentChapter.id === ch.id) {
-        this.hud.showRadio(`HQ • ${ch.year}`, this.i18n.pick(ch.radioIntro), 8.0);
-      }
-    }, 350);
+      setTimeout(() => {
+        if (this.state === 'PLAYING' && this.currentChapter.id === ch.id) {
+          this.hud.showRadio(`HQ • ${ch.year}`, this.i18n.pick(ch.radioIntro), 8.0);
+        }
+      }, 350);
+    } catch (err) {
+      console.error('[WALERON] Chapter launch error:', err);
+      this.hud.hideLoading();
+      this.returnToMainMenu();
+    }
   }
 
   returnToMainMenu() {
@@ -656,6 +662,9 @@ class WaleronWW2Game {
       this.player.pos.y = this.mapBuilder.getTerrainHeight(this.player.pos.x, this.player.pos.z);
       this.activeVehicle = null;
       this.controlMode = 'FOOT';
+      this.camera.position.set(0, 0, 0);
+      this.camera.fov = this.weapons.baseFov;
+      this.camera.updateProjectionMatrix();
       this.weapons.setVisible(true);
       this.hud.setVehicleModeBanner(null);
       this.audio.playBoltCycle();
@@ -713,6 +722,9 @@ class WaleronWW2Game {
       if (nearVeh.kind === 'vehicle') {
         this.controlMode = 'VEHICLE';
         this.activeVehicle = nearVeh.ref;
+        this.activeVehicle.playerOccupied = true;
+        this.player.yaw = nearVeh.ref.mesh.rotation.y;
+        this.player.pitch = -0.06;
         this.weapons.setVisible(false);
         this.hud.setVehicleModeBanner('vehicle');
         this.audio.playBoltCycle();
@@ -833,7 +845,7 @@ class WaleronWW2Game {
 
   _completeChapter() {
     if (this.state !== 'PLAYING') return;
-    localStorage.removeItem(this.front.key);
+    if (this.front?.key) localStorage.removeItem(this.front.key);
     const nextId = Math.min(13, this.currentChapter.id + 1);
     this.hud.unlockChapter(nextId);
 
@@ -1135,7 +1147,7 @@ class WaleronWW2Game {
       return { horizSpeed: 0, sprinting: false };
     }
 
-    // MODE A: DRIVING WWII TANK OR JEEP
+    // MODE A: DRIVING WWII TANK OR JEEP (Battlefield Commander Chase Camera + RMB Gunner Optics Zoom!)
     if (this.controlMode === 'VEHICLE' && this.activeVehicle?.destroyed) this._tryInteract();
     if (this.controlMode === 'VEHICLE' && this.activeVehicle) {
       this.vehicles.drivePlayerVehicle(
@@ -1149,11 +1161,29 @@ class WaleronWW2Game {
         (s, d, c) => this.weapons.spawnExternalTracer(s, d, c)
       );
       this.player.pos.copy(this.activeVehicle.mesh.position);
-      const camH = this.activeVehicle.dimensions.y + (this.activeVehicle.isJeep ? 0.38 : 0.48);
-      this.yawObject.position.set(this.player.pos.x + shakeX, this.player.pos.y + camH + shakeY, this.player.pos.z);
+      const isJeep = this.activeVehicle.isJeep;
+      const gunnerZoom = Boolean(this.weapons.isAds);
+      const targetFov = gunnerZoom ? (isJeep ? 48 : 38) : this.weapons.baseFov;
+      if (Math.abs(this.camera.fov - targetFov) > 0.08) {
+        this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, Math.min(1, dt * 11));
+        this.camera.updateProjectionMatrix();
+      }
+      // Smooth third-person chase camera behind & above tank (or forward turret optics on RMB!)
+      const chaseBack = gunnerZoom ? 0.0 : (isJeep ? 4.8 : 7.4);
+      const chaseUp = gunnerZoom
+        ? this.activeVehicle.dimensions.y + (isJeep ? 0.35 : 0.45)
+        : this.activeVehicle.dimensions.y + (isJeep ? 1.55 : 2.15);
+      const desiredCamX = this.player.pos.x + Math.sin(this.player.yaw) * chaseBack;
+      const desiredCamZ = this.player.pos.z + Math.cos(this.player.yaw) * chaseBack;
+      const camGround = this.mapBuilder.getTerrainHeight(desiredCamX, desiredCamZ);
+      const desiredCamY = Math.max(camGround + 1.1, this.player.pos.y + chaseUp);
+      const camLerp = Math.min(1, dt * 12);
+      this.yawObject.position.x = THREE.MathUtils.lerp(this.yawObject.position.x, desiredCamX, camLerp) + shakeX;
+      this.yawObject.position.y = THREE.MathUtils.lerp(this.yawObject.position.y, desiredCamY, camLerp) + shakeY;
+      this.yawObject.position.z = THREE.MathUtils.lerp(this.yawObject.position.z, desiredCamZ, camLerp);
       this.yawObject.rotation.y = this.player.yaw;
-      this.pitchObject.rotation.x = this.player.pitch;
-      return { horizSpeed: 0, sprinting: false };
+      this.pitchObject.rotation.x = THREE.MathUtils.clamp(this.player.pitch, -0.32, 0.42);
+      return { horizSpeed: Math.abs(this.activeVehicle.speed), sprinting: false };
     }
 
     // MODE B: OPERATING MOUNTED HEAVY MG OR FIELD ARTILLERY (Positioned BEHIND gun shield + RMB Zoom!)
