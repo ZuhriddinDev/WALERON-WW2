@@ -1391,13 +1391,6 @@ class WaleronWW2Game {
       this.fpsFrames = 0;
       this.fpsAccum = 0;
       this.hud.updateTelemetry(this.currentFps);
-      if (this.state === 'PLAYING' && this.hud.updateSquadStatus) {
-        this.hud.updateSquadStatus(
-          this.soldiers.getAliveAllyCount(),
-          this.soldiers._reinforceManualCd,
-          this.currentChapter.id > 1
-        );
-      }
     }
 
     if (this.skyDome) {

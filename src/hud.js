@@ -66,9 +66,6 @@ export class TacticalHUD {
     this.radarCtx = this.elRadar.getContext('2d');
     this.elFps = document.getElementById('hud-fps');
     this.elWasm = document.getElementById('hud-wasm');
-    this.elSquadStrip = document.getElementById('hud-squad-strip');
-    this.elSquadCount = document.getElementById('hud-squad-count');
-    this.elReinforceStatus = document.getElementById('hud-reinforce-status');
     this.elChLabel = document.getElementById('hud-chapter-label');
     this.elObjText = document.getElementById('hud-obj-text');
     this.elTopCenter = document.querySelector('.hud-top-center');
@@ -691,32 +688,6 @@ export class TacticalHUD {
   updateTelemetry(fps) {
     this.elFps.textContent = `${fps} FPS`;
     this.elWasm.textContent = this.wasm.mode;
-  }
-
-  updateSquadStatus(aliveAllies, cooldownSec, isCombatChapter) {
-    if (!this.elSquadStrip) return;
-    if (!isCombatChapter) {
-      this.elSquadStrip.classList.add('hidden');
-      return;
-    }
-    this.elSquadStrip.classList.remove('hidden');
-    const lang = this.i18n.lang;
-    const sqLbl = lang === 'RU' ? 'ОТРЯД' : lang === 'EN' ? 'SQUAD' : 'OTRYAD';
-    this.elSquadCount.textContent = `${sqLbl}: ${aliveAllies}`;
-    if (cooldownSec > 0.5) {
-      const cdLbl = lang === 'RU' ? 'ПОДКРЕП.' : lang === 'EN' ? 'BACKUP' : 'ZAXIRA';
-      this.elReinforceStatus.textContent = `${cdLbl}: ${Math.ceil(cooldownSec)}s`;
-      this.elReinforceStatus.className = 'squad-cd';
-    } else {
-      const readyLbl =
-        lang === 'RU'
-          ? '[B] ПОДКРЕПЛЕНИЕ'
-          : lang === 'EN'
-          ? '[B] CALL BACKUP'
-          : '[B] ZAXIRA TAYYOR';
-      this.elReinforceStatus.textContent = readyLbl;
-      this.elReinforceStatus.className = 'squad-ready';
-    }
   }
 
   drawRadar(playerPos, playerYaw, allies, enemies, waypointPos) {
