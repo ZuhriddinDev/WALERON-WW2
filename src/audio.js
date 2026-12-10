@@ -42,6 +42,19 @@ export class WW2AudioEngine {
       this.sfxGain = this.ctx.createGain();
       this.sfxGain.gain.value = this.sfxVolume;
       this.sfxGain.connect(this.master);
+      this.roomReverb = this.ctx.createConvolver();
+      const rate = this.ctx.sampleRate;
+      const impulse = this.ctx.createBuffer(2, Math.floor(rate * 1.25), rate);
+      for (let channel = 0; channel < 2; channel++) {
+        const samples = impulse.getChannelData(channel);
+        for (let i = Math.floor(rate*0.022); i < samples.length; i++) {
+          samples[i] = (Math.random()*2-1) * Math.exp(-6*i/samples.length);
+        }
+      }
+      this.roomReverb.buffer = impulse;
+      const reflections = this.ctx.createGain();
+      reflections.gain.value = 0.65;
+      this.roomReverb.connect(reflections).connect(this.sfxGain);
 
       this.ambGain = this.ctx.createGain();
       this.ambGain.gain.value = this.ambVolume;
@@ -98,6 +111,7 @@ export class WW2AudioEngine {
 
     src.connect(filt);
     filt.connect(gain);
+    if (this.sendShotToRoom) gain.connect(this.roomReverb);
     gain.connect(bus === 'amb' ? this.ambGain : this.sfxGain);
     src.start(now);
     src.stop(now + duration + 0.03);
@@ -115,6 +129,7 @@ export class WW2AudioEngine {
     gain.gain.setValueAtTime(peakGain, now);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     osc.connect(gain);
+    if (this.sendShotToRoom) gain.connect(this.roomReverb);
     gain.connect(bus === 'amb' ? this.ambGain : this.sfxGain);
     osc.start(now);
     osc.stop(now + duration + 0.02);
@@ -123,6 +138,7 @@ export class WW2AudioEngine {
   // Punchy 4-Layer WWII Gunfire: Sub-Bass Chest Thump + Supersonic Crack + Mechanical Snap + Outdoor Echo Tail!
   playGunshot(weaponClass = 'rifle', distance = 0) {
     if (!this.ensureInit()) return;
+    this.sendShotToRoom = this.indoors;
     const att = Math.max(0.06, 1 / (1 + distance * 0.032));
 
     if (weaponClass === 'at_rifle') {
@@ -151,6 +167,7 @@ export class WW2AudioEngine {
       this._noiseBurst(0.15, 'bandpass', 2150, 1.0, 0.48 * att, 0.001);
       if (distance < 25) this._noiseBurst(0.18, 'lowpass', 640, 0.7, 0.09 * att, 0.01, 0.08);
     }
+    this.sendShotToRoom = false;
   }
 
   playHeartbeat() {
@@ -206,7 +223,7 @@ export class WW2AudioEngine {
   }
 
   // Spatialized Armored Vehicles & Tanks Audio: Diesel Engine Rumble + Metallic Track Clatter + Turret Whirr!
-  updateSpatialVehicleAudio(dt, nearestDist = Infinity, speedRatio = 0, turretTurnSpeed = 0) {
+  updateSpatialVehicleAudio(dt, nearestDist = Infinity, speedRatio = 0, turretTurnSpeed = 0, load = 0, tracked = true) {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const active = nearestDist < 85;
     if (active && !this._tankNodes) {
@@ -225,27 +242,42 @@ export class WW2AudioEngine {
       osc1.connect(filt);
       osc2.connect(filt);
       filt.connect(gain);
-      gain.connect(this.ambGain);
+      gain.connect(this.sfxGain);
+      const exhaust = this.ctx.createBufferSource();
+      exhaust.buffer = this.noiseBuffer;
+      exhaust.loop = true;
+      const exhaustFilter = this.ctx.createBiquadFilter();
+      exhaustFilter.type = 'bandpass';
+      exhaustFilter.Q.value = 0.7;
+      const exhaustGain = this.ctx.createGain();
+      exhaustGain.gain.value = 0;
+      exhaust.connect(exhaustFilter).connect(exhaustGain).connect(gain);
+      exhaust.start(now);
       osc1.start(now);
       osc2.start(now);
-      this._tankNodes = { osc1, osc2, filt, gain };
+      this._tankNodes = { osc1, osc2, filt, gain, exhaustFilter, exhaustGain };
     }
 
     if (this._tankNodes) {
       const now = this.ctx.currentTime;
       const att = active ? Math.max(0, 1 / (1 + nearestDist * 0.065)) : 0;
-      const rev = Math.min(1, Math.abs(speedRatio));
-      this._tankNodes.osc1.frequency.setTargetAtTime(40 + rev * 34, now, 0.08);
-      this._tankNodes.osc2.frequency.setTargetAtTime(61 + rev * 48, now, 0.08);
-      this._tankNodes.filt.frequency.setTargetAtTime(150 + rev * 210, now, 0.08);
-      this._tankNodes.gain.gain.setTargetAtTime(att * (0.08 + rev * 0.14), now, 0.08);
+      const travel = Math.min(1, Math.abs(speedRatio));
+      const rev = Math.min(1, travel * 0.66 + load * 0.44);
+      const base = tracked ? 35 : 51;
+      this._tankNodes.osc1.frequency.setTargetAtTime(base + rev * 46, now, 0.12);
+      this._tankNodes.osc2.frequency.setTargetAtTime(base * 1.5 + rev * 67, now, 0.12);
+      this._tankNodes.filt.frequency.setTargetAtTime(145 + rev * 230, now, 0.1);
+      this._tankNodes.gain.gain.setTargetAtTime(att * (0.15 + rev * 0.14), now, 0.09);
+      this._tankNodes.exhaustFilter.frequency.setTargetAtTime(95 + rev * 175, now, 0.12);
+      this._tankNodes.exhaustGain.gain.setTargetAtTime(0.14 + rev * 0.48, now, 0.1);
 
       // Rhythmic heavy metallic track clatter while tank is rolling
-      if (att > 0.12 && rev > 0.08) {
-        this._trackClatterAccum += dt * (4.5 + rev * 8.5);
+      if (tracked && att > 0.12 && travel > 0.035) {
+        this._trackClatterAccum += dt * (3.5 + travel * 14);
         if (this._trackClatterAccum >= 1.0) {
           this._trackClatterAccum = 0;
-          this._noiseBurst(0.045, 'bandpass', 1450, 2.2, 0.14 * att * rev, 0.002, 0, 'amb');
+          this._noiseBurst(0.07, 'bandpass', 540, 1.3, att * (0.035 + travel * 0.13), 0.002);
+          this._noiseBurst(0.035, 'bandpass', 1750, 2.2, att * (0.018 + travel * 0.07), 0.002);
         }
       }
       // Subtle hydraulic turret whirr when slewing turret

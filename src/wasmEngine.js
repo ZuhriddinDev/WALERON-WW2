@@ -147,6 +147,29 @@ export class WasmPhysicsEngine {
     };
   }
 
+  isVehiclePathBlocked(x, y, z, yaw, halfWidth, halfLength, height, ignore, oldX, oldZ, oldYaw) {
+    const sin = Math.sin(yaw), cos = Math.cos(yaw);
+    const oldSin = Math.sin(oldYaw), oldCos = Math.cos(oldYaw);
+    const overlaps = (dx, dz, bx, bz, s, c) => {
+      const ac = Math.abs(c), as = Math.abs(s);
+      return Math.abs(dx) < bx + ac * halfWidth + as * halfLength &&
+        Math.abs(dz) < bz + as * halfWidth + ac * halfLength &&
+        Math.abs(dx * c - dz * s) < halfWidth + ac * bx + as * bz &&
+        Math.abs(dx * s + dz * c) < halfLength + as * bx + ac * bz;
+    };
+    for (let i = 0; i < this.colliderCount; i++) {
+      if (i === ignore) continue;
+      const b = AABB_F32 + i * AABB_STRIDE;
+      const f = this.f32;
+      if (!f[b + 6] || f[b + 4] <= y + 0.23 || f[b + 1] >= y + height) continue;
+      const bx = (f[b + 3] - f[b]) * 0.5, bz = (f[b + 5] - f[b + 2]) * 0.5;
+      const cx = f[b] + bx, cz = f[b + 2] + bz;
+      if (overlaps(x - cx, z - cz, bx, bz, sin, cos) &&
+          !overlaps(oldX - cx, oldZ - cz, bx, bz, oldSin, oldCos)) return true;
+    }
+    return false;
+  }
+
   raycastWorld(ox, oy, oz, dx, dy, dz, maxDist = 350) {
     if (!this.ready || this.colliderCount === 0) return null;
     const idx = this.exports.raycastAABBs(ox, oy, oz, dx, dy, dz, maxDist, this.colliderCount);

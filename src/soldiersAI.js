@@ -205,6 +205,7 @@ export class SoldiersAIManager {
     // Fallback safely if a specific model wasn't in chapter batch
     const cloned =
       this.assetManager.cloneAsset(assetKey) ||
+      this.assetManager.cloneAsset(faction === 'allied' ? 'soldier_allied_infantry' : 'soldier_axis_infantry') ||
       this.assetManager.cloneAsset(faction === 'allied' ? 'soldier_allied_classic' : 'soldier_axis_classic');
     if (!cloned) return null;
 
@@ -257,15 +258,6 @@ export class SoldiersAIManager {
       weaponRig.quaternion.copy(_tmpQ1).invert();
       weaponRig.position.set(0, 0, 0);
 
-      if (wpnClone) {
-        const gun = wpnClone.object;
-        gun.scale.setScalar(0.94);
-        // Normalized weapons point muzzle toward -Z; rotate Y by PI so muzzle points +Z (forward)
-        gun.rotation.set(0, Math.PI, 0);
-        // Place grip/receiver right in RightHand palm so forend extends straight through LeftHand!
-        gun.position.set(0, 0.025, isPistol ? 0.07 : 0.17);
-        weaponRig.add(gun);
-      }
       bones.rightHand.add(weaponRig);
 
       // 4. Save clean combat pose basis for all animated bones (legs, spine, arms, hips)
@@ -278,8 +270,20 @@ export class SoldiersAIManager {
         new THREE.OctahedronGeometry(0.11, 0),
         new THREE.MeshBasicMaterial({ color: classDef.isFlamer ? 0xff7b1c : 0xffe07a, transparent: true, opacity: 0 })
       );
-      muzzleFlash.position.set(0, 0.05, isPistol ? 0.28 : 0.66);
+      muzzleFlash.position.set(0, 0.025 + (wpnClone?.dimensions.y ?? 0) * 0.23,
+        (isPistol ? 0.07 : 0.17) + (wpnClone?.dimensions.z ?? 0) * 0.5);
       weaponRig.add(muzzleFlash);
+    }
+
+    if (wpnClone) {
+      // The character faces +Z. Its hand mount faces -Z in weapon-local coordinates.
+      const mount = new THREE.Group();
+      mount.rotation.y = Math.PI;
+      mount.position.set(0, hasArmBones ? 0.025 : 0, hasArmBones ? (isPistol ? 0.07 : 0.17) : 0.14);
+      mount.add(wpnClone.object);
+      weaponRig.add(mount);
+      mount.add(muzzleFlash);
+      muzzleFlash.position.set(0, wpnClone.dimensions.y * 0.23, -wpnClone.dimensions.z * 0.5);
     } else {
       // Full Shoulder-to-Hand 2-Handed Combat Arm Rig for static (0-bone) soldier models
       weaponRig.position.set(0.05, isBoss ? 1.38 : 1.27, 0.34);
@@ -306,21 +310,15 @@ export class SoldiersAIManager {
       lHand.position.set(-0.015, -0.048, 0.21);
 
       weaponRig.add(rUpper, rFore, rHand, lUpper, lFore, lHand);
-      if (wpnClone) {
-        const gun = wpnClone.object;
-        gun.scale.setScalar(0.90);
-        gun.position.set(0, 0, 0.14);
-        gun.rotation.y = Math.PI;
-        weaponRig.add(gun);
-      }
       group.add(weaponRig);
 
       muzzleFlash = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.11, 0),
         new THREE.MeshBasicMaterial({ color: classDef.isFlamer ? 0xff7b1c : 0xffe07a, transparent: true, opacity: 0 })
       );
-      muzzleFlash.position.set(0.06, 1.28, 0.92);
-      group.add(muzzleFlash);
+      muzzleFlash.position.set(0, (wpnClone?.dimensions.y ?? 0) * 0.23,
+        0.14 + (wpnClone?.dimensions.z ?? 0) * 0.5);
+      weaponRig.add(muzzleFlash);
     }
 
     // Move soldier group to final battlefield spawn coordinates AFTER bone posing & weapon mount
@@ -919,14 +917,14 @@ export class SoldiersAIManager {
 
                   if (spawnTracerFn) {
                     this._tmpNozzle.set(eyeAx, eyeAy - 0.16, eyeAz);
-                    spawnTracerFn(this._tmpNozzle, this._tmpShot, isEnemySide ? 0xff7b32 : 0xffe28a);
+                    spawnTracerFn(this._tmpNozzle, this._tmpShot, isEnemySide ? 0xff7b32 : 0xffe28a, isEnemySide);
                   }
 
                   const hitChance = Math.max(0.10, (u.role === 'sniper' ? 0.58 : isMGNest ? 0.34 : 0.42) - dist * 0.004);
                   if (Math.random() < hitChance) {
                     const dmg = isMGNest ? 8 : (u.classDef.dmg || 11);
                     if (targetUnit) this.damageUnit(targetUnit, dmg);
-                    else if (isEnemySide && onPlayerHit) onPlayerHit(dmg);
+                    else if (isEnemySide && onPlayerHit) onPlayerHit(dmg, u.position);
                   }
                 }
               }

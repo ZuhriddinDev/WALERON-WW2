@@ -34,21 +34,27 @@ export class WW2MapBuilder {
     this.fireColumns = [];
     this.searchlights = [];
     this.craters = [];
+    this.explosives = [];
+    this.terrainMesh = null;
+    this.groundDetail = null;
     this.pointLightCount = 0;
     this.bunkerComplexGroup = null;
     this.bunkerCenter = new THREE.Vector3(0, 2, -80);
   }
 
   clear() {
-    while (this.mapGroup.children.length > 0) {
-      const ch = this.mapGroup.children.pop();
-      this.mapGroup.remove(ch);
+    if (this.terrainMesh) {
+      this.terrainMesh.geometry.dispose();
+      this.terrainMesh.material.dispose();
+      this.terrainMesh = null;
     }
+    this.mapGroup.clear();
     this.interactables.length = 0;
     this.shootingTargets.length = 0;
     this.fireColumns.length = 0;
     this.searchlights.length = 0;
     this.craters.length = 0;
+    this.explosives.length = 0;
     this.pointLightCount = 0;
     this.bunkerComplexGroup = null;
   }
@@ -99,21 +105,30 @@ export class WW2MapBuilder {
       // Gradual combat slope climbing toward Ridge 240 at z = -110
       const climb = THREE.MathUtils.clamp((95 - z) / 205, 0, 1);
       const hill = climb * 15.5 + Math.sin(x * 0.04) * 1.2 * (1 - Math.exp(-Math.abs(x) * 0.04));
-      return hill + rimLift * 0.5;
+      return hill + rimLift * 0.5 + this._craterHeight(x, z);
     }
 
     if (theme === 'trenches') {
-      // Carved zig-zag trench lines at z = 65, z = 10, z = -45 and connecting communication trench x = -8..8
-      let h = Math.sin(x * 0.04) * Math.cos(z * 0.04) * 0.8 + rimLift;
-      const inCrossTrench =
-        Math.abs(z - 65 - Math.sin(x * 0.18) * 3) < 2.4 ||
-        Math.abs(z - 10 - Math.sin(x * 0.18) * 3) < 2.4 ||
-        Math.abs(z + 45 - Math.sin(x * 0.18) * 3) < 2.4;
-      const inCommTrench = Math.abs(x - Math.sin(z * 0.12) * 5) < 2.2 && z > -55 && z < 75;
-      if ((inCrossTrench && Math.abs(x) < 75) || inCommTrench) {
-        h = -1.15;
+      if (this.terrainMesh) {
+        const { widthSegments: segments } = this.terrainMesh.geometry.parameters;
+        const vertices = this.terrainMesh.geometry.attributes.position;
+        const gx = THREE.MathUtils.clamp((x + half) * segments / ch.mapSize, 0, segments);
+        const gz = THREE.MathUtils.clamp((z + half) * segments / ch.mapSize, 0, segments);
+        const ix = Math.min(segments - 1, Math.floor(gx));
+        const iz = Math.min(segments - 1, Math.floor(gz));
+        const u = gx - ix, v = gz - iz;
+        const i = iz * (segments + 1) + ix;
+        const a = vertices.getY(i), b = vertices.getY(i + 1);
+        const c = vertices.getY(i + segments + 1), d = vertices.getY(i + segments + 2);
+        return u + v <= 1 ? a + (b - a) * u + (c - a) * v
+          : d + (c - d) * (1 - u) + (b - d) * (1 - v);
       }
-      return h;
+      const distance = this._trenchDistance(x, z);
+      const cut = THREE.MathUtils.smoothstep(distance, 1.08, 2.55);
+      const shoulder = THREE.MathUtils.smoothstep(distance, 2.25, 2.95) *
+        (1 - THREE.MathUtils.smoothstep(distance, 2.95, 4.15));
+      const ground = Math.sin(x * 0.04) * Math.cos(z * 0.04) * 0.8 + rimLift;
+      return THREE.MathUtils.lerp(-1.52, ground + this._craterHeight(x, z), cut) + shoulder * 0.42;
     }
 
     // Default frontline hills & subtle shell craters (city_snow, tank_ambush, moonlit_forest, frozen_village, fortress_breach)
@@ -123,7 +138,18 @@ export class WW2MapBuilder {
         Math.sin(x * 0.07 + z * 0.06) * 0.55) *
       centerFlatten;
 
-    // Sculpted artillery shell craters (raised dirt rim + sunken muddy bowl)
+    return wave + rimLift + this._craterHeight(x, z);
+  }
+
+  _trenchDistance(x, z) {
+    const zigzag = Math.sin(x * 0.18) * 3;
+    const across = Math.min(Math.abs(z - zigzag - 65), Math.abs(z - zigzag - 10), Math.abs(z - zigzag + 45));
+    const cross = Math.hypot(across, Math.max(0, Math.abs(x) - 74));
+    const connector = Math.hypot(Math.abs(x - Math.sin(z * 0.12) * 5), Math.max(0, -55 - z, z - 75));
+    return Math.min(cross, connector);
+  }
+
+  _craterHeight(x, z) {
     let craterDelta = 0;
     for (let i = 0; i < this.craters.length; i++) {
       const cr = this.craters[i];
@@ -141,7 +167,7 @@ export class WW2MapBuilder {
         }
       }
     }
-    return wave + rimLift + craterDelta;
+    return craterDelta;
   }
 
   buildChapter(chapter) {
@@ -167,7 +193,10 @@ export class WW2MapBuilder {
     }
 
     // 1. Build Low-Poly Flat-Shaded Terrain Mesh with crisp matte vertex colors
-    this._buildLowPolyTerrain(chapter, rand);
+    this._buildLowPolyTerrain(chapter, pseudoRand(chapter.id * 5717));
+    // Keep the chapter's existing prop and encounter placements when terrain resolution changes.
+    const previousSegments = Math.round(size / 5.5);
+    for (let i = 0; i < (previousSegments + 1) ** 2; i++) rand();
 
     // 2. Map Perimeter Invisible Bounds so player stays inside the 320m–450m sector
     const wallB = half - 8;
@@ -178,13 +207,34 @@ export class WW2MapBuilder {
 
     // 3. Build Chapter-Specific Architecture, GLB Landmarks, Bunkers, Vehicles & Objectives
     const result = this._populateChapterWorld(chapter, rand);
+    if (chapter.id > 1 && this.soldiers.enemies.length) {
+      const post = this.soldiers.enemies[0].position;
+      this.placeProp('map_jerrycan', post.x + 2.4, post.z + 0.8, 0.28);
+      this.placeProp('map_old_ammo_case', post.x + 3.5, post.z + 1.1, -0.2);
+    }
+    if (!localStorage.getItem('waleron_intel_' + chapter.id)) {
+      const folder = new THREE.Group();
+      const cover = new THREE.Mesh(new THREE.BoxGeometry(0.46,0.07,0.34),
+        new THREE.MeshStandardMaterial({color:0xaf8752,roughness:0.95}));
+      const label = new THREE.Mesh(new THREE.BoxGeometry(0.24,0.01,0.095),
+        new THREE.MeshStandardMaterial({color:0xe2d5b4}));
+      label.position.set(-0.04,0.04,-0.07);
+      folder.add(cover,label);
+      const x = (chapter.id % 2 ? -1 : 1) * (9 + chapter.id % 5);
+      const z = result.playerSpawn.z - 16 - chapter.id % 4 * 4;
+      const safe = this.wasm.resolveEntityMovement(x,this.getTerrainHeight(x,z),z,0.8,1.8);
+      folder.position.set(safe.x,this.getTerrainHeight(safe.x,safe.z)+0.09,safe.z);
+      folder.rotation.y = chapter.id * 0.71;
+      this.mapGroup.add(folder);
+      this.interactables.push({type:'intel',mesh:folder,pos:folder.position,radius:2.8,used:false});
+    }
 
     return result;
   }
 
   _buildLowPolyTerrain(chapter, rand) {
     const size = chapter.mapSize;
-    const segs = Math.round(size / 5.5);
+    const segs = Math.round(size / (chapter.theme === 'trenches' ? 0.95 : 2.6));
     const geo = new THREE.PlaneGeometry(size, size, segs, segs);
     geo.rotateX(-Math.PI / 2);
 
@@ -228,7 +278,10 @@ export class WW2MapBuilder {
         if (dx * dx + dz * dz < cr.r * cr.r * 1.15) { inCrater = true; break; }
       }
 
-      if (inCrater || vy < -0.55) {
+      const trenchDistance = chapter.theme === 'trenches' ? this._trenchDistance(vx, vz) : Infinity;
+      if (trenchDistance < 2.7) {
+        c.copy(pal.mud).lerp(pal.road, THREE.MathUtils.smoothstep(trenchDistance, 1.1, 2.7) * 0.65);
+      } else if (inCrater || vy < -0.55) {
         c.copy(pal.mud).multiplyScalar(inCrater ? 0.78 : 0.88);
       } else if (onTankTrack) {
         c.copy(pal.mud).lerp(pal.road, 0.35);
@@ -241,7 +294,9 @@ export class WW2MapBuilder {
         c.copy(pal.base).lerp(pal.mud, mudPatch * 0.38);
       }
       // Subtle low-poly facet tint variation
-      const jitter = (rand() - 0.5) * 0.045;
+      const mottling = Math.sin(vx * 0.79 + vz * 0.43) * Math.cos(vz * 1.14 - vx * 0.34);
+      c.multiplyScalar(1 + mottling * (onRoad ? 0.07 : 0.15));
+      const jitter = (rand() - 0.5) * 0.033;
       colors[i * 3 + 0] = THREE.MathUtils.clamp(c.r + jitter, 0, 1);
       colors[i * 3 + 1] = THREE.MathUtils.clamp(c.g + jitter, 0, 1);
       colors[i * 3 + 2] = THREE.MathUtils.clamp(c.b + jitter, 0, 1);
@@ -250,14 +305,40 @@ export class WW2MapBuilder {
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
 
+    if (!this.groundDetail) {
+      const resolution = 128;
+      const data = new Uint8Array(resolution * resolution * 4);
+      const grain = pseudoRand(101);
+      for (let z = 0; z < resolution; z++) {
+        for (let x = 0; x < resolution; x++) {
+          const u = x * Math.PI * 2 / resolution;
+          const v = z * Math.PI * 2 / resolution;
+          const clods = Math.sin(7 * u + Math.cos(5 * v)) * Math.sin(9 * v - 3 * u);
+          const grit = grain();
+          const value = Math.round(222 + 14 * clods + 12 * (grit - 0.5) - (grit < 0.045 ? 24 : 0));
+          data.set([value, value, value, 255], (z * resolution + x) * 4);
+        }
+      }
+      this.groundDetail = new THREE.DataTexture(data, resolution, resolution);
+      this.groundDetail.wrapS = this.groundDetail.wrapT = THREE.RepeatWrapping;
+      this.groundDetail.magFilter = THREE.LinearFilter;
+      this.groundDetail.minFilter = THREE.LinearMipmapLinearFilter;
+      this.groundDetail.generateMipmaps = true;
+      this.groundDetail.anisotropy = 4;
+      this.groundDetail.needsUpdate = true;
+    }
+    const uv = geo.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / 6, pos.getZ(i) / 6);
     const mat = new THREE.MeshStandardMaterial({
       vertexColors: true,
+      map: this.groundDetail,
       flatShading: true,
-      roughness: 0.93,
-      metalness: 0.05,
+      roughness: chapter.weather === 'rain' ? 0.76 : 0.95,
+      metalness: 0,
     });
     const terrain = new THREE.Mesh(geo, mat);
     terrain.receiveShadow = true;
+    this.terrainMesh = terrain;
     this.mapGroup.add(terrain);
 
     // Water plane for River Bridge (Ch.04) and Naval Dockyard (Ch.10)
@@ -310,7 +391,19 @@ export class WW2MapBuilder {
     this.mapGroup.add(obj);
 
     const isSolid = solidOverride !== null ? solidOverride : Boolean(cloned.spec.solid);
-    if (isSolid) {
+    const explosive = ['map_jerrycan','map_gas_canister','map_old_ammo_case'].includes(assetKey);
+    if (explosive && assetKey !== 'map_old_ammo_case') {
+      obj.traverse(part => {
+        if (!part.isMesh) return;
+        const tint = mat => {
+          const painted = mat.clone();
+          painted.color?.setHex(0xc05440);
+          return painted;
+        };
+        part.material = Array.isArray(part.material) ? part.material.map(tint) : tint(part.material);
+      });
+    }
+    if (isSolid || explosive) {
       obj.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(obj);
       const shrink = cloned.spec.colliderScaleXZ || 0.92;
@@ -319,16 +412,18 @@ export class WW2MapBuilder {
       const hx = (box.max.x - box.min.x) * 0.5 * shrink;
       const hz = (box.max.z - box.min.z) * 0.5 * shrink;
 
-      this.wasm.addCollider(
+      const hit = explosive ? {type:'explosive',mesh:obj,materialType:'metal'} : meta;
+      const collider = this.wasm.addCollider(
         cx - hx,
         box.min.y,
         cz - hz,
         cx + hx,
         box.max.y,
         cz + hz,
-        meta || { type: 'prop', assetKey, materialType: cloned.spec.materialType || 'stone' },
+        hit || { type: 'prop', assetKey, materialType: cloned.spec.materialType || 'stone' },
         1.0
       );
+      if (explosive) { hit.collider = collider; this.explosives.push(hit); }
     }
     // Automatically register mountable Heavy MGs & Field Artillery cannons for Battlefield-style [E] Mounting!
     if (cloned.spec.mountable) {
@@ -843,24 +938,53 @@ export class WW2MapBuilder {
     bags.count = bIdx;
     this.mapGroup.add(bags);
 
-    // Trench Wooden Duckboards & Revetment Planks on trench sectors
     if (ch.theme === 'trenches') {
-      const plankCount = 48;
-      const plankGeo = new THREE.BoxGeometry(2.1, 0.10, 0.36);
-      const plankMat = new THREE.MeshStandardMaterial({ color: 0x5c4630, roughness: 0.92, metalness: 0.05, flatShading: true });
-      const planks = new THREE.InstancedMesh(plankGeo, plankMat, plankCount);
-      planks.receiveShadow = true;
-      for (let i = 0; i < plankCount; i++) {
-        const pz = -52 + i * 2.6;
-        const px = Math.sin(pz * 0.12) * 5;
-        const py = this.getTerrainHeight(px, pz);
-        dummy.position.set(px, py + 0.05, pz);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        planks.setMatrixAt(i, dummy.matrix);
+      const routes = [
+        { from: -54, to: 74, point: t => new THREE.Vector2(Math.sin(t * 0.12) * 5, t) },
+        ...[-45, 10, 65].map(z => ({
+          from: -73, to: 73, point: t => new THREE.Vector2(t, z + Math.sin(t * 0.18) * 3),
+        })),
+      ];
+      const wood = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.96, flatShading: true });
+      const boards = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), wood, 1140);
+      const walls = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), wood, 760);
+      const timberTint = new THREE.Color();
+      let boardCount = 0, wallCount = 0;
+      for (const route of routes) {
+        for (let t = route.from; t < route.to; t += 0.53) {
+          const point = route.point(t);
+          const tangent = route.point(t + 0.1).sub(point).normalize();
+          const yaw = Math.atan2(tangent.x, tangent.y);
+          const ground = this.getTerrainHeight(point.x, point.y);
+          timberTint.setHex(0x6b4f37).multiplyScalar(0.79 + 0.19 * Math.sin(t * 17.1));
+          dummy.rotation.set(0, yaw, 0);
+          const edgeY = Math.max(
+            this.getTerrainHeight(point.x + tangent.y * 0.62, point.y - tangent.x * 0.62),
+            this.getTerrainHeight(point.x - tangent.y * 0.62, point.y + tangent.x * 0.62),
+          );
+          dummy.position.set(point.x, Math.min(ground + 0.18, edgeY) + 0.035, point.y);
+          dummy.scale.set(1.72, 0.075, 0.42);
+          dummy.updateMatrix();
+          boards.setMatrixAt(boardCount, dummy.matrix);
+          boards.setColorAt(boardCount++, timberTint);
+          if (Math.round((t - route.from) / 0.53) % 3 !== 0) continue;
+          for (const side of [-1, 1]) {
+            const wx = point.x + tangent.y * side * 1.8;
+            const wz = point.y - tangent.x * side * 1.8;
+            const bank = this.getTerrainHeight(wx, wz);
+            if (bank < ground + 0.46) continue;
+            dummy.position.set(wx, bank - 0.16, wz);
+            dummy.scale.set(0.2, 0.62, 1.67);
+            dummy.updateMatrix();
+            walls.setMatrixAt(wallCount, dummy.matrix);
+            walls.setColorAt(wallCount++, timberTint);
+          }
+        }
       }
-      this.mapGroup.add(planks);
+      boards.count = boardCount;
+      walls.count = wallCount;
+      boards.receiveShadow = walls.receiveShadow = walls.castShadow = true;
+      this.mapGroup.add(boards, walls);
     }
 
     // 4. Instanced Faceted Battlefield Rocks & Rubble Debris (85 chunks in 1 draw call!)
@@ -1365,7 +1489,7 @@ export class WW2MapBuilder {
       }
 
       this.vehicles.spawnVehicle({ assetKey: 'veh_challenger_a30', x: -14, z: 92, rotY: Math.PI, faction: 'allied', combatActive: true, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
-      this.vehicles.spawnVehicle({ assetKey: 'veh_m41_bulldog', x: 14, z: 88, rotY: Math.PI, faction: 'allied', combatActive: true, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
+      this.vehicles.spawnVehicle({ assetKey: 'veh_m4_sherman', x: 14, z: 88, rotY: Math.PI, faction: 'allied', combatActive: true, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
       this.vehicles.spawnVehicle({ assetKey: 'veh_panzer4', x: -10, z: -72, rotY: 0.1, faction: 'axis', combatActive: true, hp: 340, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
       this.vehicles.spawnVehicle({ assetKey: 'veh_panzer2', x: 14, z: -38, rotY: -0.15, faction: 'axis', combatActive: true, hp: 240, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
 

@@ -5,6 +5,7 @@
 // Silent 92-Asset Preload, and Locked 60 FPS Optimization!
 
 import * as THREE from 'three';
+import { FieldEffects } from './fieldEffects.js';
 import { WasmPhysicsEngine } from './wasmEngine.js';
 import { AssetManager } from './assetManager.js';
 import { I18nManager } from './i18n.js';
@@ -214,6 +215,7 @@ class WaleronWW2Game {
     });
 
     this._initParticleInstancedMesh();
+    this.field = new FieldEffects(this);
     this._bindInputEvents();
     this.applyGraphicsQuality(this.hud.quality, this.hud.shadows);
   }
@@ -274,22 +276,23 @@ class WaleronWW2Game {
   _applyChapterAtmosphere(ch) {
     const isNight = ch.id === 6 || ch.id === 13;
     const isSnow = ch.weather === 'snow';
+    const isRain = ch.weather === 'rain';
 
-    this.renderer.toneMappingExposure = isNight ? 1.14 : 1.18;
-    const fogHex = isNight ? 0x242d3b : isSnow ? 0x626e7c : 0x414852;
-    const fogDens = isNight ? 0.0062 : isSnow ? 0.0052 : 0.0056;
+    this.renderer.toneMappingExposure = isNight ? 1.15 : isSnow ? 1.03 : 1.12;
+    const fogHex = isNight ? 0x30394a : isSnow ? 0x9ca9b3 : isRain ? 0x596765 : 0x77716a;
+    const fogDens = isNight ? 0.0062 : isSnow ? 0.0066 : isRain ? 0.0059 : 0.0045;
     this.scene.fog = new THREE.FogExp2(fogHex, fogDens);
 
     // Bright readable foreground + rich warm dusk rim contrast (ZERO pitch-black silhouettes!)
     this.hemiLight.color.setHex(isNight ? 0x6882a8 : isSnow ? 0x9ab2cc : 0x7a96ba);
     this.hemiLight.groundColor.setHex(isSnow ? 0x56595e : 0x4a3d2f);
-    this.hemiLight.intensity = isNight ? 1.22 : 1.35;
+    this.hemiLight.intensity = isNight ? 1.12 : 1.48;
 
-    this.sunLight.color.setHex(isNight ? 0xaec8ed : 0xffbe78);
-    this.sunLight.intensity = isNight ? 1.75 : 2.25;
+    this.sunLight.color.setHex(isNight ? 0xaec8ed : isRain ? 0xd9e0cc : isSnow ? 0xffead5 : 0xffc994);
+    this.sunLight.intensity = isNight ? 1.52 : isRain ? 1.16 : 2.3;
 
-    this.rimLight.color.setHex(isNight ? 0xe07b34 : 0xff9c4a);
-    this.rimLight.intensity = isNight ? 1.65 : 2.2;
+    this.rimLight.color.setHex(isNight ? 0xe07b34 : isRain ? 0x8da5ad : 0xffae71);
+    this.rimLight.intensity = isNight ? 0.77 : isRain ? 0.62 : 0.88;
 
     if (this.skyDome) {
       this.scene.remove(this.skyDome);
@@ -317,6 +320,9 @@ class WaleronWW2Game {
     this.menuFX.setActive(false); // 0% CPU overhead during gameplay!
     const ch = CAMPAIGN_CHAPTERS.find((c) => c.id === chapterId) || CAMPAIGN_CHAPTERS[0];
     this.currentChapter = ch;
+    this.field.reset();
+    this.audio.indoors = false;
+    this.weapons.inspectTime = 0;
     this.state = 'BOOT';
     this.controlMode = 'FOOT';
     this.activeVehicle = null;
@@ -327,7 +333,8 @@ class WaleronWW2Game {
     const chTitle = `CH.${String(ch.id).padStart(2, '0')} • ${this.i18n.pick(ch.title)}`;
     this.hud.showLoading(chTitle, this.i18n.pick(ch.briefing));
 
-    await this.assetManager.loadBatch(ch.assets, (pct) => {
+    const assets = ch.id > 1 ? [...new Set([...ch.assets, 'map_jerrycan', 'map_old_ammo_case'])] : ch.assets;
+    await this.assetManager.loadBatch(assets, (pct) => {
       this.hud.updateLoadingProgress(pct);
     });
 
@@ -499,6 +506,9 @@ class WaleronWW2Game {
       }
 
       if (this.state !== 'PLAYING') return;
+      if (code === 'KeyI' && !e.repeat && !this.player.dead && this.controlMode === 'FOOT') {
+        this.weapons.inspectTime = 2;
+      }
 
       if (code === 'KeyE' || code === 'KeyF') {
         this._tryInteract(false);
@@ -664,6 +674,13 @@ class WaleronWW2Game {
     // 2. Check map interactables (Weapons, Dropped Enemy Loot, Ammo, Hold-to-Plant Bombs/Sabotage)
     const item = this._findNearestInteractable();
     if (item) {
+      if (item.type === 'intel') {
+        localStorage.setItem('waleron_intel_' + this.currentChapter.id, '1');
+        item.used = true;
+        item.mesh.visible = false;
+        this.audio.playRadioBeep();
+        return;
+      }
       if (item.type === 'weapon_pickup') {
         this.weapons.pickupWeapon(item.weaponId);
         return;
@@ -711,6 +728,11 @@ class WaleronWW2Game {
   }
 
   triggerExplosion(center, radius = 8.5, maxDamage = 160, source = 'frag') {
+    if (maxDamage > 0) {
+      for (const prop of this.mapBuilder.explosives) {
+        if (prop.mesh.visible && prop.mesh.position.distanceTo(center) < radius) this._igniteProp(prop);
+      }
+    }
     const distToPlayer = center.distanceTo(this.player.pos);
     this.audio.playExplosion(radius / 7.5, distToPlayer);
 
@@ -734,14 +756,22 @@ class WaleronWW2Game {
     }
     if (source !== 'sabotage' && source !== 'cinematic' && source !== 'player_shell' && distToPlayer < radius * 0.78) {
       const armorReduction = this.controlMode === 'VEHICLE' ? 0.25 : 1.0;
-      this._damagePlayer((1 - distToPlayer / (radius * 0.78)) * 48 * armorReduction);
+      this._damagePlayer((1 - distToPlayer / (radius * 0.78)) * 48 * armorReduction, center);
     }
     this._refreshObjectiveHeader();
   }
 
-  _damagePlayer(amount) {
+  _igniteProp(prop) {
+    if (!prop.mesh.visible) return;
+    prop.mesh.visible = false;
+    this.wasm.setColliderActive(prop.collider, false);
+    this.triggerExplosion(prop.mesh.position.clone(), 8, 230, 'fuel');
+  }
+
+  _damagePlayer(amount, origin) {
     if (this.player.dead || this.player.invulnTimer > 0 || this.state !== 'PLAYING') return;
     const mult = this.controlMode === 'VEHICLE' ? 0.22 : 1.0;
+    if (origin) this.field.hit = {pos:origin.clone(), time:this.field.clock};
     this.player.hp = Math.max(0, this.player.hp - amount * mult);
     this.player.timeSinceHit = 0;
     this.player.shake = Math.max(this.player.shake, 0.14);
@@ -958,6 +988,7 @@ class WaleronWW2Game {
         const soldierHit = this.soldiers.testSegmentHitEnemies(p0, clampedEnd, info.damage);
         if (soldierHit && soldierHit.distance <= worldDist) {
           this.audio.playHitmarker(soldierHit.isHeadshot);
+          if (soldierHit.isHeadshot) this.field.helmet(soldierHit);
           this.hud.triggerHitmarker(soldierHit.isHeadshot);
           this.wasm.deactivateProjectile(i);
           if (soldierHit.killed) this._refreshObjectiveHeader();
@@ -968,7 +999,9 @@ class WaleronWW2Game {
       // 3. Apply Solid Cover / Target / Vehicle Impact & Material FX!
       if (worldHit) {
         const hitMeta = worldHit.meta;
-        if (hitMeta?.type === 'shooting_target') {
+        if (hitMeta?.type === 'explosive') {
+          this._igniteProp(hitMeta);
+        } else if (hitMeta?.type === 'shooting_target') {
           if (this.mapBuilder.hitShootingTarget(hitMeta.targetObj)) {
             this.mission.poligonTargetsHit++;
             this.audio.playHitmarker(true);
@@ -1087,6 +1120,7 @@ class WaleronWW2Game {
     }
 
     // MODE A: DRIVING WWII TANK OR JEEP
+    if (this.controlMode === 'VEHICLE' && this.activeVehicle?.destroyed) this._tryInteract();
     if (this.controlMode === 'VEHICLE' && this.activeVehicle) {
       this.vehicles.drivePlayerVehicle(
         this.activeVehicle,
@@ -1099,7 +1133,7 @@ class WaleronWW2Game {
         (s, d, c) => this.weapons.spawnExternalTracer(s, d, c)
       );
       this.player.pos.copy(this.activeVehicle.mesh.position);
-      const camH = this.activeVehicle.isJeep ? 2.15 : 3.25;
+      const camH = this.activeVehicle.dimensions.y + (this.activeVehicle.isJeep ? 0.38 : 0.48);
       this.yawObject.position.set(this.player.pos.x + shakeX, this.player.pos.y + camH + shakeY, this.player.pos.z);
       this.yawObject.rotation.y = this.player.yaw;
       this.pitchObject.rotation.x = this.player.pitch;
@@ -1279,6 +1313,9 @@ class WaleronWW2Game {
 
     if (this.state === 'PLAYING') {
       const { horizSpeed, sprinting } = this._updatePlayerAndVehicle(dt);
+      const p = this.player.pos;
+      this.audio.indoors = this.currentChapter.id === 13 && Math.abs(p.x) < 22 && p.z < -29 && p.z > -102 && p.y < 7;
+      this.field.update(dt);
 
       this.weapons.update(
         dt,
@@ -1309,8 +1346,11 @@ class WaleronWW2Game {
         this.player.pos,
         this.player.dead,
         (x, z) => this.mapBuilder.getTerrainHeight(x, z),
-        (dmg) => this._damagePlayer(dmg),
-        (s, d, c) => this.weapons.spawnExternalTracer(s, d, c),
+        (dmg, origin) => this._damagePlayer(dmg, origin),
+        (s, d, c, hostile) => {
+          this.weapons.spawnExternalTracer(s, d, c);
+          if (hostile) this.field.shot(s);
+        },
         (pos) => this.weapons.getNearestIncomingGrenade(pos, null),
         this.mission.waypoint
       );
@@ -1329,7 +1369,9 @@ class WaleronWW2Game {
       } else {
         const near = this._findNearestInteractable();
         if (near) {
-          if (near.type === 'weapon_pickup' || near.type === 'dropped_loot') {
+          if (near.type === 'intel') {
+            this.hud.updateInteractPrompt(this.i18n.pick({UZ:'[E] Shtayner papkasini olish', EN:'[E] Collect Steiner dossier', RU:'[E] Взять досье Штайнера'}));
+          } else if (near.type === 'weapon_pickup' || near.type === 'dropped_loot') {
             this._interactHoldProgress = 0;
             this.hud.updateInteractPrompt(`${this.i18n.t('promptPickupWeapon')} ${near.extraLabel}`);
           } else if (near.type === 'ammo_supply') {

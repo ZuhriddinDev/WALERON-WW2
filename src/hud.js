@@ -1,3 +1,4 @@
+import { intelNotes } from './fieldEffects.js';
 // src/hud.js
 // AA WWII Command War-Room (Spoiler-Free Classified Dossiers!), Tabbed Brass/Steel Settings Console,
 // Silent Loading, Call of Duty Regenerating Blood Vignette, TAB 5s Waypoint, & Upgraded Tactical Weapon HUD
@@ -231,6 +232,10 @@ export class TacticalHUD {
           </div>
 
           <div class="dossier-actions">
+            <div class="dossier-brief">
+              <strong>SHTAYNER // INTEL</strong><br>
+              ${localStorage.getItem('waleron_intel_' + selCh.id) ? intelNotes[selCh.id - 1] : this.i18n.pick({UZ:'Maxfiy papka topilmagan', EN:'Dossier undiscovered', RU:'Досье не найдено'})}
+            </div>
             ${
               selUnlocked
                 ? `<button class="mil-btn primary" id="btn-deploy-op" style="min-width:260px; text-align:center;">${deployText}</button>`
@@ -444,7 +449,7 @@ export class TacticalHUD {
 
   openControls() {
     const t = (k) => this.i18n.t(k);
-    const rows = t('controlsList')
+    const rows = [...t('controlsList'), ['I', this.i18n.pick({UZ:'Qurolni ko‘zdan kechirish', EN:'Inspect weapon', RU:'Осмотреть оружие'})]]
       .map(
         ([k, desc]) => `
         <div class="setting-row">

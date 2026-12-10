@@ -8,10 +8,11 @@ import * as THREE from 'three';
 export function createStormySkyDome(chapter = {}) {
   const isNight = chapter.id === 6 || chapter.id === 13;
   const isSnow = chapter.weather === 'snow';
+  const isRain = chapter.weather === 'rain';
 
-  const zenithColor = new THREE.Color(isNight ? 0x0e1522 : isSnow ? 0x263447 : 0x1a2332);
-  const midColor = new THREE.Color(isNight ? 0x1f2a3a : isSnow ? 0x5c6978 : 0x3b4552);
-  const horizonColor = new THREE.Color(isNight ? 0x6b3f24 : isSnow ? 0xa98463 : 0xc9783b);
+  const zenithColor = new THREE.Color(isNight ? 0x101e31 : isSnow ? 0x667d92 : isRain ? 0x35465a : 0x435773);
+  const midColor = new THREE.Color(isNight ? 0x293951 : isSnow ? 0xa0adb6 : isRain ? 0x727c77 : 0x858681);
+  const horizonColor = new THREE.Color(isNight ? 0x755845 : isSnow ? 0xb7b2a6 : isRain ? 0x8a938b : 0xbc9373);
 
   const geo = new THREE.SphereGeometry(560, 28, 18);
   const mat = new THREE.ShaderMaterial({
@@ -23,6 +24,7 @@ export function createStormySkyDome(chapter = {}) {
       uMid: { value: midColor },
       uHorizon: { value: horizonColor },
       uTime: { value: 0 },
+      uGlow: { value: isRain ? 0.08 : isSnow ? 0.22 : isNight ? 0.34 : 0.65 },
     },
     vertexShader: `
       varying vec3 vWorldDir;
@@ -37,6 +39,7 @@ export function createStormySkyDome(chapter = {}) {
       uniform vec3 uMid;
       uniform vec3 uHorizon;
       uniform float uTime;
+      uniform float uGlow;
       varying vec3 vWorldDir;
 
       // Ultra-lightweight procedural layered storm cloud hash
@@ -66,7 +69,7 @@ export function createStormySkyDome(chapter = {}) {
 
         // Subtle battlefield horizon fire glow band
         float sunGlow = pow(max(0.0, dot(normalize(vec3(d.x, 0.0, d.z)), normalize(vec3(0.45, 0.0, -0.89)))), 4.0);
-        col += vec3(0.42, 0.19, 0.06) * sunGlow * (1.0 - smoothstep(0.0, 0.34, h));
+        col += vec3(0.42, 0.19, 0.06) * uGlow * sunGlow * (1.0 - smoothstep(0.0, 0.34, h));
 
         // Drifting layered low-poly-inspired storm clouds
         if (d.y > 0.02) {
@@ -80,6 +83,8 @@ export function createStormySkyDome(chapter = {}) {
         }
 
         gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }
     `,
   });
