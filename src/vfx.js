@@ -90,17 +90,65 @@ export function createStormySkyDome(chapter = {}) {
   });
 
   const mesh = new THREE.Mesh(geo, mat);
-  const clouds = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1,0),
-    new THREE.MeshStandardMaterial({color:0x96918b,flatShading:true,roughness:1}),22);
+
+  // Organic multi-puff Low-Poly cloud clusters (4 overlapping stretched icosahedrons per cloud, single InstancedMesh draw call!)
+  const cloudCount = 18;
+  const puffsPerCloud = 4;
+  const totalPuffs = cloudCount * puffsPerCloud;
+  const cloudColor = isNight ? 0x5c6678 : isSnow ? 0xdde3e8 : isRain ? 0xaab1b4 : 0xcfc3b8;
+  const cloudMat = new THREE.MeshBasicMaterial({
+    color: cloudColor,
+    transparent: true,
+    opacity: isNight ? 0.34 : isRain ? 0.52 : 0.62,
+    depthWrite: false,
+    fog: false,
+  });
+  const clouds = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), cloudMat, totalPuffs);
   const puff = new THREE.Object3D();
-  for (let i=0;i<22;i++) {
-    const angle = i * 2.39996;
-    puff.position.set(Math.sin(angle)*290,68+(i%5)*12,Math.cos(angle)*290);
-    puff.scale.set(23+i%4*8,4+i%3,13+i%5*2);
-    puff.rotation.y=angle;
-    puff.updateMatrix();
-    clouds.setMatrixAt(i,puff.matrix);
+  const puffCol = new THREE.Color();
+  const puffOffsets = [
+    [0, 0, 0, 1.0, 0.44, 0.72],
+    [-0.95, -0.14, 0.22, 0.72, 0.34, 0.58],
+    [0.92, -0.10, -0.18, 0.76, 0.36, 0.60],
+    [0.12, 0.34, -0.08, 0.64, 0.38, 0.52],
+  ];
+  let idx = 0;
+  for (let i = 0; i < cloudCount; i++) {
+    const angle = i * 2.39996 + 0.35;
+    const dist = 290 + (i % 4) * 32;
+    const baseY = 108 + (i % 5) * 13;
+    const cx = Math.sin(angle) * dist;
+    const cz = Math.cos(angle) * dist;
+    const clusterScale = 15 + (i % 4) * 4.5;
+    const cosA = Math.cos(angle);
+    const sinA = Math.sin(angle);
+
+    for (let p = 0; p < puffsPerCloud; p++) {
+      const [ox, oy, oz, sx, sy, sz] = puffOffsets[p];
+      const lx = ox * clusterScale;
+      const lz = oz * clusterScale;
+      puff.position.set(
+        cx + lx * cosA - lz * sinA,
+        baseY + oy * clusterScale,
+        cz + lx * sinA + lz * cosA
+      );
+      puff.scale.set(
+        clusterScale * sx * (0.92 + ((i + p) % 3) * 0.08),
+        clusterScale * sy * (0.90 + ((i * 2 + p) % 3) * 0.10),
+        clusterScale * sz * (0.92 + ((i + p * 2) % 3) * 0.08)
+      );
+      puff.rotation.set(p * 0.4, angle + p * 0.7, (p % 2 === 0 ? 1 : -1) * 0.12);
+      puff.updateMatrix();
+      clouds.setMatrixAt(idx, puff.matrix);
+      // Slight warm-peach upper puff highlight vs softer lower-puff shade
+      puffCol.setHex(cloudColor).multiplyScalar(p === 3 ? 1.07 : p === 0 ? 1.02 : 0.94);
+      clouds.setColorAt(idx, puffCol);
+      idx++;
+    }
   }
+  clouds.instanceMatrix.needsUpdate = true;
+  if (clouds.instanceColor) clouds.instanceColor.needsUpdate = true;
+  clouds.frustumCulled = false;
   mesh.add(clouds);
   mesh.frustumCulled = false;
   return mesh;

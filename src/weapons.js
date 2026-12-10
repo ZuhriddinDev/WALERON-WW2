@@ -83,13 +83,13 @@ export const WEAPON_CATALOG = {
     id: 'm1911', name: 'COLT M1911', faction: 'allied', assetKey: 'wpn_m1911', weaponClass: 'pistol',
     auto: false, rpm: 360, damage: 40, muzzleVel: 320, magSize: 7, reserveMax: 70, reloadTime: 1.3,
     recoilPitch: 0.024, recoilYaw: 0.008, recoilKick: 0.036, hipSpread: 0.017, adsSpread: 0.003, adsFov: 56,
-    vmOffset: [0.17, -0.18, -0.35], adsOffset: [0.0, -0.118, -0.27],
+    vmOffset: [0.13, -0.165, -0.34], adsOffset: [0.0, -0.118, -0.27],
   },
   webley: {
     id: 'webley', name: 'WEBLEY MK. VI', faction: 'allied', assetKey: 'wpn_webley', weaponClass: 'pistol',
     auto: false, rpm: 240, damage: 54, muzzleVel: 340, magSize: 6, reserveMax: 60, reloadTime: 1.75,
     recoilPitch: 0.034, recoilYaw: 0.01, recoilKick: 0.048, hipSpread: 0.019, adsSpread: 0.0028, adsFov: 56,
-    vmOffset: [0.17, -0.18, -0.35], adsOffset: [0.0, -0.118, -0.27],
+    vmOffset: [0.13, -0.165, -0.34], adsOffset: [0.0, -0.118, -0.27],
   },
 
   // ==================== GERMAN / AXIS FACTION WEAPONS ====================
@@ -498,6 +498,10 @@ export class WeaponSystem {
     this.viewmodelMuzzle.set(0, 0.035, -length * 0.5);
     if (cloned) {
       this.currentVmMesh = cloned.object;
+      // All weapon GLBs are pre-normalized to real meters, upright +Y, barrel strictly forward -Z (zero manual ±PI/2 rotation!)
+      this.currentVmMesh.position.set(0, 0, 0);
+      this.currentVmMesh.rotation.set(0, 0, 0);
+      this.currentVmMesh.scale.setScalar(1.0);
       this.viewmodelMuzzle.set(0, cloned.dimensions.y * 0.23, -length * 0.5);
       this.currentVmMesh.traverse((c) => {
         if (c.isMesh) { c.castShadow = false; c.frustumCulled = false; }
