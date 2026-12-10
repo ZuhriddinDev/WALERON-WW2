@@ -12,15 +12,15 @@ function encodeAssetUrl(relPath) {
   return '/' + relPath.split('/').map((seg) => encodeURIComponent(seg)).join('/');
 }
 
-function downscaleTextureIfNeeded(tex, maxDim = 512) {
+function downscaleTextureIfNeeded(tex, maxDim = 512, posterize = false) {
   if (!tex || !tex.image || tex.userData?.downscaled) return;
   const img = tex.image;
   const w = img.width || img.videoWidth || 0;
   const h = img.height || img.videoHeight || 0;
-  if (w <= maxDim && h <= maxDim) return;
+  if (!w || !h || (!posterize && w <= maxDim && h <= maxDim)) return;
 
   try {
-    const scale = maxDim / Math.max(w, h);
+    const scale = Math.min(1, maxDim / Math.max(w, h));
     const nw = Math.max(16, Math.round(w * scale));
     const nh = Math.max(16, Math.round(h * scale));
     const canvas = document.createElement('canvas');
@@ -28,6 +28,29 @@ function downscaleTextureIfNeeded(tex, maxDim = 512) {
     canvas.height = nh;
     const ctx = canvas.getContext('2d');
     ctx.drawImage(img, 0, 0, nw, nh);
+    if (posterize) {
+      const pixels = ctx.getImageData(0, 0, nw, nh);
+      const palette = [0x202329,0x414747,0x747b78,0xb1b8af,0xe1e6dc,0x443428,0x74583c,0xa58158,0x505c38,0x81865a,0xbba08b,0x875144];
+      const rgb = palette.map(v => [v >> 16, (v >> 8) & 255, v & 255]);
+      const lookup = new Map();
+      const data = pixels.data;
+      for (let i=0; i<data.length; i+=4) {
+        const key = ((data[i] >> 4) << 8) | ((data[i+1] >> 4) << 4) | (data[i+2] >> 4);
+        let color = lookup.get(key);
+        if (!color) {
+          const luma = data[i]*0.3 + data[i+1]*0.59 + data[i+2]*0.11;
+          let best = Infinity;
+          for (const entry of rgb) {
+            let cost = 0;
+            for (let c=0;c<3;c++) cost += (luma+(data[i+c]-luma)*1.12-entry[c])**2;
+            if (cost < best) {best=cost; color=entry;}
+          }
+          lookup.set(key,color);
+        }
+        data[i]=color[0]; data[i+1]=color[1]; data[i+2]=color[2];
+      }
+      ctx.putImageData(pixels,0,0);
+    }
     tex.image = canvas;
     tex.needsUpdate = true;
     tex.userData = { ...(tex.userData || {}), downscaled: true };
@@ -58,9 +81,10 @@ function stylizeLowPolyMaterial(mat, maxTexDim = 512, isWeapon = false, meshName
   // Ensure crisp sRGB color space on all diffuse textures
   if (stdMat.map) {
     stdMat.map.colorSpace = THREE.SRGBColorSpace;
-    downscaleTextureIfNeeded(stdMat.map, maxTexDim);
+    downscaleTextureIfNeeded(stdMat.map, maxTexDim, true);
   }
-  if (stdMat.normalMap) downscaleTextureIfNeeded(stdMat.normalMap, maxTexDim);
+  stdMat.normalMap = null;
+  stdMat.bumpMap = null;
   if (stdMat.roughnessMap) downscaleTextureIfNeeded(stdMat.roughnessMap, maxTexDim);
   if (stdMat.metalnessMap) downscaleTextureIfNeeded(stdMat.metalnessMap, maxTexDim);
 
@@ -84,13 +108,13 @@ function stylizeLowPolyMaterial(mat, maxTexDim = 512, isWeapon = false, meshName
       // Calibrate untextured bright white materials to oiled dark gunmetal steel or rich dark walnut wood!
       const isWood = WOOD_HINTS.test(label) || (!STEEL_HINTS.test(label) && meshIdx % 4 === 1);
       if (isWood) {
-        stdMat.color.setHex(0x4c301c); // Rich dark walnut wood
+        stdMat.color.setHex(0x6b3e20); // Rich dark walnut wood
         stdMat.metalness = 0.08;
         stdMat.roughness = 0.72;
       } else {
-        stdMat.color.setHex(0x2d3239); // Dark oiled gunmetal steel
+        stdMat.color.setHex(0x2e3540); // Dark oiled gunmetal steel
         stdMat.metalness = 0.48;
-        stdMat.roughness = 0.50;
+        stdMat.roughness = 0.46;
       }
     } else if (!hasMap) {
       // Preserve intentional dark wood / metal diffuseFactor colors while calibrating PBR ranges
@@ -106,8 +130,8 @@ function stylizeLowPolyMaterial(mat, maxTexDim = 512, isWeapon = false, meshName
     stdMat.envMapIntensity = 0.55;
   } else {
     // Matte Low-Poly Flat-Shaded military surface standard (roughness 0.82-0.95, low metalness 0.05-0.20)
-    if ('roughness' in stdMat) stdMat.roughness = THREE.MathUtils.clamp(Math.max(0.84, stdMat.roughness ?? 0.88), 0.82, 0.95);
-    if ('metalness' in stdMat) stdMat.metalness = THREE.MathUtils.clamp(stdMat.metalness ?? 0.08, 0.05, 0.20);
+    if ('roughness' in stdMat) stdMat.roughness = THREE.MathUtils.clamp(Math.max(0.84, stdMat.roughness ?? 0.88), 0.86, 0.95);
+    if ('metalness' in stdMat) stdMat.metalness = THREE.MathUtils.clamp(stdMat.metalness ?? 0.08, 0.05, 0.15);
     if ('envMapIntensity' in stdMat) stdMat.envMapIntensity = 0.58;
   }
 
@@ -338,7 +362,8 @@ export class AssetManager {
   }
 
   async loadBatch(keys, onProgress = null) {
-    const unique = [...new Set(keys.filter((k) => ASSET_MANIFEST[k]))];
+    // Skip heavy legacy Tripo soldier .glb files — all soldiers now use our ultra-fast BattleBit procedural rig!
+    const unique = [...new Set(keys.filter((k) => ASSET_MANIFEST[k] && ASSET_MANIFEST[k].category !== 'soldier'))];
     const total = unique.length;
     if (total === 0) {
       if (onProgress) onProgress(100);
@@ -368,7 +393,9 @@ export class AssetManager {
     if (this._prefetchRunning) return;
     this._prefetchRunning = true;
 
-    const ordered = [...new Set([...priorityKeys, ...ALL_ASSET_KEYS])].filter((k) => ASSET_MANIFEST[k]);
+    const ordered = [...new Set([...priorityKeys, ...ALL_ASSET_KEYS])].filter(
+      (k) => ASSET_MANIFEST[k] && ASSET_MANIFEST[k].category !== 'soldier'
+    );
     let idx = 0;
 
     const step = async () => {

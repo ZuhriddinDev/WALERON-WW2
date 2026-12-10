@@ -5,6 +5,7 @@
 // Silent 92-Asset Preload, and Locked 60 FPS Optimization!
 
 import * as THREE from 'three';
+import {FrontSectors} from './frontSectors.js';
 import { FieldEffects } from './fieldEffects.js';
 import { WasmPhysicsEngine } from './wasmEngine.js';
 import { AssetManager } from './assetManager.js';
@@ -52,7 +53,7 @@ class WaleronWW2Game {
     this.scene.add(this.yawObject);
 
     // 3-Point Wartime Lighting Rig: Bright crisp foreground readability + fiery dusk horizon contrast!
-    this.hemiLight = new THREE.HemisphereLight(0x7a96ba, 0x4a3d2f, 1.35);
+    this.hemiLight = new THREE.HemisphereLight(0x6b8cb5, 0x3f3326, 1.35);
     this.scene.add(this.hemiLight);
 
     this.sunLight = new THREE.DirectionalLight(0xffbe78, 2.25);
@@ -278,21 +279,21 @@ class WaleronWW2Game {
     const isSnow = ch.weather === 'snow';
     const isRain = ch.weather === 'rain';
 
-    this.renderer.toneMappingExposure = isNight ? 1.15 : isSnow ? 1.03 : 1.12;
+    this.renderer.toneMappingExposure = isNight ? 1.15 : isSnow ? 1.06 : 1.15;
     const fogHex = isNight ? 0x30394a : isSnow ? 0x9ca9b3 : isRain ? 0x596765 : 0x77716a;
     const fogDens = isNight ? 0.0062 : isSnow ? 0.0066 : isRain ? 0.0059 : 0.0045;
     this.scene.fog = new THREE.FogExp2(fogHex, fogDens);
 
     // Bright readable foreground + rich warm dusk rim contrast (ZERO pitch-black silhouettes!)
-    this.hemiLight.color.setHex(isNight ? 0x6882a8 : isSnow ? 0x9ab2cc : 0x7a96ba);
-    this.hemiLight.groundColor.setHex(isSnow ? 0x56595e : 0x4a3d2f);
-    this.hemiLight.intensity = isNight ? 1.12 : 1.48;
+    this.hemiLight.color.setHex(isNight ? 0x6882a8 : isSnow ? 0x9ab2cc : 0x6b8cb5);
+    this.hemiLight.groundColor.setHex(isSnow ? 0x56595e : 0x3f3326);
+    this.hemiLight.intensity = isNight ? 1.12 : 1.05;
 
-    this.sunLight.color.setHex(isNight ? 0xaec8ed : isRain ? 0xd9e0cc : isSnow ? 0xffead5 : 0xffc994);
-    this.sunLight.intensity = isNight ? 1.52 : isRain ? 1.16 : 2.3;
+    this.sunLight.color.setHex(isNight ? 0xaec8ed : isRain ? 0xd9e0cc : isSnow ? 0xffead5 : 0xffbe73);
+    this.sunLight.intensity = isNight ? 1.52 : isRain ? 1.6 : 2.45;
 
-    this.rimLight.color.setHex(isNight ? 0xe07b34 : isRain ? 0x8da5ad : 0xffae71);
-    this.rimLight.intensity = isNight ? 0.77 : isRain ? 0.62 : 0.88;
+    this.rimLight.color.setHex(isNight ? 0xe07b34 : isRain ? 0x8da5ad : 0xff9642);
+    this.rimLight.intensity = isNight ? 0.77 : isRain ? 0.62 : 1.15;
 
     if (this.skyDome) {
       this.scene.remove(this.skyDome);
@@ -372,6 +373,7 @@ class WaleronWW2Game {
     );
 
     this.mission.waypoint.copy(spawnInfo.objectivePos);
+    this.front = new FrontSectors(this,spawnInfo.playerSpawn,spawnInfo.objectivePos);
     this.mission.poligonTargetsHit = 0;
     this.mission.objectiveActionDone = false;
     this.mission.bunkerStage = 'BREACH';
@@ -420,7 +422,7 @@ class WaleronWW2Game {
       const rem = this.soldiers.getAliveEnemyCount() + (ch.requireEnemyVehiclesDestroyed ? this.vehicles.getActiveEnemyVehicles().length : 0);
       if (rem > 0) obj = `${this.i18n.pick(ch.objectiveText)} [${rem}]`;
     }
-    this.hud.updateMissionHeader(header, obj);
+    this.hud.updateMissionHeader(header, this.front && this.front.stage < 2 ? this.front.label + " ? " + this.soldiers.getAliveEnemyCount() : obj);
   }
 
   _bindInputEvents() {
@@ -588,6 +590,7 @@ class WaleronWW2Game {
   }
 
   _executeMissionInteractable(item) {
+    if (this.front?.stage < 2) return;
     if (item.type === 'mission_action') {
       if (this.currentChapter.id === 1 && this.mission.poligonTargetsHit < 5) {
         this.hud.showRadio(
@@ -729,6 +732,17 @@ class WaleronWW2Game {
 
   triggerExplosion(center, radius = 8.5, maxDamage = 160, source = 'frag') {
     if (maxDamage > 0) {
+      for (const cover of this.mapBuilder.cover) {
+        if (cover.broken || cover.pos.distanceTo(center)>radius) continue;
+        cover.broken=true;
+        this.wasm.setColliderActive(cover.collider,false);
+        if (cover.instance === undefined) cover.mesh.visible=false;
+        else {
+          cover.mesh.setMatrixAt(cover.instance,new THREE.Matrix4().makeScale(0,0,0));
+          cover.mesh.instanceMatrix.needsUpdate=true;
+        }
+        this.vfx.spawnExplosion(cover.pos,2.5);
+      }
       for (const prop of this.mapBuilder.explosives) {
         if (prop.mesh.visible && prop.mesh.position.distanceTo(center) < radius) this._igniteProp(prop);
       }
@@ -799,6 +813,7 @@ class WaleronWW2Game {
     const safeX = this.player.pos.x + Math.sin(this.player.yaw) * 3.5;
     const safeZ = this.player.pos.z + Math.cos(this.player.yaw) * 3.5;
     const res = this.wasm.resolveEntityMovement(safeX, this.player.pos.y + 0.15, safeZ, 0.45, 1.75);
+    if (this.front) { res.z=this.front.entries[this.front.stage]; res.x=0; }
     this.player.pos.set(res.x, this.mapBuilder.getTerrainHeight(res.x, res.z), res.z);
     this.player.velY = 0;
     this.player.pitch = 0;
@@ -818,6 +833,7 @@ class WaleronWW2Game {
 
   _completeChapter() {
     if (this.state !== 'PLAYING') return;
+    localStorage.removeItem(this.front.key);
     const nextId = Math.min(13, this.currentChapter.id + 1);
     this.hud.unlockChapter(nextId);
 
@@ -1248,6 +1264,7 @@ class WaleronWW2Game {
 
   _checkMissionObjectives(dt) {
     const ch = this.currentChapter;
+    this.front?.update();
     const distToWp = this.player.pos.distanceTo(this.mission.waypoint);
 
     if (ch.isFinaleBunker) {
@@ -1295,6 +1312,7 @@ class WaleronWW2Game {
     }
 
     if (this.skyDome) {
+      this.skyDome.rotation.y += dt * 0.002;
       this.skyDome.position.copy(this.yawObject.position);
       if (this.skyDome.material?.uniforms?.uTime) {
         this.skyDome.material.uniforms.uTime.value += dt;

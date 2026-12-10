@@ -5,81 +5,24 @@
 // and REALISTIC FINITE ALLIED MORTALITY (NO immortal allies!).
 
 import * as THREE from 'three';
-import { resolveRigBones } from './assetManager.js';
+import { createWW2Soldier, mountWeaponOnSoldierRig, animateWW2Soldier } from './soldierRig.js';
 import { pickRandomFactionWeapon, WEAPON_CATALOG } from './weapons.js';
 
 const AXIS_ROLE_BLUEPRINTS = [
-  { role: 'rifleman', modelKey: 'soldier_axis_sniper', wpnCat: 'rifle', hp: 95, rpmDelay: 1.25, range: 95, dmg: 12 },
-  { role: 'smg', modelKey: 'soldier_axis_officer', wpnCat: 'smg', hp: 100, rpmDelay: 0.42, range: 68, dmg: 8 },
-  { role: 'sniper', modelKey: 'soldier_axis_sniper', wpnCat: 'sniper', hp: 85, rpmDelay: 2.1, range: 150, dmg: 24 },
-  { role: 'heavy_mg', modelKey: 'soldier_axis_officer', wpnCat: 'lmg', hp: 135, rpmDelay: 0.26, range: 88, dmg: 9 },
-  { role: 'grenadier', modelKey: 'soldier_axis_sniper', wpnCat: 'smg', hp: 105, rpmDelay: 0.65, range: 72, dmg: 9, throwsGrenades: true, throwsSmoke: true },
-  { role: 'flamethrower', modelKey: 'soldier_axis_flamer', wpnCat: 'flamer', hp: 245, rpmDelay: 0.14, range: 16, dmg: 14, isFlamer: true },
+  { role: 'rifleman', wpnCat: 'rifle', hp: 95, rpmDelay: 1.25, range: 95, dmg: 12 },
+  { role: 'smg', wpnCat: 'smg', hp: 100, rpmDelay: 0.42, range: 68, dmg: 8 },
+  { role: 'sniper', wpnCat: 'sniper', hp: 85, rpmDelay: 2.1, range: 150, dmg: 24 },
+  { role: 'heavy_mg', wpnCat: 'lmg', hp: 135, rpmDelay: 0.26, range: 88, dmg: 9 },
+  { role: 'grenadier', wpnCat: 'smg', hp: 105, rpmDelay: 0.65, range: 72, dmg: 9, throwsGrenades: true, throwsSmoke: true },
+  { role: 'flamethrower', wpnCat: 'flamer', hp: 245, rpmDelay: 0.14, range: 16, dmg: 14, isFlamer: true },
 ];
 
 const ALLIED_ROLE_BLUEPRINTS = [
-  { role: 'officer', modelKey: 'soldier_allied_officer', wpnCat: 'smg', hp: 120, rpmDelay: 0.55, throwsSmoke: true },
-  { role: 'rifleman', modelKey: 'soldier_allied_officer', wpnCat: 'rifle', hp: 100, rpmDelay: 0.95, throwsGrenades: true },
-  { role: 'heavy_mg', modelKey: 'soldier_allied_officer', wpnCat: 'lmg', hp: 115, rpmDelay: 0.32 },
-  { role: 'smg', modelKey: 'soldier_allied_officer', wpnCat: 'smg', hp: 100, rpmDelay: 0.52, throwsSmoke: true },
+  { role: 'officer', wpnCat: 'smg', hp: 120, rpmDelay: 0.55, throwsSmoke: true },
+  { role: 'rifleman', wpnCat: 'rifle', hp: 100, rpmDelay: 0.95, throwsGrenades: true },
+  { role: 'heavy_mg', wpnCat: 'lmg', hp: 115, rpmDelay: 0.32 },
+  { role: 'smg', wpnCat: 'smg', hp: 100, rpmDelay: 0.52, throwsSmoke: true },
 ];
-
-const _tmpV1 = new THREE.Vector3();
-const _tmpV2 = new THREE.Vector3();
-const _tmpQ1 = new THREE.Quaternion();
-const _tmpQ2 = new THREE.Quaternion();
-const _tmpQ3 = new THREE.Quaternion();
-const _tmpS1 = new THREE.Vector3();
-
-// Aims a bone's local +Y axis (bone->child direction) to match desiredDirWorld in character-root space
-function aimBoneWorldDir(bone, desiredDirWorld) {
-  if (!bone || !bone.parent) return;
-  bone.parent.updateMatrixWorld(true);
-  bone.updateMatrixWorld(true);
-  bone.getWorldQuaternion(_tmpQ1);
-  _tmpV1.set(0, 1, 0).applyQuaternion(_tmpQ1).normalize();
-  _tmpV2.copy(desiredDirWorld).normalize();
-  if (_tmpV1.dot(_tmpV2) < -0.999) {
-    _tmpQ2.setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI);
-  } else {
-    _tmpQ2.setFromUnitVectors(_tmpV1, _tmpV2);
-  }
-  _tmpQ2.multiply(_tmpQ1); // desired world quaternion
-  bone.parent.getWorldQuaternion(_tmpQ3).invert();
-  bone.quaternion.copy(_tmpQ3.multiply(_tmpQ2));
-  bone.updateMatrixWorld(true);
-}
-
-// Records a bone's posed quaternion and its parent-local equivalent of character +X/+Y/+Z axes
-function captureBonePoseBasis(bone) {
-  if (!bone || !bone.parent) return;
-  bone.parent.updateMatrixWorld(true);
-  bone.parent.getWorldQuaternion(_tmpQ1).invert();
-  bone.userData.poseQuat = bone.quaternion.clone();
-  bone.userData.posePos = bone.position.clone();
-  bone.userData.charX = new THREE.Vector3(1, 0, 0).applyQuaternion(_tmpQ1).normalize();
-  bone.userData.charY = new THREE.Vector3(0, 1, 0).applyQuaternion(_tmpQ1).normalize();
-  bone.userData.charZ = new THREE.Vector3(0, 0, 1).applyQuaternion(_tmpQ1).normalize();
-}
-
-// Applies a clean character-space axis rotation ON TOP of the bone's saved poseQuat (never corrupts rest bind!)
-function applyBoneCharRot(bone, rx = 0, ry = 0, rz = 0) {
-  if (!bone || !bone.userData?.poseQuat) return;
-  _tmpQ1.identity();
-  if (rx !== 0) {
-    _tmpQ2.setFromAxisAngle(bone.userData.charX, rx);
-    _tmpQ1.premultiply(_tmpQ2);
-  }
-  if (ry !== 0) {
-    _tmpQ2.setFromAxisAngle(bone.userData.charY, ry);
-    _tmpQ1.premultiply(_tmpQ2);
-  }
-  if (rz !== 0) {
-    _tmpQ2.setFromAxisAngle(bone.userData.charZ, rz);
-    _tmpQ1.premultiply(_tmpQ2);
-  }
-  bone.quaternion.copy(_tmpQ1).multiply(bone.userData.poseQuat);
-}
 
 export class SoldiersAIManager {
   constructor({ scene, assetManager, wasm, audio, vehicles, onDropLoot, onAiGrenade, onFlamePuff, onExplosion, onAllyFallen }) {
@@ -129,6 +72,9 @@ export class SoldiersAIManager {
     this._aiTick = 0;
     this._tmpDir = new THREE.Vector3();
     this._tmpShot = new THREE.Vector3();
+    this.contactGeo = new THREE.CircleGeometry(0.42,8);
+    this.contactGeo.rotateX(-Math.PI/2);
+    this.contactMat = new THREE.MeshBasicMaterial({color:0x101116,transparent:true,opacity:0.40,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
     this._tmpNozzle = new THREE.Vector3();
     this._tmpMid = new THREE.Vector3();
     this._tmpAway = new THREE.Vector3();
@@ -201,127 +147,42 @@ export class SoldiersAIManager {
     return unit;
   }
 
-  _buildUnit({ assetKey, weaponDef, role, faction, x, z, hp, isBoss, squadIndex = 0, classDef = {}, getTerrainHeight }) {
-    // Fallback safely if a specific model wasn't in chapter batch
-    const cloned =
-      this.assetManager.cloneAsset(assetKey) ||
-      this.assetManager.cloneAsset(faction === 'allied' ? 'soldier_allied_infantry' : 'soldier_axis_infantry') ||
-      this.assetManager.cloneAsset(faction === 'allied' ? 'soldier_allied_classic' : 'soldier_axis_classic');
-    if (!cloned) return null;
-
+  _buildUnit({ weaponDef, role, faction, x, z, hp, isBoss, squadIndex = 0, classDef = {}, getTerrainHeight }) {
     const group = new THREE.Group();
     const y = getTerrainHeight ? getTerrainHeight(x, z) : 0;
 
-    const body = cloned.object;
-    if (isBoss) body.scale.multiplyScalar(1.1);
+    // Build ultra-fast BattleBit-style articulated procedural Low-Poly WW2 soldier rig (~280-380 tris!)
+    const rig = createWW2Soldier(faction, isBoss ? 'boss' : role);
+    const body = rig.root;
     group.add(body);
-    // Keep group at world origin (identity) while computing exact bone poses & hand-bone weapon mount!
-    group.updateMatrixWorld(true);
 
-    const isRigged = Boolean(cloned.hasSkinnedMesh);
-    const bones = isRigged ? resolveRigBones(body) : {};
-    const hasArmBones = Boolean(isRigged && bones.rightArm && bones.rightForeArm && bones.rightHand && bones.leftArm && bones.leftForeArm);
+    const shadow = new THREE.Mesh(this.contactGeo, this.contactMat);
+    shadow.position.y = 0.03;
+    group.add(shadow);
 
-    // Attach .GLB Weapon directly to real RightHand bone with procedural 2-handed aiming stance!
+    // Attach pre-normalized .GLB weapon (scale = 1.0, centered, -Z forward!) directly into rightHand's weaponMount!
     const wpnClone = this.assetManager.cloneAsset(weaponDef.assetKey);
     const isPistol = weaponDef.weaponClass === 'pistol';
-    let weaponRig = new THREE.Group();
-    let muzzleFlash = null;
+    mountWeaponOnSoldierRig(rig, wpnClone, isPistol);
+    const weaponRig = rig.weaponMount;
 
-    if (hasArmBones) {
-      // 1. Pose Right Arm & Right Forearm into shoulder-braced trigger grip (RightHand near z ~ 0.30, y ~ 1.32)
-      aimBoneWorldDir(bones.rightArm, new THREE.Vector3(-0.28, -0.62, 0.73));
-      aimBoneWorldDir(bones.rightForeArm, new THREE.Vector3(0.42, 0.44, 0.80));
-      group.updateMatrixWorld(true);
+    // Compact muzzle flash at real weapon barrel tip (-Z inside weaponMount!)
+    const muzzleFlash = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.085, 0),
+      new THREE.MeshBasicMaterial({
+        color: classDef.isFlamer ? 0xff7b1c : 0xffe484,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    const wpnLen = wpnClone?.dimensions?.z || (isPistol ? 0.28 : 0.85);
+    const wpnOffZ = isPistol ? -0.06 : -Math.min(0.24, wpnLen * 0.22);
+    muzzleFlash.position.set(0, 0.02 + (wpnClone?.dimensions?.y || 0.16) * 0.22, wpnOffZ - wpnLen * 0.5);
+    weaponRig.add(muzzleFlash);
 
-      // 2. Measure exact RightHand world position, then extend Left Arm + Left Forearm onto the rifle forend (~20cm ahead!)
-      const rhPos = new THREE.Vector3();
-      bones.rightHand.getWorldPosition(rhPos);
-      aimBoneWorldDir(bones.leftArm, new THREE.Vector3(-0.34, -0.14, 0.93));
-      group.updateMatrixWorld(true);
-
-      const lElbowPos = new THREE.Vector3();
-      bones.leftForeArm.getWorldPosition(lElbowPos);
-      const forendTarget = rhPos.clone().add(new THREE.Vector3(0.0, 0.015, isPistol ? 0.04 : 0.24));
-      const leftForeDir = forendTarget.sub(lElbowPos);
-      if (leftForeDir.lengthSq() > 0.0001) {
-        aimBoneWorldDir(bones.leftForeArm, leftForeDir);
-      }
-      group.updateMatrixWorld(true);
-
-      // 3. Attach weaponRig directly to bones.rightHand with exact world-scale & world-orientation compensation!
-      bones.rightHand.getWorldQuaternion(_tmpQ1);
-      bones.rightHand.getWorldScale(_tmpS1);
-      const invScale = 1 / Math.max(0.001, _tmpS1.x);
-      weaponRig.scale.setScalar(invScale);
-      // Cancel RightHand's bone roll so weaponRig's +Z points straight forward (+Z) and +Y points straight up (+Y)
-      weaponRig.quaternion.copy(_tmpQ1).invert();
-      weaponRig.position.set(0, 0, 0);
-
-      bones.rightHand.add(weaponRig);
-
-      // 4. Save clean combat pose basis for all animated bones (legs, spine, arms, hips)
-      for (const bk of ['hips', 'spine', 'spine1', 'spine2', 'rightArm', 'rightForeArm', 'leftArm', 'leftForeArm', 'leftUpLeg', 'leftLeg', 'rightUpLeg', 'rightLeg']) {
-        if (bones[bk]) captureBonePoseBasis(bones[bk]);
-      }
-
-      // Muzzle flash mounted directly on weaponRig at real barrel tip!
-      muzzleFlash = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.11, 0),
-        new THREE.MeshBasicMaterial({ color: classDef.isFlamer ? 0xff7b1c : 0xffe07a, transparent: true, opacity: 0 })
-      );
-      muzzleFlash.position.set(0, 0.025 + (wpnClone?.dimensions.y ?? 0) * 0.23,
-        (isPistol ? 0.07 : 0.17) + (wpnClone?.dimensions.z ?? 0) * 0.5);
-      weaponRig.add(muzzleFlash);
-    }
-
-    if (wpnClone) {
-      // The character faces +Z. Its hand mount faces -Z in weapon-local coordinates.
-      const mount = new THREE.Group();
-      mount.rotation.y = Math.PI;
-      mount.position.set(0, hasArmBones ? 0.025 : 0, hasArmBones ? (isPistol ? 0.07 : 0.17) : 0.14);
-      mount.add(wpnClone.object);
-      weaponRig.add(mount);
-      mount.add(muzzleFlash);
-      muzzleFlash.position.set(0, wpnClone.dimensions.y * 0.23, -wpnClone.dimensions.z * 0.5);
-    } else {
-      // Full Shoulder-to-Hand 2-Handed Combat Arm Rig for static (0-bone) soldier models
-      weaponRig.position.set(0.05, isBoss ? 1.38 : 1.27, 0.34);
-      const sleeveColor = faction === 'axis' ? (isBoss ? 0x2f3136 : 0x454f48) : 0x626348;
-      const sleeveMat = new THREE.MeshStandardMaterial({ color: sleeveColor, roughness: 0.85, flatShading: true });
-      const gloveMat = new THREE.MeshStandardMaterial({ color: 0x362a21, roughness: 0.8, flatShading: true });
-
-      const rUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.044, 0.26, 6), sleeveMat);
-      rUpper.position.set(0.20, 0.06, -0.22);
-      rUpper.rotation.set(0.65, 0, -0.22);
-      const rFore = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.038, 0.28, 6), sleeveMat);
-      rFore.position.set(0.13, -0.04, -0.06);
-      rFore.rotation.set(Math.PI * 0.45, 0, -0.45);
-      const rHand = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.075, 0.085), gloveMat);
-      rHand.position.set(0.02, -0.045, 0.03);
-
-      const lUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.044, 0.26, 6), sleeveMat);
-      lUpper.position.set(-0.24, 0.05, -0.20);
-      lUpper.rotation.set(0.75, 0, 0.26);
-      const lFore = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.036, 0.34, 6), sleeveMat);
-      lFore.position.set(-0.13, -0.05, 0.05);
-      lFore.rotation.set(Math.PI * 0.46, 0, 0.62);
-      const lHand = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.072, 0.088), gloveMat);
-      lHand.position.set(-0.015, -0.048, 0.21);
-
-      weaponRig.add(rUpper, rFore, rHand, lUpper, lFore, lHand);
-      group.add(weaponRig);
-
-      muzzleFlash = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.11, 0),
-        new THREE.MeshBasicMaterial({ color: classDef.isFlamer ? 0xff7b1c : 0xffe07a, transparent: true, opacity: 0 })
-      );
-      muzzleFlash.position.set(0, (wpnClone?.dimensions.y ?? 0) * 0.23,
-        0.14 + (wpnClone?.dimensions.z ?? 0) * 0.5);
-      weaponRig.add(muzzleFlash);
-    }
-
-    // Move soldier group to final battlefield spawn coordinates AFTER bone posing & weapon mount
+    // Place soldier group at battlefield spawn coordinates
     group.position.set(x, y, z);
 
     let flameLight = null;
@@ -350,10 +211,11 @@ export class SoldiersAIManager {
       weaponDef,
       isBoss,
       isFlamer: Boolean(classDef.isFlamer),
-      isRigged: hasArmBones,
-      bones,
+      isRigged: true,
+      rig,
       crouchLerp: 0,
       strideLerp: 0,
+      aimPitch: 0,
       squadIndex,
       classDef,
       group,
@@ -378,7 +240,6 @@ export class SoldiersAIManager {
       strafeTimer: 1.4 + Math.random() * 2.2,
       walkPhase: Math.random() * Math.PI * 2,
       mannedEmplacement: null,
-      // Autonomous Call of Duty: WWII tactical squad initiative & burst-fire MG states
       advanceZ: z,
       boundMoving: true,
       boundTimer: 1.5 + Math.random() * 2.5,
@@ -567,52 +428,8 @@ export class SoldiersAIManager {
   }
 
   _animateSoldierRig(u, dt, isMoving) {
-    // Real skeletal bone animation (pose-relative character-space rotations — NEVER corrupts bind pose!)
-    if (u.isRigged && u.bones.hips && u.bones.rightArm) {
-      const b = u.bones;
-      u.crouchLerp = THREE.MathUtils.lerp(u.crouchLerp, u.crouching ? 1 : 0, Math.min(1, dt * 9));
-      u.strideLerp = THREE.MathUtils.lerp(u.strideLerp, isMoving ? 1 : 0, Math.min(1, dt * 10));
-      u.walkPhase += dt * (isMoving ? 9.6 : 1.8);
-
-      const swing = Math.sin(u.walkPhase) * 0.62 * u.strideLerp;
-      const crouchThigh = -0.68 * u.crouchLerp;
-      const crouchKnee = 1.18 * u.crouchLerp;
-
-      // Leg stride: negative charX swings thigh forward (+Z), positive charX bends knee backward (-Z)
-      applyBoneCharRot(b.leftUpLeg, crouchThigh - swing, 0, 0);
-      applyBoneCharRot(b.rightUpLeg, crouchThigh + swing, 0, 0);
-      applyBoneCharRot(b.leftLeg, crouchKnee + Math.max(0, swing * 0.95), 0, 0);
-      applyBoneCharRot(b.rightLeg, crouchKnee + Math.max(0, -swing * 0.95), 0, 0);
-
-      // Subtle hip bounce on walk + drop height on crouch
-      if (b.hips.userData?.posePos) {
-        const dropY = -0.18 * u.crouchLerp + Math.abs(Math.sin(u.walkPhase)) * 0.025 * u.strideLerp;
-        b.hips.position.copy(b.hips.userData.posePos).addScaledVector(b.hips.userData.charY, dropY);
-      }
-
-      // Spine twist on stride + crouch lean + hit flinch + firing recoil
-      const breath = Math.sin(u.walkPhase) * 0.025 * (1 - u.strideLerp);
-      const flinchPitch = u.flinchTimer > 0 ? -0.26 : 0;
-      const recoilPitch = -u.recoilKick * 2.2;
-      applyBoneCharRot(b.spine, 0.16 * u.crouchLerp, Math.sin(u.walkPhase) * 0.09 * u.strideLerp, 0);
-      applyBoneCharRot(b.spine1, flinchPitch + recoilPitch * 0.5, 0, 0);
-      applyBoneCharRot(b.spine2, breath + recoilPitch * 0.5, 0, 0);
-
-      // Subtle combat arm sway + real firing recoil on both aiming arms (weapon is child of RightHand!)
-      const armBob = Math.sin(u.walkPhase * 2) * 0.035 * u.strideLerp + breath;
-      applyBoneCharRot(b.rightArm, recoilPitch * 1.4 + armBob, 0, 0);
-      applyBoneCharRot(b.leftArm, recoilPitch * 1.4 + armBob, 0, 0);
-    } else {
-      const targetScaleY = u.crouching ? 0.78 : 1.0;
-      u.body.scale.y = THREE.MathUtils.lerp(u.body.scale.y, targetScaleY * (u.isBoss ? 1.1 : 1), Math.min(1, dt * 8));
-      u.weaponRig.position.y = u.crouching ? 0.96 : u.isBoss ? 1.38 : 1.24;
-      u.weaponRig.position.z = 0.28 - u.recoilKick;
-      if (isMoving) {
-        u.walkPhase += dt * 9.2;
-        u.body.position.y = Math.abs(Math.sin(u.walkPhase)) * 0.055;
-        u.body.rotation.z = Math.sin(u.walkPhase * 0.5) * 0.045;
-      }
-      u.body.rotation.x = u.flinchTimer > 0 ? -0.18 : 0;
+    if (u.rig) {
+      animateWW2Soldier(u.rig, u, dt, isMoving);
     }
   }
 
@@ -660,18 +477,8 @@ export class SoldiersAIManager {
         if (u.dead) {
           if (u.deathFall < 1.52) {
             u.deathFall = Math.min(1.52, u.deathFall + dt * 5.8);
-            const t = u.deathFall / 1.52;
-            u.body.rotation.x = -u.deathFall;
-            u.body.position.y = 0.12;
             u.weaponRig.visible = false;
-            if (u.isRigged && u.bones.rightArm) {
-              applyBoneCharRot(u.bones.rightArm, 0.75 * t, 0, -0.55 * t);
-              applyBoneCharRot(u.bones.leftArm, 0.70 * t, 0, 0.65 * t);
-              applyBoneCharRot(u.bones.leftUpLeg, -0.25 * t, 0, 0.15 * t);
-              applyBoneCharRot(u.bones.rightUpLeg, -0.18 * t, 0, -0.15 * t);
-              applyBoneCharRot(u.bones.leftLeg, 0.45 * t, 0, 0);
-              applyBoneCharRot(u.bones.rightLeg, 0.35 * t, 0, 0);
-            }
+            if (u.rig) animateWW2Soldier(u.rig, u, dt, false);
           }
           continue;
         }

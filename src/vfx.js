@@ -90,6 +90,18 @@ export function createStormySkyDome(chapter = {}) {
   });
 
   const mesh = new THREE.Mesh(geo, mat);
+  const clouds = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1,0),
+    new THREE.MeshStandardMaterial({color:0x96918b,flatShading:true,roughness:1}),22);
+  const puff = new THREE.Object3D();
+  for (let i=0;i<22;i++) {
+    const angle = i * 2.39996;
+    puff.position.set(Math.sin(angle)*290,68+(i%5)*12,Math.cos(angle)*290);
+    puff.scale.set(23+i%4*8,4+i%3,13+i%5*2);
+    puff.rotation.y=angle;
+    puff.updateMatrix();
+    clouds.setMatrixAt(i,puff.matrix);
+  }
+  mesh.add(clouds);
   mesh.frustumCulled = false;
   return mesh;
 }
@@ -213,12 +225,12 @@ export class WW2VfxPool {
     // 1. Inner Blinding Core Pool (12)
     for (let i = 0; i < 12; i++) {
       const mat = new THREE.MeshStandardMaterial({
-        color: 0xfff3b0,
+        color: 0xfff099,
         emissive: 0xffe484,
-        emissiveIntensity: 3.0,
+        emissiveIntensity: 2.8,
         roughness: 0.4,
         flatShading: true,
-        transparent: true,
+        transparent: false,
         opacity: 1,
       });
       const m = new THREE.Mesh(this._icoGeo, mat);
@@ -238,7 +250,7 @@ export class WW2VfxPool {
         emissiveIntensity: 1.45,
         roughness: 0.72,
         flatShading: true,
-        transparent: true,
+        transparent: false,
         opacity: 0.96,
       });
       const m = new THREE.Mesh(i % 2 === 0 ? this._icoGeo : this._dodGeo, mat);
@@ -256,7 +268,7 @@ export class WW2VfxPool {
         roughness: 0.96,
         metalness: 0.02,
         flatShading: true,
-        transparent: true,
+        transparent: false,
         opacity: 0.85,
       });
       const m = new THREE.Mesh(this._dodGeo, mat);
@@ -285,7 +297,7 @@ export class WW2VfxPool {
     for (let i = 0; i < 80; i++) {
       const mat = new THREE.MeshBasicMaterial({
         color: i % 2 === 0 ? 0xffd264 : 0xff8e2b,
-        transparent: true,
+        transparent: false,
         opacity: 1,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
@@ -597,7 +609,7 @@ export class WW2VfxPool {
           p.vel.z *= 0.65;
         }
       } else {
-        const s = THREE.MathUtils.lerp(p.startScale, p.endScale, Math.pow(t, 0.7));
+        const s = THREE.MathUtils.lerp(p.startScale, p.endScale, Math.pow(t, 0.7)) * (1-THREE.MathUtils.smoothstep(t,0.58,1));
         if (p.kind === 'ember') {
           m.scale.set(s * 0.55, s * 1.8, s * 0.55);
         } else {

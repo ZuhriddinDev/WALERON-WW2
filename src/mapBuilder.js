@@ -4,6 +4,7 @@
 // railway yard, harbor sea, shooting range targets, and Ch.13 General Shtayner's Command Bunker!
 
 import * as THREE from 'three';
+import { approachHeight, buildApproach } from './frontSectors.js';
 import { WEAPON_CATALOG } from './weapons.js';
 import { createBunkerSearchlightRig } from './vfx.js';
 
@@ -33,6 +34,8 @@ export class WW2MapBuilder {
     this.shootingTargets = [];
     this.fireColumns = [];
     this.searchlights = [];
+    this.finalWave = [];
+    this.cover = [];
     this.craters = [];
     this.explosives = [];
     this.terrainMesh = null;
@@ -53,6 +56,8 @@ export class WW2MapBuilder {
     this.shootingTargets.length = 0;
     this.fireColumns.length = 0;
     this.searchlights.length = 0;
+    this.finalWave.length = 0;
+    this.cover.length = 0;
     this.craters.length = 0;
     this.explosives.length = 0;
     this.pointLightCount = 0;
@@ -60,6 +65,12 @@ export class WW2MapBuilder {
   }
 
   getTerrainHeight(x, z) {
+    if (z <= 136 || !this.currentChapter) return this._chapterHeight(x,z);
+    if (z >= 152) return approachHeight(x,z);
+    return THREE.MathUtils.lerp(this._chapterHeight(x,136),approachHeight(x,z),THREE.MathUtils.smoothstep(z,136,152));
+  }
+
+  _chapterHeight(x, z) {
     const ch = this.currentChapter;
     if (!ch) return 0;
     const theme = ch.theme;
@@ -110,8 +121,8 @@ export class WW2MapBuilder {
 
     if (theme === 'trenches') {
       if (this.terrainMesh) {
-        const { widthSegments: segments } = this.terrainMesh.geometry.parameters;
-        const vertices = this.terrainMesh.geometry.attributes.position;
+        const { widthSegments: segments } = this.terrainGrid.parameters;
+        const vertices = this.terrainGrid.attributes.position;
         const gx = THREE.MathUtils.clamp((x + half) * segments / ch.mapSize, 0, segments);
         const gz = THREE.MathUtils.clamp((z + half) * segments / ch.mapSize, 0, segments);
         const ix = Math.min(segments - 1, Math.floor(gx));
@@ -200,13 +211,15 @@ export class WW2MapBuilder {
 
     // 2. Map Perimeter Invisible Bounds so player stays inside the 320m–450m sector
     const wallB = half - 8;
-    this.wasm.addCollider(-half, -10, -half, -wallB, 40, half, { type: 'border' });
-    this.wasm.addCollider(wallB, -10, -half, half, 40, half, { type: 'border' });
+    const north = half + 420;
+    this.wasm.addCollider(-half, -10, -half, -wallB, 40, north, { type: 'border' });
+    this.wasm.addCollider(wallB, -10, -half, half, 40, north, { type: 'border' });
     this.wasm.addCollider(-half, -10, -half, half, 40, -wallB, { type: 'border' });
-    this.wasm.addCollider(-half, -10, wallB, half, 40, half, { type: 'border' });
+    this.wasm.addCollider(-half, -10, north - 8, half, 40, north, { type: 'border' });
 
     // 3. Build Chapter-Specific Architecture, GLB Landmarks, Bunkers, Vehicles & Objectives
     const result = this._populateChapterWorld(chapter, rand);
+    buildApproach(this,chapter);
     if (chapter.id > 1 && this.soldiers.enemies.length) {
       const post = this.soldiers.enemies[0].position;
       this.placeProp('map_jerrycan', post.x + 2.4, post.z + 0.8, 0.28);
@@ -243,11 +256,11 @@ export class WW2MapBuilder {
 
     // Grounded 1940s WWII Matte Palettes (olive drab #4f5b33, muddy soil #4c3d2d, concrete #6a6f6b, pine #2c3e26)
     const palettes = {
-      snow: { base: new THREE.Color(0xcfd8df), road: new THREE.Color(0x5b5d5e), mud: new THREE.Color(0x4c3d2d), high: new THREE.Color(0xe6edf2) },
-      mud: { base: new THREE.Color(0x4f5b33), road: new THREE.Color(0x4c3d2d), mud: new THREE.Color(0x3a2e22), high: new THREE.Color(0x636b43) },
-      steppe: { base: new THREE.Color(0x5a613b), road: new THREE.Color(0x4c3d2d), mud: new THREE.Color(0x3f3224), high: new THREE.Color(0x74764c) },
-      forest: { base: new THREE.Color(0x2c3e26), road: new THREE.Color(0x4c3d2d), mud: new THREE.Color(0x352a1e), high: new THREE.Color(0x3f5234) },
-      concrete: { base: new THREE.Color(0x4f5b33), road: new THREE.Color(0x6a6f6b), mud: new THREE.Color(0x4c3d2d), high: new THREE.Color(0x626b49) },
+      snow: { base: new THREE.Color(0xdce4eb), road: new THREE.Color(0x5b5d5e), mud: new THREE.Color(0x70624c), high: new THREE.Color(0xe6edf2) },
+      mud: { base: new THREE.Color(0x556633), road: new THREE.Color(0x70624c), mud: new THREE.Color(0x4d3b2b), high: new THREE.Color(0x636b43) },
+      steppe: { base: new THREE.Color(0x5a613b), road: new THREE.Color(0x70624c), mud: new THREE.Color(0x3f3224), high: new THREE.Color(0x74764c) },
+      forest: { base: new THREE.Color(0x2c3e26), road: new THREE.Color(0x70624c), mud: new THREE.Color(0x352a1e), high: new THREE.Color(0x3f5234) },
+      concrete: { base: new THREE.Color(0x556633), road: new THREE.Color(0x737874), mud: new THREE.Color(0x70624c), high: new THREE.Color(0x626b49) },
     };
 
     let pal = palettes.steppe;
@@ -303,40 +316,25 @@ export class WW2MapBuilder {
     }
 
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    geo.computeVertexNormals();
-
-    if (!this.groundDetail) {
-      const resolution = 128;
-      const data = new Uint8Array(resolution * resolution * 4);
-      const grain = pseudoRand(101);
-      for (let z = 0; z < resolution; z++) {
-        for (let x = 0; x < resolution; x++) {
-          const u = x * Math.PI * 2 / resolution;
-          const v = z * Math.PI * 2 / resolution;
-          const clods = Math.sin(7 * u + Math.cos(5 * v)) * Math.sin(9 * v - 3 * u);
-          const grit = grain();
-          const value = Math.round(222 + 14 * clods + 12 * (grit - 0.5) - (grit < 0.045 ? 24 : 0));
-          data.set([value, value, value, 255], (z * resolution + x) * 4);
-        }
-      }
-      this.groundDetail = new THREE.DataTexture(data, resolution, resolution);
-      this.groundDetail.wrapS = this.groundDetail.wrapT = THREE.RepeatWrapping;
-      this.groundDetail.magFilter = THREE.LinearFilter;
-      this.groundDetail.minFilter = THREE.LinearMipmapLinearFilter;
-      this.groundDetail.generateMipmaps = true;
-      this.groundDetail.anisotropy = 4;
-      this.groundDetail.needsUpdate = true;
+    this.terrainGrid = geo;
+    const facets = geo.toNonIndexed();
+    const tint = facets.attributes.color;
+    for (let i = 0; i < tint.count; i += 3) {
+      const shade = 1 + (rand()-0.5)*0.07;
+      const r = (tint.getX(i)+tint.getX(i+1)+tint.getX(i+2))*shade/3;
+      const g = (tint.getY(i)+tint.getY(i+1)+tint.getY(i+2))*shade/3;
+      const b = (tint.getZ(i)+tint.getZ(i+1)+tint.getZ(i+2))*shade/3;
+      for (let k=0;k<3;k++) tint.setXYZ(i+k,r,g,b);
     }
-    const uv = geo.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / 6, pos.getZ(i) / 6);
+    facets.computeVertexNormals();
     const mat = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      map: this.groundDetail,
+
       flatShading: true,
       roughness: chapter.weather === 'rain' ? 0.76 : 0.95,
       metalness: 0,
     });
-    const terrain = new THREE.Mesh(geo, mat);
+    const terrain = new THREE.Mesh(facets, mat);
     terrain.receiveShadow = true;
     this.terrainMesh = terrain;
     this.mapGroup.add(terrain);
@@ -351,14 +349,15 @@ export class WW2MapBuilder {
       for (let i = 0; i < wPos.count; i++) {
         wPos.setY(i, (rand() - 0.5) * 0.22);
       }
-      waterGeo.computeVertexNormals();
+      const waves = waterGeo.toNonIndexed();
+      waves.computeVertexNormals();
       const waterMat = new THREE.MeshStandardMaterial({
         color: 0x356584,
         roughness: 0.42,
         metalness: 0.18,
         flatShading: true,
       });
-      const water = new THREE.Mesh(waterGeo, waterMat);
+      const water = new THREE.Mesh(waves, waterMat);
       water.position.set(0, -1.45, chapter.theme === 'river_bridge' ? 0 : -155);
       this.mapGroup.add(water);
     }
@@ -423,6 +422,7 @@ export class WW2MapBuilder {
         hit || { type: 'prop', assetKey, materialType: cloned.spec.materialType || 'stone' },
         1.0
       );
+      if (!explosive && /crate|wooden_box|plank_wall/.test(assetKey)) this.cover.push({mesh:obj,pos:obj.position,collider});
       if (explosive) { hit.collider = collider; this.explosives.push(hit); }
     }
     // Automatically register mountable Heavy MGs & Field Artillery cannons for Battlefield-style [E] Mounting!
@@ -533,10 +533,12 @@ export class WW2MapBuilder {
     this.mapGroup.add(nest);
 
     // Solid sandbag parapet collider (blocks bullets below chest height!)
-    this.wasm.addCollider(x - 1.75, y, z - 1.55, x + 1.75, y + 0.92, z + 1.55, {
+    const parapet = this.wasm.addCollider(x - 1.75, y, z - 1.55, x + 1.75, y + 0.92, z + 1.55, {
       type: 'mg_sandbags',
       materialType: 'dirt',
     });
+
+    this.cover.push({mesh:nest,pos:nest.position,collider:parapet});
 
     // Mount Heavy Browning/MG emplacement inside nest
     this.placeProp('map_m1919_browning', x, z + Math.cos(rotY) * 0.35, rotY, { yOffset: 0.85, solidOverride: false });
@@ -576,7 +578,7 @@ export class WW2MapBuilder {
     const station = new THREE.Group();
     station.position.set(x, y, z);
 
-    const crateMat = new THREE.MeshStandardMaterial({ color: 0x4f5b33, roughness: 0.88, flatShading: true });
+    const crateMat = new THREE.MeshStandardMaterial({ color: 0x556633, roughness: 0.88, flatShading: true });
     const packMat = new THREE.MeshStandardMaterial({ color: 0x8c3b2b, roughness: 0.82, flatShading: true });
     const brassMat = new THREE.MeshBasicMaterial({ color: 0xf0c568 });
 
@@ -990,7 +992,7 @@ export class WW2MapBuilder {
     // 4. Instanced Faceted Battlefield Rocks & Rubble Debris (85 chunks in 1 draw call!)
     const rockCount = 85;
     const rockGeo = new THREE.DodecahedronGeometry(0.55, 0);
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0x6a6f6b, roughness: 0.93, metalness: 0.08, flatShading: true });
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x737874, roughness: 0.93, metalness: 0.08, flatShading: true });
     const rocks = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
     rocks.castShadow = true;
     rocks.receiveShadow = true;
@@ -1629,7 +1631,7 @@ export class WW2MapBuilder {
       });
     }
 
-    const eCount = ch.enemyCount || 0;
+    const eCount = Math.max(10,ch.enemyCount || 0);
     for (let e = 0; e < eCount; e++) {
       const t = (e + 1) / (eCount + 1);
       let ex = (rand() - 0.5) * 52;
@@ -1642,7 +1644,7 @@ export class WW2MapBuilder {
         ex = (rand() - 0.5) * 24;
       }
 
-      this.soldiers.spawnEnemy({
+      this.finalWave.push({
         x: ex,
         z: ez,
         classIndex: e,
@@ -1654,7 +1656,7 @@ export class WW2MapBuilder {
     // Spawn GENERAL VOLFGANG SHTAYNER inside the Command Vault in Chapter 13!
     let bossUnit = null;
     if (ch.isFinaleBunker) {
-      bossUnit = this.soldiers.spawnEnemy({
+      this.finalWave.push({
         x: 0,
         z: -88,
         hpOverride: 460,
