@@ -25,7 +25,7 @@ const ALLIED_ROLE_BLUEPRINTS = [
 ];
 
 export class SoldiersAIManager {
-  constructor({ scene, assetManager, wasm, audio, vehicles, onDropLoot, onAiGrenade, onFlamePuff, onExplosion, onAllyFallen }) {
+  constructor({ scene, assetManager, wasm, audio, vehicles, onDropLoot, onAiGrenade, onFlamePuff, onExplosion, onAllyFallen, onReinforcementsDeployed }) {
     this.scene = scene;
     this.assetManager = assetManager;
     this.wasm = wasm;
@@ -36,6 +36,7 @@ export class SoldiersAIManager {
     this.onFlamePuff = onFlamePuff;
     this.onExplosion = onExplosion;
     this.onAllyFallen = onAllyFallen;
+    this.onReinforcementsDeployed = onReinforcementsDeployed;
 
     this.allies = [];
     this.enemies = [];
@@ -56,6 +57,15 @@ export class SoldiersAIManager {
       this._bloodPool.push({ mesh: m, active: false, isMist: i % 5 === 0 });
     }
     this._reinforceTimer = 14.0;
+    this._reinforceManualCd = 0;
+    this._reinforceWaveCount = 0;
+    this._signalFlares = [];
+    this._flareGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.28, 6);
+    this._flareMat = new THREE.MeshBasicMaterial({ color: 0x3dff7a });
+    this._flareSmokeGeo = new THREE.IcosahedronGeometry(0.65, 0);
+    this._flareSmokeMat = new THREE.MeshBasicMaterial({
+      color: 0x52d67a, transparent: true, opacity: 0.58, depthWrite: false,
+    });
 
     // Organic 18-lobe dark crimson wet blood pool puddle geometry (expanding smoothly on death!)
     const lobes = 18;
@@ -100,11 +110,115 @@ export class SoldiersAIManager {
       if (b.slot) b.slot.active = false;
     }
     for (const d of this.bloodDecals) this.scene.remove(d.mesh || d);
+    for (const f of this._signalFlares) {
+      this.scene.remove(f.mesh);
+      this.scene.remove(f.light);
+      for (const p of f.puffs) this.scene.remove(p.mesh);
+    }
     this.allies.length = 0;
     this.enemies.length = 0;
     this.bloodParticles.length = 0;
     this.bloodDecals.length = 0;
+    this._signalFlares.length = 0;
     this._reinforceTimer = 14.0;
+    this._reinforceManualCd = 0;
+    this._reinforceWaveCount = 0;
+  }
+
+  getAliveAllyCount() {
+    let cnt = 0;
+    for (let i = 0; i < this.allies.length; i++) if (!this.allies[i].dead) cnt++;
+    return cnt;
+  }
+
+  _spawnGreenSignalFlare(x, y, z) {
+    const mesh = new THREE.Mesh(this._flareGeo, this._flareMat);
+    mesh.position.set(x, y + 0.14, z);
+    mesh.rotation.z = 0.45;
+    this.scene.add(mesh);
+    const light = new THREE.PointLight(0x3dff7a, 4.5, 22);
+    light.position.set(x, y + 0.6, z);
+    this.scene.add(light);
+    this._signalFlares.push({ mesh, light, x, y, z, life: 9.5, puffAccum: 0, puffs: [] });
+  }
+
+  deployReinforcementWave({ playerPos, getTerrainHeight, isManual = false, allowArmorBackup = false }) {
+    const aliveAllies = this.getAliveAllyCount();
+    if (aliveAllies >= 18) return { deployed: false, reason: 'full' };
+
+    this._reinforceWaveCount++;
+    const baseZ = playerPos.z + 24;
+    const baseX = playerPos.x + (Math.random() - 0.5) * 6;
+    const flareY = getTerrainHeight(baseX, baseZ);
+    this._spawnGreenSignalFlare(baseX, flareY, baseZ);
+
+    // Balanced 4-Man WWII Assault Fireteam: 1 Officer/Medic + 1 Heavy MG + 1 Rifleman + 1 SMG Flanker!
+    const fireteamRoles = [0, 2, 1, 3];
+    const offsets = [
+      [0, 0],
+      [-5.2, 2.2],
+      [5.2, 2.2],
+      [0, 4.4],
+    ];
+    let spawned = 0;
+    for (let r = 0; r < fireteamRoles.length; r++) {
+      if (aliveAllies + spawned >= 18) break;
+      const rx = baseX + offsets[r][0];
+      const rz = baseZ + offsets[r][1];
+      const u = this.spawnSquadmate({ x: rx, z: rz, squadIndex: fireteamRoles[r], getTerrainHeight });
+      if (u) {
+        u.spawnGrace = 6.5; // Extra protection while sprinting through signal smoke!
+        spawned++;
+      }
+    }
+
+    // Optional Emergency Allied Tank Support on armored/fortress chapters if no friendly tank is currently active!
+    let withTank = false;
+    if (allowArmorBackup && this.vehicles) {
+      const hasAlliedTank = this.vehicles.vehicles.some(
+        (v) => v.faction === 'allied' && v.drivable && !v.isJeep && !v.destroyed
+      );
+      if (!hasAlliedTank) {
+        const tankKey = this.assetManager.isLoaded('veh_m4_sherman')
+          ? 'veh_m4_sherman'
+          : this.assetManager.isLoaded('veh_t34_85')
+          ? 'veh_t34_85'
+          : null;
+        if (tankKey) {
+          const tx = baseX + (Math.random() < 0.5 ? -8.5 : 8.5);
+          const tz = baseZ + 8;
+          this.vehicles.spawnVehicle({
+            assetKey: tankKey,
+            x: tx,
+            z: tz,
+            rotY: 0,
+            faction: 'allied',
+            combatActive: true,
+            patrolRoute: [
+              new THREE.Vector3(tx, 0, tz),
+              new THREE.Vector3(playerPos.x + (tx < playerPos.x ? -6 : 6), 0, playerPos.z - 16),
+            ],
+            hp: 460,
+            getTerrainHeight,
+          });
+          withTank = true;
+        }
+      }
+    }
+
+    this._reinforceTimer = 15.0;
+    this._reinforceManualCd = 28.0;
+    if (this.onReinforcementsDeployed) {
+      this.onReinforcementsDeployed({ waveNum: this._reinforceWaveCount, count: spawned, withTank, isManual });
+    }
+    return { deployed: true, count: spawned, withTank };
+  }
+
+  callManualReinforcements({ playerPos, getTerrainHeight, allowArmorBackup = false }) {
+    if (this._reinforceManualCd > 0) {
+      return { deployed: false, reason: 'cooldown', remaining: Math.ceil(this._reinforceManualCd) };
+    }
+    return this.deployReinforcementWave({ playerPos, getTerrainHeight, isManual: true, allowArmorBackup });
   }
 
   spawnSquadmate({ x, z, squadIndex = 0, getTerrainHeight }) {
@@ -571,9 +685,21 @@ export class SoldiersAIManager {
         const u = units[i];
         if (u.spawnGrace > 0) u.spawnGrace = Math.max(0, u.spawnGrace - dt);
         u.timeSinceDamaged = (u.timeSinceDamaged ?? 99) + dt;
-        // Allied field-bandage recovery when hunkered down in cover for 3.2s+
-        if (!isEnemySide && !u.dead && u.crouching && u.timeSinceDamaged > 3.2 && u.hp < u.maxHp) {
-          u.hp = Math.min(u.maxHp, u.hp + dt * 9.0);
+        // Allied field-bandage recovery + Officer/Medic Aura (+14 HP/s when within 14m of an alive Allied Officer!)
+        if (!isEnemySide && !u.dead && u.hp < u.maxHp) {
+          let nearMedic = false;
+          for (let m = 0; m < units.length; m++) {
+            const o = units[m];
+            if (!o.dead && o.role === 'officer' && o !== u && o.position.distanceToSquared(u.position) < 196) {
+              nearMedic = true;
+              break;
+            }
+          }
+          if (nearMedic) {
+            u.hp = Math.min(u.maxHp, u.hp + dt * 14.0);
+          } else if (u.crouching && u.timeSinceDamaged > 3.2) {
+            u.hp = Math.min(u.maxHp, u.hp + dt * 9.0);
+          }
         }
 
         if (u.flashTimer > 0) {
@@ -884,22 +1010,56 @@ export class SoldiersAIManager {
     updateFaction(this.enemies, this.allies, true);
     updateFaction(this.allies, this.enemies, false);
 
-    // Smart Allied Tactical Reinforcements: if combat squad drops below 5 alive, 3 fresh troopers push up from rear flank!
+    // Update active Green Allied Signal Flares & billowing smoke puffs!
+    for (let i = this._signalFlares.length - 1; i >= 0; i--) {
+      const f = this._signalFlares[i];
+      f.life -= dt;
+      f.light.intensity = f.life > 0 ? 3.5 + Math.sin(f.life * 22) * 1.4 : 0;
+      f.puffAccum += dt;
+      if (f.life > 1.2 && f.puffAccum >= 0.24) {
+        f.puffAccum = 0;
+        const pm = new THREE.Mesh(this._flareSmokeGeo, this._flareSmokeMat);
+        pm.position.set(f.x + (Math.random() - 0.5) * 0.5, f.y + 0.3, f.z + (Math.random() - 0.5) * 0.5);
+        pm.scale.setScalar(0.5);
+        this.scene.add(pm);
+        f.puffs.push({ mesh: pm, age: 0, vx: (Math.random() - 0.5) * 1.1, vz: (Math.random() - 0.5) * 1.1 });
+      }
+      for (let p = f.puffs.length - 1; p >= 0; p--) {
+        const pf = f.puffs[p];
+        pf.age += dt;
+        pf.mesh.position.x += pf.vx * dt;
+        pf.mesh.position.y += 2.6 * dt;
+        pf.mesh.position.z += pf.vz * dt;
+        pf.mesh.scale.setScalar(0.5 + pf.age * 1.35);
+        if (pf.age > 2.4) {
+          this.scene.remove(pf.mesh);
+          f.puffs.splice(p, 1);
+        }
+      }
+      if (f.life <= 0 && f.puffs.length === 0) {
+        this.scene.remove(f.mesh);
+        this.scene.remove(f.light);
+        this._signalFlares.splice(i, 1);
+      }
+    }
+
+    if (this._reinforceManualCd > 0) this._reinforceManualCd = Math.max(0, this._reinforceManualCd - dt);
+
+    // Smart Allied Tactical Reinforcements: auto-deploys 4-man Assault Fireteam + Green Signal Flare if alive allies < 6!
     if (this.enemies.length > 0 && this.allies.length > 0 && !playerDead) {
-      let aliveAllies = 0;
-      for (let i = 0; i < this.allies.length; i++) if (!this.allies[i].dead) aliveAllies++;
-      if (aliveAllies < 5) {
+      const aliveAllies = this.getAliveAllyCount();
+      if (aliveAllies < 6) {
         this._reinforceTimer -= dt;
         if (this._reinforceTimer <= 0) {
-          this._reinforceTimer = 16.0;
-          for (let r = 0; r < 3; r++) {
-            const rx = playerPos.x + (r - 1) * 5.5;
-            const rz = playerPos.z + 20 + r * 2.5;
-            this.spawnSquadmate({ x: rx, z: rz, squadIndex: this.allies.length, getTerrainHeight });
-          }
+          this.deployReinforcementWave({
+            playerPos,
+            getTerrainHeight,
+            isManual: false,
+            allowArmorBackup: this._reinforceWaveCount % 2 === 1,
+          });
         }
       } else {
-        this._reinforceTimer = Math.min(16.0, this._reinforceTimer + dt * 0.5);
+        this._reinforceTimer = Math.min(14.0, this._reinforceTimer + dt * 0.5);
       }
     }
   }

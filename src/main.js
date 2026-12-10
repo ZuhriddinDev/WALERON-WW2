@@ -193,6 +193,22 @@ class WaleronWW2Game {
           this.hud.showRadio('SQUAD', msg, 3.8);
         }
       },
+      onReinforcementsDeployed: ({ count, withTank }) => {
+        if (this.state !== 'PLAYING') return;
+        const msg =
+          this.i18n.lang === 'RU'
+            ? withTank
+              ? `ПОДКРЕПЛЕНИЕ ПРИБЫЛО! +${count} бойца и танк поддержки входят с тыла (зелёный дым)!`
+              : `ПОДКРЕПЛЕНИЕ ПРИБЫЛО! Штурмовая группа (+${count}, офицер-медик и пулемётчик) на зелёном дыме!`
+            : this.i18n.lang === 'EN'
+            ? withTank
+              ? `REINFORCEMENTS INBOUND! +${count} assault troopers & armored tank support pushing from rear (green flare)!`
+              : `REINFORCEMENTS INBOUND! +${count}-man assault fireteam (Officer-Medic & LMG) arriving on green flare!`
+            : withTank
+            ? `ZAXIRA VA ZIRHLI YORDAM YETIB KELDI! +${count} jangchi va tank orqa qanotdan (yashil tutun) hujumga kirdi!`
+            : `ZAXIRA OTRYADI YETIB KELDI! +${count} jangchi (ofitser-medik va pulemyotchi) yashil signal tutunida qo‘shildi!`;
+        this.hud.showRadio('HQ • ZAXIRA', msg, 5.5);
+      },
     });
 
     this.weapons = new WeaponSystem({
@@ -473,7 +489,7 @@ class WaleronWW2Game {
       if (e.button === 0) {
         this.weapons.isFiringHeld = true;
         this.weapons.semiLatch = false;
-      } else if (e.button === 2 && (this.controlMode === 'FOOT' || this.controlMode === 'EMPLACEMENT')) {
+      } else if (e.button === 2 && (this.controlMode === 'FOOT' || this.controlMode === 'EMPLACEMENT' || this.controlMode === 'VEHICLE')) {
         this.weapons.isAds = true;
       }
     });
@@ -516,6 +532,32 @@ class WaleronWW2Game {
       if (this.state !== 'PLAYING') return;
       if (code === 'KeyI' && !e.repeat && !this.player.dead && this.controlMode === 'FOOT') {
         this.weapons.inspectTime = 2;
+      }
+
+      if (code === 'KeyB' && !e.repeat && !this.player.dead && this.currentChapter.id > 1) {
+        const armorChapters = [4, 5, 8, 9, 11, 12, 13];
+        const res = this.soldiers.callManualReinforcements({
+          playerPos: this.player.pos,
+          getTerrainHeight: (x, z) => this.mapBuilder.getTerrainHeight(x, z),
+          allowArmorBackup: armorChapters.includes(this.currentChapter.id),
+        });
+        if (!res.deployed) {
+          this.audio.playRadioBeep();
+          const msg =
+            res.reason === 'full'
+              ? this.i18n.pick({
+                  UZ: 'Otryad to‘liq tarkibda! Hozircha zaxira shart emas.',
+                  RU: 'Отряд в полном составе! Подкрепление пока не требуется.',
+                  EN: 'Platoon at full strength! No reinforcements needed right now.',
+                })
+              : this.i18n.pick({
+                  UZ: `Radio aloqa tayyorlanmoqda — zaxira ${res.remaining} soniyadan keyin tayyor!`,
+                  RU: `Радиосвязь перезаряжается — подкрепление через ${res.remaining}с!`,
+                  EN: `Radio recharging — reinforcements ready in ${res.remaining}s!`,
+                });
+          this.hud.showRadio('HQ • RADIO', msg, 3.2);
+        }
+        return;
       }
 
       if (code === 'KeyE' || code === 'KeyF') {
@@ -1349,6 +1391,13 @@ class WaleronWW2Game {
       this.fpsFrames = 0;
       this.fpsAccum = 0;
       this.hud.updateTelemetry(this.currentFps);
+      if (this.state === 'PLAYING' && this.hud.updateSquadStatus) {
+        this.hud.updateSquadStatus(
+          this.soldiers.getAliveAllyCount(),
+          this.soldiers._reinforceManualCd,
+          this.currentChapter.id > 1
+        );
+      }
     }
 
     if (this.skyDome) {

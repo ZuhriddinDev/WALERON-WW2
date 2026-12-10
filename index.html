@@ -379,6 +379,15 @@
     .hud-top-center.faded { opacity: 0; }
     .obj-chapter { font-size: 10px; font-weight: 800; letter-spacing: 2px; color: var(--brass); text-transform: uppercase; }
     .obj-text { font-size: 14px; font-weight: 700; color: var(--white); margin-top: 2px; }
+    .squad-strip {
+      display: flex; align-items: center; gap: 8px; padding: 5px 9px;
+      background: rgba(14, 19, 14, 0.84); border: 1px solid rgba(114, 219, 138, 0.34);
+      font-family: Consolas, monospace; font-size: 10px; letter-spacing: 0.8px; color: #cfe8d4;
+      text-transform: uppercase;
+    }
+    .squad-strip.hidden { display: none; }
+    .squad-ready { color: #7dff9f; font-weight: 800; }
+    .squad-cd { color: #e2b85b; font-weight: 700; }
 
     #countdown-banner {
       position: absolute; top: 86px; left: 50%; transform: translateX(-50%);
@@ -611,6 +620,11 @@
         <span id="hud-fps">60 FPS</span>
         <span>|</span>
         <span id="hud-wasm">WASM: ACTIVE</span>
+      </div>
+      <div class="squad-strip hidden" id="hud-squad-strip">
+        <span id="hud-squad-count">OTRYAD: 14</span>
+        <span>|</span>
+        <span id="hud-reinforce-status" class="squad-ready">[B] ZAXIRA TAYYOR</span>
       </div>
     </div>
 
