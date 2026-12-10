@@ -803,11 +803,14 @@ class WaleronWW2Game {
     this.player.shake = Math.max(this.player.shake, 0.14);
 
     if (this.player.hp <= 0) {
-      // IN-PLACE RESPAWN (2.5s brief pause, then respawn right near death spot with full HP & ammo — mission progress preserved!)
+      // AAA CALL OF DUTY STYLE DEATH COLLAPSE + 2.8s IN-PLACE RESPAWN!
       this.player.dead = true;
-      this.player.respawnTimer = 2.5;
+      this.player.respawnTimer = 2.8;
+      this.player.deathRollTarget = (Math.random() < 0.5 ? -1 : 1) * 0.68;
+      this.player.deathCollapse = 0;
       this.weapons.isFiringHeld = false;
       this.weapons.isAds = false;
+      this.weapons.setVisible(false);
       this.hud.setScopeVisible(false);
       this.hud.updateBloodVignette(0, 1.0);
       this.audio.playHeartbeat();
@@ -835,7 +838,9 @@ class WaleronWW2Game {
     this.player.crouching = false;
     this.player.dead = false;
     this.player.respawnTimer = 0;
-    this.player.invulnTimer = 2.2; // Brief spawn protection
+    this.player.deathCollapse = 0;
+    this.camera.rotation.z = 0;
+    this.player.invulnTimer = 2.4; // Brief spawn protection
 
     this.weapons.setVisible(true);
     this.weapons.resupplyAll();
@@ -1125,9 +1130,11 @@ class WaleronWW2Game {
 
     if (this.player.invulnTimer > 0) this.player.invulnTimer = Math.max(0, this.player.invulnTimer - dt);
 
-    // Handle 2.5s In-Place Respawn Countdown without losing chapter progress!
+    // AAA Call of Duty Sideways Camera Collapse & Pulsing Blood Vision during 2.8s Respawn!
     if (this.player.dead) {
       this.player.respawnTimer -= dt;
+      this.player.deathCollapse = Math.min(1, (this.player.deathCollapse || 0) + dt * 2.8);
+      const t = this.player.deathCollapse * this.player.deathCollapse;
       const cdEl = this.hud.elCountdown;
       if (cdEl) {
         const lbl =
@@ -1139,8 +1146,11 @@ class WaleronWW2Game {
         cdEl.textContent = lbl;
         cdEl.classList.remove('hidden');
       }
-      this.yawObject.position.set(this.player.pos.x, this.player.pos.y + 0.45, this.player.pos.z);
-      this.pitchObject.rotation.x = THREE.MathUtils.lerp(this.pitchObject.rotation.x, -0.35, Math.min(1, dt * 6));
+      const eyeY = THREE.MathUtils.lerp(1.62, 0.24, t);
+      this.yawObject.position.set(this.player.pos.x + shakeX * 0.5, this.player.pos.y + eyeY, this.player.pos.z);
+      this.pitchObject.rotation.x = THREE.MathUtils.lerp(this.pitchObject.rotation.x, 0.34, Math.min(1, dt * 5));
+      this.camera.rotation.z = THREE.MathUtils.lerp(this.camera.rotation.z, this.player.deathRollTarget || 0.65, Math.min(1, dt * 6.5));
+      this.hud.updateBloodVignette(0, 0.5 + 0.5 * Math.sin(this.player.respawnTimer * 6));
       if (this.player.respawnTimer <= 0) {
         this._respawnPlayerInPlace();
       }

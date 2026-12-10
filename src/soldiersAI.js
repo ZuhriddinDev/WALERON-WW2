@@ -18,10 +18,10 @@ const AXIS_ROLE_BLUEPRINTS = [
 ];
 
 const ALLIED_ROLE_BLUEPRINTS = [
-  { role: 'officer', wpnCat: 'smg', hp: 120, rpmDelay: 0.55, throwsSmoke: true },
-  { role: 'rifleman', wpnCat: 'rifle', hp: 100, rpmDelay: 0.95, throwsGrenades: true },
-  { role: 'heavy_mg', wpnCat: 'lmg', hp: 115, rpmDelay: 0.32 },
-  { role: 'smg', wpnCat: 'smg', hp: 100, rpmDelay: 0.52, throwsSmoke: true },
+  { role: 'officer', wpnCat: 'smg', hp: 260, rpmDelay: 0.50, throwsSmoke: true },
+  { role: 'rifleman', wpnCat: 'rifle', hp: 220, rpmDelay: 0.85, throwsGrenades: true },
+  { role: 'heavy_mg', wpnCat: 'lmg', hp: 245, rpmDelay: 0.28 },
+  { role: 'smg', wpnCat: 'smg', hp: 215, rpmDelay: 0.48, throwsSmoke: true },
 ];
 
 export class SoldiersAIManager {
@@ -42,15 +42,27 @@ export class SoldiersAIManager {
     this.bloodParticles = [];
     this.bloodDecals = [];
 
-    this._bloodGeo = new THREE.DodecahedronGeometry(0.055, 0);
-    this._bloodMat = new THREE.MeshBasicMaterial({ color: 0x8f1010 });
+    this._bloodGeo = new THREE.DodecahedronGeometry(0.058, 0);
+    this._bloodMat = new THREE.MeshBasicMaterial({ color: 0x990c0c });
+    this._bloodMistMat = new THREE.MeshBasicMaterial({
+      color: 0x7a0808, transparent: true, opacity: 0.65, depthWrite: false,
+    });
+    this._bloodPool = [];
+    for (let i = 0; i < 120; i++) {
+      const m = new THREE.Mesh(this._bloodGeo, i % 5 === 0 ? this._bloodMistMat : this._bloodMat);
+      m.visible = false;
+      m.frustumCulled = false;
+      this.scene.add(m);
+      this._bloodPool.push({ mesh: m, active: false, isMist: i % 5 === 0 });
+    }
+    this._reinforceTimer = 14.0;
 
-    // Organic 18-lobe matte dark blood pool puddle geometry (#5a0a0a, polygonOffset — ZERO 4-sided bright red diamonds!)
+    // Organic 18-lobe dark crimson wet blood pool puddle geometry (expanding smoothly on death!)
     const lobes = 18;
     const puddleShape = new THREE.Shape();
     for (let i = 0; i <= lobes; i++) {
       const a = (i / lobes) * Math.PI * 2;
-      const r = 0.52 + Math.sin(a * 3.0) * 0.11 + Math.cos(a * 5.0) * 0.07;
+      const r = 0.62 + Math.sin(a * 3.0) * 0.15 + Math.cos(a * 5.0) * 0.09;
       const px = Math.cos(a) * r;
       const py = Math.sin(a) * r;
       if (i === 0) puddleShape.moveTo(px, py);
@@ -59,11 +71,11 @@ export class SoldiersAIManager {
     this._decalGeo = new THREE.ShapeGeometry(puddleShape);
     this._decalGeo.rotateX(-Math.PI / 2);
     this._decalMat = new THREE.MeshStandardMaterial({
-      color: 0x5a0a0a,
-      roughness: 0.92,
-      metalness: 0.04,
+      color: 0x520606,
+      roughness: 0.38,
+      metalness: 0.12,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.92,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -2,
@@ -83,12 +95,16 @@ export class SoldiersAIManager {
   clear() {
     for (const a of this.allies) this.scene.remove(a.group);
     for (const e of this.enemies) this.scene.remove(e.group);
-    for (const b of this.bloodParticles) this.scene.remove(b.mesh);
-    for (const d of this.bloodDecals) this.scene.remove(d);
+    for (const b of this.bloodParticles) {
+      b.mesh.visible = false;
+      if (b.slot) b.slot.active = false;
+    }
+    for (const d of this.bloodDecals) this.scene.remove(d.mesh || d);
     this.allies.length = 0;
     this.enemies.length = 0;
     this.bloodParticles.length = 0;
     this.bloodDecals.length = 0;
+    this._reinforceTimer = 14.0;
   }
 
   spawnSquadmate({ x, z, squadIndex = 0, getTerrainHeight }) {
@@ -229,8 +245,15 @@ export class SoldiersAIManager {
       position: group.position,
       hp,
       maxHp: hp,
+      spawnGrace: faction === 'allied' ? 5.5 : 0,
+      timeSinceDamaged: 99,
       dead: false,
       deathFall: 0,
+      deathStyle: 0,
+      deathSide: 1,
+      deathVelX: 0,
+      deathVelY: 0,
+      deathVelZ: 0,
       crouching: false,
       crouchTimer: 2 + Math.random() * 4,
       shootCooldown: 0.7 + Math.random() * 1.4,
@@ -259,31 +282,61 @@ export class SoldiersAIManager {
     return cnt;
   }
 
-  _spawnBloodSplatter(point, count = 8) {
-    for (let i = 0; i < count; i++) {
-      const mesh = new THREE.Mesh(this._bloodGeo, this._bloodMat);
-      mesh.position.copy(point);
-      this.scene.add(mesh);
+  _spawnBloodSplatter(point, count = 12, dir = null) {
+    let spawned = 0;
+    for (let s = 0; s < this._bloodPool.length && spawned < count; s++) {
+      const slot = this._bloodPool[s];
+      if (slot.active) continue;
+      slot.active = true;
+      slot.mesh.visible = true;
+      slot.mesh.position.copy(point);
+      const isMist = slot.isMist;
+      slot.mesh.scale.setScalar(isMist ? 2.4 : 0.75 + Math.random() * 0.95);
+      const bx = dir ? dir.x * (isMist ? 1.8 : 4.2) : 0;
+      const by = dir ? dir.y * 1.4 : 0;
+      const bz = dir ? dir.z * (isMist ? 1.8 : 4.2) : 0;
       this.bloodParticles.push({
-        mesh,
-        vel: new THREE.Vector3((Math.random() - 0.5) * 4.8, 1.2 + Math.random() * 3.0, (Math.random() - 0.5) * 4.8),
-        life: 0.45 + Math.random() * 0.25,
+        slot,
+        mesh: slot.mesh,
+        isMist,
+        vel: new THREE.Vector3(
+          bx + (Math.random() - 0.5) * (isMist ? 2.2 : 5.4),
+          by + (isMist ? 0.8 + Math.random() * 1.4 : 1.4 + Math.random() * 3.8),
+          bz + (Math.random() - 0.5) * (isMist ? 2.2 : 5.4)
+        ),
+        life: isMist ? 0.38 + Math.random() * 0.22 : 0.55 + Math.random() * 0.35,
       });
+      spawned++;
     }
   }
 
-  _spawnGroundBloodDecal(x, y, z) {
-    if (this.bloodDecals.length > 48) {
+  _spawnGroundBloodDecal(x, y, z, scaleMult = 1.0) {
+    if (this.bloodDecals.length > 72) {
       const old = this.bloodDecals.shift();
-      this.scene.remove(old);
+      this.scene.remove(old.mesh || old);
     }
     const decal = new THREE.Mesh(this._decalGeo, this._decalMat);
-    // Centered directly under fallen soldier's torso at groundY + 0.03
-    decal.position.set(x, y + 0.03, z);
+    decal.position.set(x, y + 0.032, z);
     decal.rotation.y = Math.random() * Math.PI * 2;
-    decal.scale.setScalar(0.82 + Math.random() * 0.45);
+    const targetScale = (0.95 + Math.random() * 0.52) * scaleMult;
+    decal.scale.setScalar(0.22 * scaleMult);
     this.scene.add(decal);
-    this.bloodDecals.push(decal);
+    this.bloodDecals.push({ mesh: decal, curScale: 0.22 * scaleMult, targetScale });
+
+    // Add 2-3 smaller scattered splatter drops around the main pool for visceral AAA realism
+    if (scaleMult >= 0.85) {
+      for (let k = 0; k < 3; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 0.45 + Math.random() * 0.85;
+        const drop = new THREE.Mesh(this._decalGeo, this._decalMat);
+        drop.position.set(x + Math.cos(a) * r, y + 0.034, z + Math.sin(a) * r);
+        drop.rotation.y = Math.random() * Math.PI * 2;
+        const ds = 0.20 + Math.random() * 0.24;
+        drop.scale.setScalar(ds);
+        this.scene.add(drop);
+        this.bloodDecals.push({ mesh: drop, curScale: ds, targetScale: ds });
+      }
+    }
   }
 
   // Swept segment test returning exact closest hit distance T so solid cover ALWAYS blocks bullets first!
@@ -334,22 +387,54 @@ export class SoldiersAIManager {
 
     if (bestHit) {
       const mult = bestHit.isFuelTankHit ? 3.2 : bestHit.isHeadshot ? 2.5 : 1.0;
-      this._spawnBloodSplatter(bestHit.point, bestHit.isHeadshot ? 12 : 7);
-      const killed = this.damageUnit(bestHit.enemy, baseDamage * mult, bestHit.isFuelTankHit);
+      this._spawnBloodSplatter(bestHit.point, bestHit.isHeadshot ? 24 : 14, bulletDir);
+      const killed = this.damageUnit(bestHit.enemy, baseDamage * mult, bestHit.isFuelTankHit, bulletDir, bestHit.isHeadshot);
       return { ...bestHit, killed };
     }
     return null;
   }
 
-  damageUnit(unit, dmg, fuelTankExplode = false) {
+  damageUnit(unit, dmg, fuelTankExplode = false, hitDir = null, isHeadshot = false, isBlast = false) {
     if (!unit || unit.dead) return false;
-    unit.hp -= dmg;
-    unit.flinchTimer = 0.22;
+    let effDmg = dmg;
+    if (unit.faction === 'allied') {
+      // Tactical survivability: spawn cover grace + crouching behind cover reduces incoming fire significantly!
+      if (unit.spawnGrace > 0) effDmg *= 0.32;
+      if (unit.crouching) effDmg *= 0.50;
+    }
+    unit.hp -= effDmg;
+    unit.timeSinceDamaged = 0;
+    unit.flinchTimer = 0.24;
+
+    // Smart allied survival instinct: duck behind cover immediately when wounded below 50% HP!
+    if (unit.faction === 'allied' && unit.hp > 0 && unit.hp < unit.maxHp * 0.52) {
+      unit.crouching = true;
+      unit.crouchTimer = Math.max(unit.crouchTimer, 3.8);
+    }
 
     if (unit.hp <= 0) {
       unit.dead = true;
       unit.hp = 0;
+      unit.deathSide = Math.random() < 0.5 ? -1 : 1;
+      unit.deathStyle = isBlast ? 4 : isHeadshot ? 3 : Math.floor(Math.random() * 3);
+      if (hitDir) {
+        const impulse = isBlast ? 7.2 : isHeadshot ? 3.8 : 2.9;
+        unit.deathVelX = hitDir.x * impulse;
+        unit.deathVelY = isBlast ? 4.4 : 0.9;
+        unit.deathVelZ = hitDir.z * impulse;
+      } else {
+        unit.deathVelX = -Math.sin(unit.group.rotation.y) * 2.4;
+        unit.deathVelY = 0.6;
+        unit.deathVelZ = -Math.cos(unit.group.rotation.y) * 2.4;
+      }
       if (unit.flameLight) unit.flameLight.intensity = 0;
+
+      // Visceral final arterial blood burst on death!
+      this._spawnBloodSplatter(
+        unit.position.clone().add(new THREE.Vector3(0, isHeadshot ? 1.55 : 1.15, 0)),
+        isHeadshot || isBlast ? 22 : 15,
+        hitDir
+      );
 
       // Detach/hide hand-mounted rifle immediately so NO gun ever sticks straight up into the sky on a corpse!
       if (unit.weaponRig) unit.weaponRig.visible = false;
@@ -360,10 +445,10 @@ export class SoldiersAIManager {
         unit.mannedEmplacement = null;
       }
 
-      // Center organic dark blood pool directly under the fallen soldier's torso (-0.55m behind feet along fall direction)
-      const fallBackX = unit.position.x - Math.sin(unit.group.rotation.y) * 0.52;
-      const fallBackZ = unit.position.z - Math.cos(unit.group.rotation.y) * 0.52;
-      this._spawnGroundBloodDecal(fallBackX, unit.position.y, fallBackZ);
+      // Expanding dark crimson blood pool directly under the fallen soldier's torso
+      const fallBackX = unit.position.x + (hitDir ? hitDir.x * 0.65 : -Math.sin(unit.group.rotation.y) * 0.55);
+      const fallBackZ = unit.position.z + (hitDir ? hitDir.z * 0.65 : -Math.cos(unit.group.rotation.y) * 0.55);
+      this._spawnGroundBloodDecal(fallBackX, unit.position.y, fallBackZ, isHeadshot || isBlast ? 1.28 : 1.08);
 
       // Dramatic Low-Poly Fuel Tank Explosion when Axis Flamethrower Trooper's fuel tank blows!
       if ((unit.isFlamer && (fuelTankExplode || Math.random() < 0.45)) && this.onExplosion) {
@@ -396,8 +481,9 @@ export class SoldiersAIManager {
         const d = u.position.distanceTo(center);
         if (d <= radius) {
           const falloff = 1 - d / (radius * 1.15);
-          this._spawnBloodSplatter(u.position.clone().add(new THREE.Vector3(0, 1.1, 0)), 7);
-          if (this.damageUnit(u, maxDamage * falloff)) kills++;
+          const blastDir = u.position.clone().sub(center).setY(0).normalize();
+          this._spawnBloodSplatter(u.position.clone().add(new THREE.Vector3(0, 1.1, 0)), 14, blastDir);
+          if (this.damageUnit(u, maxDamage * falloff, false, blastDir, false, true)) kills++;
         }
       }
     };
@@ -453,17 +539,43 @@ export class SoldiersAIManager {
   update(dt, playerPos, playerDead, getTerrainHeight, onPlayerHit, spawnTracerFn, nearestGrenadeFn, objectivePos = null) {
     this._aiTick = (this._aiTick + 1) & 1023;
 
+    // Pooled Blood Droplets & Arterial Mist Physics (zero GC lag!)
     for (let i = this.bloodParticles.length - 1; i >= 0; i--) {
       const b = this.bloodParticles[i];
       b.life -= dt;
-      b.vel.y -= 13.5 * dt;
+      if (b.isMist) {
+        b.vel.multiplyScalar(Math.exp(-dt * 4.5));
+        b.mesh.scale.addScalar(dt * 3.5);
+      } else {
+        b.vel.y -= 14.5 * dt;
+      }
       b.mesh.position.addScaledVector(b.vel, dt);
-      if (b.life <= 0) { this.scene.remove(b.mesh); this.bloodParticles.splice(i, 1); }
+      if (b.life <= 0) {
+        b.mesh.visible = false;
+        if (b.slot) b.slot.active = false;
+        this.bloodParticles.splice(i, 1);
+      }
+    }
+
+    // Smoothly expand fresh wet blood pools under fallen bodies
+    for (let i = 0; i < this.bloodDecals.length; i++) {
+      const d = this.bloodDecals[i];
+      if (d.curScale < d.targetScale) {
+        d.curScale = Math.min(d.targetScale, d.curScale + dt * 0.95);
+        d.mesh.scale.setScalar(d.curScale);
+      }
     }
 
     const updateFaction = (units, opponents, isEnemySide) => {
       for (let i = 0; i < units.length; i++) {
         const u = units[i];
+        if (u.spawnGrace > 0) u.spawnGrace = Math.max(0, u.spawnGrace - dt);
+        u.timeSinceDamaged = (u.timeSinceDamaged ?? 99) + dt;
+        // Allied field-bandage recovery when hunkered down in cover for 3.2s+
+        if (!isEnemySide && !u.dead && u.crouching && u.timeSinceDamaged > 3.2 && u.hp < u.maxHp) {
+          u.hp = Math.min(u.maxHp, u.hp + dt * 9.0);
+        }
+
         if (u.flashTimer > 0) {
           u.flashTimer -= dt;
           if (u.flashTimer <= 0) {
@@ -476,7 +588,22 @@ export class SoldiersAIManager {
 
         if (u.dead) {
           if (u.deathFall < 1.52) {
-            u.deathFall = Math.min(1.52, u.deathFall + dt * 5.8);
+            u.deathFall = Math.min(1.52, u.deathFall + dt * 4.2);
+            // Kinetic knockback slide & gravity arc as body collapses onto terrain!
+            if (Math.abs(u.deathVelX) > 0.05 || Math.abs(u.deathVelZ) > 0.05 || u.deathVelY !== 0) {
+              const nx = u.position.x + u.deathVelX * dt;
+              const nz = u.position.z + u.deathVelZ * dt;
+              const groundY = getTerrainHeight(nx, nz);
+              u.deathVelY -= 16.5 * dt;
+              let ny = u.position.y + u.deathVelY * dt;
+              if (ny <= groundY) {
+                ny = groundY;
+                u.deathVelY = 0;
+                u.deathVelX *= Math.exp(-dt * 8.5);
+                u.deathVelZ *= Math.exp(-dt * 8.5);
+              }
+              u.position.set(nx, ny, nz);
+            }
             u.weaponRig.visible = false;
             if (u.rig) animateWW2Soldier(u.rig, u, dt, false);
           }
@@ -730,8 +857,12 @@ export class SoldiersAIManager {
                   const hitChance = Math.max(0.10, (u.role === 'sniper' ? 0.58 : isMGNest ? 0.34 : 0.42) - dist * 0.004);
                   if (Math.random() < hitChance) {
                     const dmg = isMGNest ? 8 : (u.classDef.dmg || 11);
-                    if (targetUnit) this.damageUnit(targetUnit, dmg);
-                    else if (isEnemySide && onPlayerHit) onPlayerHit(dmg, u.position);
+                    if (targetUnit) {
+                      this._spawnBloodSplatter(targetUnit.position.clone().add(new THREE.Vector3(0, 1.2, 0)), 7, this._tmpShot);
+                      this.damageUnit(targetUnit, dmg, false, this._tmpShot);
+                    } else if (isEnemySide && onPlayerHit) {
+                      onPlayerHit(dmg, u.position);
+                    }
                   }
                 }
               }
@@ -752,5 +883,24 @@ export class SoldiersAIManager {
 
     updateFaction(this.enemies, this.allies, true);
     updateFaction(this.allies, this.enemies, false);
+
+    // Smart Allied Tactical Reinforcements: if combat squad drops below 5 alive, 3 fresh troopers push up from rear flank!
+    if (this.enemies.length > 0 && this.allies.length > 0 && !playerDead) {
+      let aliveAllies = 0;
+      for (let i = 0; i < this.allies.length; i++) if (!this.allies[i].dead) aliveAllies++;
+      if (aliveAllies < 5) {
+        this._reinforceTimer -= dt;
+        if (this._reinforceTimer <= 0) {
+          this._reinforceTimer = 16.0;
+          for (let r = 0; r < 3; r++) {
+            const rx = playerPos.x + (r - 1) * 5.5;
+            const rz = playerPos.z + 20 + r * 2.5;
+            this.spawnSquadmate({ x: rx, z: rz, squadIndex: this.allies.length, getTerrainHeight });
+          }
+        }
+      } else {
+        this._reinforceTimer = Math.min(16.0, this._reinforceTimer + dt * 0.5);
+      }
+    }
   }
 }

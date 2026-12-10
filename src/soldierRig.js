@@ -403,23 +403,89 @@ export function mountWeaponOnSoldierRig(rig, weaponClone, isPistol = false) {
   }
 }
 
-// Fluid Procedural Combat Locomotion, Crouch, Aiming, Recoil, Flinch & Death Collapse (zero allocations!)
+// Fluid Procedural Combat Locomotion, Crouch, Aiming, Recoil, Flinch & 5-Style AAA Kinetic Death Collapse!
 export function animateWW2Soldier(rig, u, dt, isMoving) {
   if (u.dead) {
-    const t = Math.min(1, u.deathFall / 1.52);
-    // Smooth realistic collapse onto ground with bent limbs
-    rig.hips.position.y = THREE.MathUtils.lerp(0.90, 0.18, t);
-    rig.root.rotation.x = -t * 1.48;
-    rig.torso.rotation.set(0.18 * t, 0.12 * t, 0.16 * t);
-    rig.head.rotation.set(0.28 * t, -0.22 * t, 0.18 * t);
-    rig.rightShoulderPivot.rotation.set(-0.35 * t, 0.45 * t, -0.75 * t);
-    rig.rightElbowPivot.rotation.set(-0.55 * t, 0, 0);
-    rig.leftShoulderPivot.rotation.set(-0.25 * t, -0.35 * t, 0.82 * t);
-    rig.leftElbowPivot.rotation.set(-0.62 * t, 0, 0);
-    rig.leftHipPivot.rotation.set(-0.32 * t, 0, 0.18 * t);
-    rig.leftKneePivot.rotation.set(0.65 * t, 0, 0);
-    rig.rightHipPivot.rotation.set(-0.18 * t, 0, -0.16 * t);
-    rig.rightKneePivot.rotation.set(0.45 * t, 0, 0);
+    const raw = Math.min(1, u.deathFall / 1.45);
+    // Ease-out bounce curve so body accelerates with gravity and thuds onto terrain
+    const t = raw < 0.78 ? (raw / 0.78) * (raw / 0.78) : 1.0 - Math.sin(((raw - 0.78) / 0.22) * Math.PI) * 0.04;
+    const style = u.deathStyle || 0;
+    const side = u.deathSide || 1;
+
+    if (style === 1) {
+      // Style 1: Dramatic Forward Stumble -> Knees -> Faceplant Collapse
+      const kneeT = Math.min(1, raw * 1.8);
+      rig.hips.position.y = THREE.MathUtils.lerp(0.90, 0.16, t);
+      rig.root.rotation.set(t * 1.52, 0, side * 0.16 * t);
+      rig.torso.rotation.set(0.32 * kneeT, side * 0.18 * t, side * 0.12 * t);
+      rig.head.rotation.set(-0.35 * t, side * 0.42 * t, side * 0.25 * t);
+      rig.rightShoulderPivot.rotation.set(-1.35 * t, 0.25 * t, -0.55 * t);
+      rig.rightElbowPivot.rotation.set(-0.75 * t, 0, 0);
+      rig.leftShoulderPivot.rotation.set(-1.10 * t, -0.30 * t, 0.65 * t);
+      rig.leftElbowPivot.rotation.set(-0.90 * t, 0, 0);
+      rig.leftHipPivot.rotation.set(-0.45 * kneeT + 0.35 * t, 0, 0.12 * t);
+      rig.leftKneePivot.rotation.set(1.25 * kneeT - 0.55 * t, 0, 0);
+      rig.rightHipPivot.rotation.set(-0.25 * kneeT, 0, -0.18 * t);
+      rig.rightKneePivot.rotation.set(0.85 * t, 0, 0);
+    } else if (style === 2) {
+      // Style 2: Side-Spin Impact Collapse onto Shoulder
+      rig.hips.position.y = THREE.MathUtils.lerp(0.90, 0.20, t);
+      rig.root.rotation.set(-0.38 * t, side * 0.55 * t, side * 1.48 * t);
+      rig.torso.rotation.set(0.22 * t, -side * 0.28 * t, side * 0.22 * t);
+      rig.head.rotation.set(0.20 * t, side * 0.48 * t, -side * 0.32 * t);
+      rig.rightShoulderPivot.rotation.set(-0.75 * t, 0.55 * t, -0.95 * t);
+      rig.rightElbowPivot.rotation.set(-0.85 * t, 0, 0);
+      rig.leftShoulderPivot.rotation.set(-0.45 * t, -0.45 * t, 1.05 * t);
+      rig.leftElbowPivot.rotation.set(-0.65 * t, 0, 0);
+      rig.leftHipPivot.rotation.set(-0.65 * t, 0, 0.22 * t);
+      rig.leftKneePivot.rotation.set(1.15 * t, 0, 0);
+      rig.rightHipPivot.rotation.set(-0.22 * t, 0, -0.14 * t);
+      rig.rightKneePivot.rotation.set(0.55 * t, 0, 0);
+    } else if (style === 3) {
+      // Style 3: Instant Headshot Crumple -> Limp Backward Flop
+      const drop = Math.min(1, raw * 2.1);
+      rig.hips.position.y = THREE.MathUtils.lerp(0.90, 0.17, t);
+      rig.root.rotation.set(-t * 1.50, 0, side * 0.24 * t);
+      rig.torso.rotation.set(-0.25 * drop + 0.38 * t, side * 0.14 * t, side * 0.18 * t);
+      rig.head.rotation.set(-0.55 * drop + 0.42 * t, -side * 0.35 * t, side * 0.30 * t);
+      rig.rightShoulderPivot.rotation.set(-0.18 * t, 0.35 * t, -1.15 * t);
+      rig.rightElbowPivot.rotation.set(-0.35 * t, 0, 0);
+      rig.leftShoulderPivot.rotation.set(-0.12 * t, -0.35 * t, 1.18 * t);
+      rig.leftElbowPivot.rotation.set(-0.42 * t, 0, 0);
+      rig.leftHipPivot.rotation.set(-0.78 * drop + 0.55 * t, 0, 0.26 * t);
+      rig.leftKneePivot.rotation.set(1.45 * drop - 0.65 * t, 0, 0);
+      rig.rightHipPivot.rotation.set(-0.68 * drop + 0.45 * t, 0, -0.22 * t);
+      rig.rightKneePivot.rotation.set(1.30 * drop - 0.55 * t, 0, 0);
+    } else if (style === 4) {
+      // Style 4: Explosion Blast Ragdoll Throw (flung arms & legs!)
+      rig.hips.position.y = THREE.MathUtils.lerp(0.90, 0.18, t);
+      rig.root.rotation.set(-t * 1.54, side * 0.65 * t, side * 0.28 * t);
+      rig.torso.rotation.set(-0.18 * t, side * 0.22 * t, side * 0.20 * t);
+      rig.head.rotation.set(0.38 * t, -side * 0.40 * t, side * 0.32 * t);
+      rig.rightShoulderPivot.rotation.set(-1.65 * t, 0.45 * t, -1.25 * t);
+      rig.rightElbowPivot.rotation.set(-0.45 * t, 0, 0);
+      rig.leftShoulderPivot.rotation.set(-1.45 * t, -0.40 * t, 1.32 * t);
+      rig.leftElbowPivot.rotation.set(-0.50 * t, 0, 0);
+      rig.leftHipPivot.rotation.set(-0.45 * t, 0, 0.34 * t);
+      rig.leftKneePivot.rotation.set(0.75 * t, 0, 0);
+      rig.rightHipPivot.rotation.set(-0.20 * t, 0, -0.32 * t);
+      rig.rightKneePivot.rotation.set(0.42 * t, 0, 0);
+    } else {
+      // Style 0: Classic Kinetic Chest-Shot Backward Arch & Heavy Collapse
+      const arch = Math.sin(raw * Math.PI) * 0.35;
+      rig.hips.position.y = THREE.MathUtils.lerp(0.90, 0.17, t);
+      rig.root.rotation.set(-t * 1.50, 0, side * 0.18 * t);
+      rig.torso.rotation.set(-arch + 0.20 * t, side * 0.15 * t, side * 0.16 * t);
+      rig.head.rotation.set(0.32 * t - arch, -side * 0.28 * t, side * 0.22 * t);
+      rig.rightShoulderPivot.rotation.set(-0.42 * t, 0.48 * t, -0.92 * t);
+      rig.rightElbowPivot.rotation.set(-0.62 * t, 0, 0);
+      rig.leftShoulderPivot.rotation.set(-0.28 * t, -0.40 * t, 0.96 * t);
+      rig.leftElbowPivot.rotation.set(-0.72 * t, 0, 0);
+      rig.leftHipPivot.rotation.set(-0.38 * t, 0, 0.22 * t);
+      rig.leftKneePivot.rotation.set(0.78 * t, 0, 0);
+      rig.rightHipPivot.rotation.set(-0.18 * t, 0, -0.18 * t);
+      rig.rightKneePivot.rotation.set(0.48 * t, 0, 0);
+    }
     return;
   }
 

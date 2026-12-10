@@ -547,7 +547,7 @@ export class WeaponSystem {
     }
 
     this.audio.playGrenadePin();
-    const assetKey = kind === 'frag' ? 'wpn_f1_grenade' : 'map_m43_grenade_frag';
+    const assetKey = kind === 'frag' ? 'wpn_f1_grenade' : 'wpn_m24_grenade';
     const cloned = this.assetManager.cloneAsset(assetKey);
     const mesh = cloned
       ? cloned.object

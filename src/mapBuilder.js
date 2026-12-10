@@ -361,6 +361,122 @@ export class WW2MapBuilder {
       water.position.set(0, -1.45, chapter.theme === 'river_bridge' ? 0 : -155);
       this.mapGroup.add(water);
     }
+
+    this._buildHorizonAndSurfaceDetail(chapter, rand);
+  }
+
+  _buildHorizonAndSurfaceDetail(chapter, rand) {
+    const half = chapter.mapSize * 0.5;
+    const isSnow = chapter.weather === 'snow';
+    const isNight = chapter.id === 6 || chapter.id === 13;
+    const dummy = new THREE.Object3D();
+    const col = new THREE.Color();
+
+    // 1. Distant Low-Poly Mountain / Ridge Silhouette Ring (1 draw call — eliminates flat empty horizon!)
+    const peakCount = 34;
+    const peakGeo = new THREE.ConeGeometry(1, 1, 5);
+    const peakMat = new THREE.MeshStandardMaterial({
+      color: isSnow ? 0x9aa9b8 : isNight ? 0x263140 : 0x4b5548,
+      roughness: 0.96,
+      metalness: 0.0,
+      flatShading: true,
+    });
+    const peaks = new THREE.InstancedMesh(peakGeo, peakMat, peakCount);
+    for (let i = 0; i < peakCount; i++) {
+      const a = (i / peakCount) * Math.PI * 2 + (rand() - 0.5) * 0.08;
+      // Leave harbor sea open on north edge of Dockyard chapter
+      if (chapter.theme === 'dockyard' && Math.cos(a) < -0.35) {
+        dummy.position.set(0, -100, 0);
+        dummy.scale.setScalar(0.01);
+      } else {
+        const dist = half + 88 + rand() * 58;
+        const h = 34 + rand() * 48;
+        const w = 44 + rand() * 46;
+        dummy.position.set(Math.sin(a) * dist, h * 0.36 - 4, Math.cos(a) * dist);
+        dummy.rotation.set(0, rand() * Math.PI * 2, (rand() - 0.5) * 0.08);
+        dummy.scale.set(w, h, w * (0.75 + rand() * 0.45));
+      }
+      dummy.updateMatrix();
+      peaks.setMatrixAt(i, dummy.matrix);
+      col.setHex(isSnow ? 0xaab7c4 : isNight ? 0x273242 : 0x4c5649).multiplyScalar(0.86 + rand() * 0.28);
+      peaks.setColorAt(i, col);
+    }
+    peaks.instanceMatrix.needsUpdate = true;
+    if (peaks.instanceColor) peaks.instanceColor.needsUpdate = true;
+    peaks.frustumCulled = false;
+    this.mapGroup.add(peaks);
+
+    // 2. Instanced Low-Poly Grass Tufts & Scrub Bushes (1 draw call — crisp ground texture!)
+    const grassCount = 240;
+    const grassGeo = new THREE.ConeGeometry(0.32, 0.72, 4);
+    grassGeo.translate(0, 0.32, 0);
+    const grassMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.94,
+      metalness: 0.0,
+      flatShading: true,
+    });
+    const grass = new THREE.InstancedMesh(grassGeo, grassMat, grassCount);
+    const grassHexA = isSnow ? 0x8d9a8c : chapter.theme === 'moonlit_forest' ? 0x2a3d24 : 0x4b5c2c;
+    const grassHexB = isSnow ? 0xb7c2be : 0x676b3b;
+    for (let i = 0; i < grassCount; i++) {
+      let gx = (rand() - 0.5) * (chapter.mapSize - 24);
+      let gz = (rand() - 0.5) * (chapter.mapSize - 24);
+      if (Math.abs(gx) < 8.5) gx += gx >= 0 ? 9.5 : -9.5; // Keep main road clear
+      const gy = this.getTerrainHeight(gx, gz);
+      if (gy < -1.1) {
+        dummy.position.set(0, -100, 0);
+        dummy.scale.setScalar(0.01);
+      } else {
+        dummy.position.set(gx, gy - 0.04, gz);
+        dummy.rotation.set((rand() - 0.5) * 0.22, rand() * Math.PI * 2, (rand() - 0.5) * 0.22);
+        const s = 0.75 + rand() * 1.15;
+        dummy.scale.set(s * (0.9 + rand() * 0.5), s * (0.7 + rand() * 0.7), s * (0.9 + rand() * 0.5));
+      }
+      dummy.updateMatrix();
+      grass.setMatrixAt(i, dummy.matrix);
+      col.setHex(i % 3 === 0 ? grassHexB : grassHexA).multiplyScalar(0.85 + rand() * 0.3);
+      grass.setColorAt(i, col);
+    }
+    grass.instanceMatrix.needsUpdate = true;
+    if (grass.instanceColor) grass.instanceColor.needsUpdate = true;
+    grass.receiveShadow = true;
+    this.mapGroup.add(grass);
+
+    // 3. Instanced Low-Poly Battlefield Rubble, Stones & Debris Chunks (1 draw call!)
+    const rubbleCount = 110;
+    const rubbleGeo = new THREE.DodecahedronGeometry(0.42, 0);
+    const rubbleMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.95,
+      metalness: 0.04,
+      flatShading: true,
+    });
+    const rubble = new THREE.InstancedMesh(rubbleGeo, rubbleMat, rubbleCount);
+    for (let i = 0; i < rubbleCount; i++) {
+      const rx = (rand() - 0.5) * (chapter.mapSize - 28);
+      const rz = (rand() - 0.5) * (chapter.mapSize - 28);
+      const ry = this.getTerrainHeight(rx, rz);
+      if (ry < -1.0 || Math.abs(rx) < 5.5) {
+        dummy.position.set(0, -100, 0);
+        dummy.scale.setScalar(0.01);
+      } else {
+        const sx = 0.55 + rand() * 1.1;
+        const sy = 0.32 + rand() * 0.55;
+        const sz = 0.55 + rand() * 1.1;
+        dummy.position.set(rx, ry + sy * 0.12, rz);
+        dummy.rotation.set(rand() * 2, rand() * 6, rand() * 2);
+        dummy.scale.set(sx, sy, sz);
+      }
+      dummy.updateMatrix();
+      rubble.setMatrixAt(i, dummy.matrix);
+      col.setHex(isSnow ? 0x7c838a : i % 3 === 0 ? 0x5d5347 : 0x676a66).multiplyScalar(0.82 + rand() * 0.32);
+      rubble.setColorAt(i, col);
+    }
+    rubble.instanceMatrix.needsUpdate = true;
+    if (rubble.instanceColor) rubble.instanceColor.needsUpdate = true;
+    rubble.receiveShadow = true;
+    this.mapGroup.add(rubble);
   }
 
   placeProp(assetKey, x, z, rotY = 0, { yOffset = 0, scaleMult = 1.0, solidOverride = null, meta = null } = {}) {
