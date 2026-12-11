@@ -4,6 +4,7 @@
 // railway yard, harbor sea, shooting range targets, and Ch.13 General Shtayner's Command Bunker!
 
 import * as THREE from 'three';
+import { groundShadow } from './combatDetails.js';
 import { approachHeight, buildApproach } from './frontSectors.js';
 import { WEAPON_CATALOG } from './weapons.js';
 import { createBunkerSearchlightRig } from './vfx.js';
@@ -219,9 +220,9 @@ export class WW2MapBuilder {
 
     // 3. Build Chapter-Specific Architecture, GLB Landmarks, Bunkers, Vehicles & Objectives
     const result = this._populateChapterWorld(chapter, rand);
-    if (chapter.id > 1) buildApproach(this, chapter);
-    if (chapter.id > 1 && this.soldiers.enemies.length) {
-      const post = this.soldiers.enemies[0].position;
+    buildApproach(this, chapter);
+    if (chapter.id > 1 && this.finalWave.length) {
+      const post = this.finalWave[0];
       this.placeProp('map_jerrycan', post.x + 2.4, post.z + 0.8, 0.28);
       this.placeProp('map_old_ammo_case', post.x + 3.5, post.z + 1.1, -0.2);
     }
@@ -542,6 +543,7 @@ export class WW2MapBuilder {
       if (explosive) { hit.collider = collider; this.explosives.push(hit); }
     }
     // Automatically register mountable Heavy MGs & Field Artillery cannons for Battlefield-style [E] Mounting!
+    if(/crate|ammo_case/.test(assetKey))groundShadow(obj,cloned.dimensions.x,cloned.dimensions.z);
     if (cloned.spec.mountable) {
       this.vehicles.registerEmplacement({
         assetKey,
@@ -663,18 +665,10 @@ export class WW2MapBuilder {
     if (spawnAxisGunner && this.soldiers) {
       const gx = x - Math.sin(rotY) * 1.15;
       const gz = z - Math.cos(rotY) * 1.15;
-      const gunner = this.soldiers.spawnEnemy({
-        x: gx,
-        z: gz,
-        classIndex: 3, // heavy_mg
-        hpOverride: 115,
-        getTerrainHeight: (px, pz) => this.getTerrainHeight(px, pz),
-      });
-      const emp = this.vehicles.emplacements[this.vehicles.emplacements.length - 1];
-      if (gunner && emp && !emp.operator) {
-        emp.operator = gunner;
-        gunner.mannedEmplacement = emp;
-      }
+      this.finalWave.push({x:gx,z:gz,classIndex:3,hpOverride:115,
+        emplacement:this.vehicles.emplacements[this.vehicles.emplacements.length-1],
+        getTerrainHeight:(px,pz)=>this.getTerrainHeight(px,pz)});
+
     }
   }
 
@@ -1043,6 +1037,7 @@ export class WW2MapBuilder {
       if (ch.theme === 'river_bridge' && Math.abs(cz) < 28) continue;
       const cy = this.getTerrainHeight(cx, cz);
       const yaw = (rand() - 0.5) * 0.6;
+      const firstBag = bIdx;
       for (let k = 0; k < 6 && bIdx < bagCount; k++) {
         const row = Math.floor(k / 3);
         const col = (k % 3) - 1;
@@ -1052,6 +1047,8 @@ export class WW2MapBuilder {
         dummy.updateMatrix();
         bags.setMatrixAt(bIdx++, dummy.matrix);
       }
+      const collider=this.wasm.addCollider(cx-1.4,cy,cz-0.45,cx+1.4,cy+0.67,cz+0.45,{type:'sandbags',materialType:'dirt'});
+      this.cover.push({mesh:bags,instance:firstBag,count:bIdx-firstBag,collider,pos:new THREE.Vector3(cx,cy,cz)});
     }
     bags.count = bIdx;
     this.mapGroup.add(bags);

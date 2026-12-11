@@ -4,6 +4,7 @@
 // Frag [G] & Vision-Blocking Smoke [T] Grenades (for Player + Allied AI + Enemy AI!)
 
 import * as THREE from 'three';
+import {heatShot,heatTick,decorateWeapon,makeHeatGlow} from './combatDetails.js';
 
 export const WEAPON_CATALOG = {
   // ==================== ALLIED FACTION WEAPONS ====================
@@ -36,6 +37,12 @@ export const WEAPON_CATALOG = {
     auto: true, rpm: 800, damage: 26, muzzleVel: 470, magSize: 71, reserveMax: 284, reloadTime: 2.2,
     recoilPitch: 0.012, recoilYaw: 0.009, recoilKick: 0.030, hipSpread: 0.028, adsSpread: 0.0055, adsFov: 54,
     vmOffset: [0.21, -0.20, -0.44], adsOffset: [0.0, -0.128, -0.34],
+  },
+  mg42: {
+    id:'mg42',name:'MG-42',faction:'axis',assetKey:'field_mg42',weaponClass:'lmg',
+    auto:true,rpm:950,damage:38,muzzleVel:720,magSize:75,reserveMax:225,reloadTime:3,
+    recoilPitch:0.017,recoilYaw:0.009,recoilKick:0.04,hipSpread:0.03,adsSpread:0.004,adsFov:52,
+    vmOffset:[0.22,-0.22,-0.52],adsOffset:[0,-0.14,-0.44],
   },
   bren: {
     id: 'bren', name: 'BREN MK II LMG', faction: 'allied', assetKey: 'wpn_bren', weaponClass: 'lmg',
@@ -158,6 +165,8 @@ export class WeaponSystem {
 
     this.vmRoot = new THREE.Group();
     this.camera.add(this.vmRoot);
+    this.heatGlow=makeHeatGlow();
+    this.breath=3;
     this.currentVmMesh = null;
     this.fpArmsGroup = this._buildFirstPersonArms();
     this.vmRoot.add(this.fpArmsGroup);
@@ -189,9 +198,9 @@ export class WeaponSystem {
 
     this._casingGeo = new THREE.CylinderGeometry(0.006, 0.006, 0.030, 6);
     this._casingMat = new THREE.MeshStandardMaterial({ color: 0xd9a848, roughness: 0.4, metalness: 0.6, flatShading: true });
-    this._smokeGeo = new THREE.IcosahedronGeometry(1.0, 1);
+    this._smokeGeo = new THREE.IcosahedronGeometry(1.0, 0);
     this._smokeMat = new THREE.MeshStandardMaterial({
-      color: 0xd5dbd3, roughness: 0.96, metalness: 0.0, flatShading: true, transparent: true, opacity: 0.88,
+      color: 0xd5dbd3, roughness: 0.96, metalness: 0.0, flatShading: true,
     });
     this._flameGeo = new THREE.DodecahedronGeometry(0.35, 0);
     this._tracerGeo = new THREE.BoxGeometry(0.032, 0.032, 1.0);
@@ -217,11 +226,15 @@ export class WeaponSystem {
       this.scene.add(m);
       this._casingPool.push({ mesh: m, active: false });
     }
+    this._smokePool=Array.from({length:72},()=>{
+      const mesh=new THREE.Mesh(this._smokeGeo,this._smokeMat);
+      mesh.visible=false;this.scene.add(mesh);return mesh;
+    });
     this._flamePool = [];
     for (let i = 0; i < 36; i++) {
       const m = new THREE.Mesh(
         this._flameGeo,
-        new THREE.MeshBasicMaterial({ color: 0xffaa22, transparent: true, opacity: 0.9 })
+        new THREE.MeshBasicMaterial({ color: 0xffaa22 })
       );
       m.visible = false;
       m.frustumCulled = false;
@@ -352,7 +365,7 @@ export class WeaponSystem {
   }
 
   equipLoadout(slot1Id = 'ppsh41', slot2Id = 'mauser_c96', extraArsenal = [], frags = 3, smokes = 2) {
-    this.unlockedArsenal = [...new Set([slot1Id, slot2Id, ...extraArsenal])];
+    this.unlockedArsenal = [...new Set([slot1Id, slot2Id, ...extraArsenal, "mg42"])];
     this.arsenalCursor = 0;
     this.slot1State = this._makeWeaponState(slot1Id);
     this.slot2State = this._makeWeaponState(slot2Id);
@@ -428,6 +441,12 @@ export class WeaponSystem {
       this.currentVmMesh.traverse((c) => {
         if (c.isMesh) { c.castShadow = false; c.frustumCulled = false; }
       });
+      decorateWeapon(this.currentVmMesh,wpn.id,cloned.dimensions,this.hud.unlockedMax);
+      if(wpn.weaponClass==='lmg'){
+        this.currentVmMesh.add(this.heatGlow);
+        this.heatGlow.position.copy(this.viewmodelMuzzle);this.heatGlow.position.z+=0.09;
+        this.heatGlow.visible=false;
+      }
       this.vmRoot.add(this.currentVmMesh);
     }
 
@@ -555,6 +574,7 @@ export class WeaponSystem {
     if (!this.visible) return false;
     const wpn = this.getActiveWeapon();
     if (!wpn || this.isReloading || this.fireCooldown > 0) return false;
+    if (wpn.cooldownHeat>0) return false;
     if (!wpn.auto && this.semiLatch) return false;
 
     if (wpn.mag <= 0) {
@@ -564,6 +584,7 @@ export class WeaponSystem {
       return false;
     }
 
+    if(wpn.weaponClass==='lmg')heatShot(wpn,60/wpn.rpm);
     wpn.mag--;
     this.semiLatch = true;
     // Accumulator-safe cooldown addition (prevents framerate-capped slow auto fire!)
@@ -607,7 +628,7 @@ export class WeaponSystem {
     this.muzzleLight.position.copy(this.viewmodelMuzzle);
     this.muzzleLight.intensity = 3.2;
 
-    const spread =
+    const spread = this.steady ? 0 :
       THREE.MathUtils.lerp(wpn.hipSpread, wpn.adsSpread, this.adsFactor) +
       this.dynamicSpread * (1 - this.adsFactor * 0.85);
 
@@ -681,7 +702,7 @@ export class WeaponSystem {
     mesh.visible = true;
     const vel = right.multiplyScalar(1.8 + Math.random() * 1.1);
     vel.y += 1.6 + Math.random() * 0.8;
-    this.casings.push({ slot, mesh, vel, life: 0.65 });
+    this.casings.push({ slot, mesh, vel, life: 3.5 });
   }
 
   _detonateSmokeScreen(pos) {
@@ -691,10 +712,12 @@ export class WeaponSystem {
     for (let i = 0; i < 18; i++) {
       const ang = (i / 18) * Math.PI * 2 + Math.random() * 0.4;
       const rad = Math.random() * 4.2;
-      const puff = new THREE.Mesh(this._smokeGeo, this._smokeMat.clone());
+      const puff=this._smokePool.find(m=>!m.visible);
+      if(!puff)break;
+      puff.visible=true;
       puff.position.set(pos.x + Math.cos(ang) * rad, pos.y + 0.8 + Math.random() * 1.8, pos.z + Math.sin(ang) * rad);
       puff.scale.setScalar(0.5);
-      this.scene.add(puff);
+
       this.smokePuffs.push({
         mesh: puff,
         targetScale: 2.6 + Math.random() * 2.1,
@@ -715,7 +738,7 @@ export class WeaponSystem {
       if (t.slot) t.slot.active = false;
     }
     for (const g of this.grenades) this.scene.remove(g.mesh);
-    for (const s of this.smokePuffs) this.scene.remove(s.mesh);
+    for (const s of this.smokePuffs) s.mesh.visible=false;
     for (const f of this.flamePuffs) {
       f.mesh.visible = false;
       if (f.slot) f.slot.active = false;
@@ -731,6 +754,16 @@ export class WeaponSystem {
     const wpn = this.getActiveWeapon();
     if (!wpn) return;
 
+    for(const slot of [this.slot1State,this.slot2State]) if(slot?.weaponClass==='lmg')heatTick(slot,dt);
+    this.heatGlow.visible=this.visible && wpn.weaponClass==='lmg' && wpn.heat>0.55;
+    if(this.heatGlow.visible){
+      this.heatGlow.material.color.setRGB(wpn.heat,0.08,0.01);
+      if(Math.random()<dt*8){
+        this.heatGlow.getWorldPosition(this._tmpOrigin);
+        const p=this._tmpOrigin;
+        this.wasm.spawnFxParticle(p.x,p.y,p.z,0,0.45,0,0.45,0.07,2);
+      }
+    }
     // True high-RPM accumulator for AUTO weapons (600-1050 RPM continuous fire even at 30 FPS!)
     if (this.fireCooldown > 0) {
       this.fireCooldown -= dt;
@@ -819,10 +852,10 @@ export class WeaponSystem {
       const p = fp.age / fp.maxAge;
       fp.vel.y += 2.2 * dt;
       fp.mesh.position.addScaledVector(fp.vel, dt);
-      fp.mesh.scale.setScalar(0.35 + p * 2.2);
+      fp.mesh.scale.setScalar((0.35 + p * 2.2)*(1-THREE.MathUtils.smoothstep(p,0.55,1)));
       fp.mesh.rotation.x += dt * 6;
       fp.mesh.rotation.y += dt * 5;
-      fp.mesh.material.opacity = (1 - p) * 0.88;
+
       if (p > 0.6) fp.mesh.material.color.setHex(0x453a34); // Turns into dark heat smoke
     }
 
@@ -831,8 +864,12 @@ export class WeaponSystem {
       c.life -= dt;
       c.vel.y -= 9.8 * dt;
       c.mesh.position.addScaledVector(c.vel, dt);
-      c.mesh.rotation.x += dt * 14;
-      c.mesh.rotation.z += dt * 11;
+      const floor=getTerrainHeight(c.mesh.position.x,c.mesh.position.z)+0.008;
+      if(c.mesh.position.y<floor){
+        c.mesh.position.y=floor;c.vel.set(0,0,0);c.mesh.rotation.z=Math.PI/2;
+      }else{
+        c.mesh.rotation.x+=dt*14;c.mesh.rotation.z+=dt*11;
+      }
       if (c.life <= 0) {
         c.mesh.visible = false;
         if (c.slot) c.slot.active = false;
@@ -902,12 +939,12 @@ export class WeaponSystem {
     for (let i = this.smokePuffs.length - 1; i >= 0; i--) {
       const s = this.smokePuffs[i];
       s.age += dt;
-      if (s.age >= s.maxAge) { this.scene.remove(s.mesh); this.smokePuffs.splice(i, 1); continue; }
+      if (s.age >= s.maxAge) { s.mesh.visible=false; this.smokePuffs.splice(i, 1); continue; }
       const grow = Math.min(1, s.age / 1.35);
-      s.mesh.scale.setScalar(THREE.MathUtils.lerp(0.5, s.targetScale, grow));
+      s.mesh.scale.setScalar(THREE.MathUtils.lerp(0.5, s.targetScale, grow)*Math.min(1,(s.maxAge-s.age)/2.4));
       s.mesh.position.y += s.vy * dt * (1 - grow * 0.6);
       s.mesh.rotation.y += dt * 0.25;
-      if (s.age > s.maxAge - 2.4) s.mesh.material.opacity = Math.max(0, ((s.maxAge - s.age) / 2.4) * 0.88);
+
     }
 
     const spreadPx =

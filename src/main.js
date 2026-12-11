@@ -5,6 +5,7 @@
 // Silent 92-Asset Preload, and Locked 60 FPS Optimization!
 
 import * as THREE from 'three';
+import {rearTarget,attachCharge} from './combatDetails.js';
 import {FrontSectors} from './frontSectors.js';
 import { FieldEffects } from './fieldEffects.js';
 import { WasmPhysicsEngine } from './wasmEngine.js';
@@ -337,7 +338,7 @@ class WaleronWW2Game {
     this.menuFX.setActive(false); // 0% CPU overhead during gameplay!
     const ch = CAMPAIGN_CHAPTERS.find((c) => c.id === chapterId) || CAMPAIGN_CHAPTERS[0];
     this.currentChapter = ch;
-    this.field.reset();
+    this.field.reset(); this.weapons.breath=3;this.weapons.steady=false;
     this.audio.indoors = false;
     this.weapons.inspectTime = 0;
     this.state = 'BOOT';
@@ -351,7 +352,7 @@ class WaleronWW2Game {
     this.hud.showLoading(chTitle, this.i18n.pick(ch.briefing));
 
     try {
-      const assets = ch.id > 1 ? [...new Set([...ch.assets, 'map_jerrycan', 'map_old_ammo_case'])] : ch.assets;
+      const assets = [...new Set([...ch.assets,'map_jerrycan','map_old_ammo_case','veh_m4_sherman','map_m1919_browning'])];
       await this.assetManager.loadBatch(assets, (pct) => {
         this.hud.updateLoadingProgress(pct);
       });
@@ -390,7 +391,7 @@ class WaleronWW2Game {
       );
 
       this.mission.waypoint.copy(spawnInfo.objectivePos);
-      this.front = ch.id > 1 ? new FrontSectors(this, spawnInfo.playerSpawn, spawnInfo.objectivePos) : null;
+      this.front = new FrontSectors(this, spawnInfo.playerSpawn, spawnInfo.objectivePos);
       this.mission.poligonTargetsHit = 0;
       this.mission.objectiveActionDone = false;
       this.mission.bunkerStage = 'BREACH';
@@ -444,7 +445,7 @@ class WaleronWW2Game {
       const rem = this.soldiers.getAliveEnemyCount() + (ch.requireEnemyVehiclesDestroyed ? this.vehicles.getActiveEnemyVehicles().length : 0);
       if (rem > 0) obj = `${this.i18n.pick(ch.objectiveText)} [${rem}]`;
     }
-    this.hud.updateMissionHeader(header, this.front && this.front.stage < 2 ? this.front.label + " ? " + this.soldiers.getAliveEnemyCount() : obj);
+    this.hud.updateMissionHeader(header, this.front && this.front.stage < 2 ? this.front.label + " / " + this.soldiers.getAliveEnemyCount() : obj);
   }
 
   _bindInputEvents() {
@@ -561,7 +562,7 @@ class WaleronWW2Game {
       }
 
       if (code === 'KeyE' || code === 'KeyF') {
-        this._tryInteract(false);
+        if (!e.repeat) this._tryInteract(false);
         return;
       }
 
@@ -725,6 +726,8 @@ class WaleronWW2Game {
       return;
     }
 
+    const chargeTarget=rearTarget(this);
+    if(chargeTarget && !this.player.dead){ attachCharge(chargeTarget); this.audio.playRadioBeep(); return; }
     // 2. Check map interactables (Weapons, Dropped Enemy Loot, Ammo, Hold-to-Plant Bombs/Sabotage)
     const item = this._findNearestInteractable();
     if (item) {
@@ -792,7 +795,8 @@ class WaleronWW2Game {
         this.wasm.setColliderActive(cover.collider,false);
         if (cover.instance === undefined) cover.mesh.visible=false;
         else {
-          cover.mesh.setMatrixAt(cover.instance,new THREE.Matrix4().makeScale(0,0,0));
+          const hidden=new THREE.Matrix4().makeScale(0,0,0);
+          for(let k=0;k<(cover.count||1);k++)cover.mesh.setMatrixAt(cover.instance+k,hidden);
           cover.mesh.instanceMatrix.needsUpdate=true;
         }
         this.vfx.spawnExplosion(cover.pos,2.5);
@@ -804,6 +808,7 @@ class WaleronWW2Game {
     const distToPlayer = center.distanceTo(this.player.pos);
     this.audio.playExplosion(radius / 7.5, distToPlayer);
 
+    if(this.currentChapter?.id===2 && distToPlayer<22)this.field.splashUntil=this.field.clock+2;
     const shakeAmt = Math.max(0, 1 - distToPlayer / 48) * 0.45;
     this.player.shake = Math.max(this.player.shake, shakeAmt);
 
@@ -1334,12 +1339,17 @@ class WaleronWW2Game {
       }
     }
 
+    const scoped=this.weapons.getActiveWeapon()?.scoped && this.weapons.isAds;
+    const holding=scoped && (this.keys.ShiftLeft || this.keys.ShiftRight);
+    this.weapons.steady=Boolean(holding && this.weapons.breath>0);
+    this.weapons.breath=holding?Math.max(0,this.weapons.breath-dt):Math.min(3,this.weapons.breath+dt*0.8);
+    const sway=scoped && !this.weapons.steady ? 0.0028*Math.sin(this.field.clock*2.2) : 0;
     const eyeTarget = this.player.crouching ? 1.08 : 1.68;
     this._currentEye = THREE.MathUtils.lerp(this._currentEye ?? 1.68, eyeTarget, Math.min(1, dt * 12));
 
     this.yawObject.position.set(this.player.pos.x + shakeX, this.player.pos.y + this._currentEye + shakeY, this.player.pos.z);
     this.yawObject.rotation.y = this.player.yaw;
-    this.pitchObject.rotation.x = this.player.pitch;
+    this.pitchObject.rotation.x = this.player.pitch+sway;
 
     return { horizSpeed, sprinting };
   }
@@ -1467,9 +1477,11 @@ class WaleronWW2Game {
         this._interactHoldProgress = 0;
         this.hud.updateInteractPrompt(null);
       } else {
-        const near = this._findNearestInteractable();
+        const sticky=rearTarget(this);
+        const near = sticky ? {type:'sticky'} : this._findNearestInteractable();
         if (near) {
-          if (near.type === 'intel') {
+          if(near.type==='sticky')this.hud.updateInteractPrompt('[E] Dinamit ? 5 s');
+          else if (near.type === 'intel') {
             this.hud.updateInteractPrompt(this.i18n.pick({UZ:'[E] Shtayner papkasini olish', EN:'[E] Collect Steiner dossier', RU:'[E] Взять досье Штайнера'}));
           } else if (near.type === 'weapon_pickup' || near.type === 'dropped_loot') {
             this._interactHoldProgress = 0;

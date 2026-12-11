@@ -449,7 +449,10 @@ export class TacticalHUD {
 
   openControls() {
     const t = (k) => this.i18n.t(k);
-    const rows = [...t('controlsList'), ['I', this.i18n.pick({UZ:'Qurolni ko‘zdan kechirish', EN:'Inspect weapon', RU:'Осмотреть оружие'})]]
+    const rows = [...t('controlsList'),
+      ['I', this.i18n.pick({UZ:'Qurolni ko‘zdan kechirish', EN:'Inspect weapon', RU:'Осмотреть оружие'})],
+      ['SHIFT + ADS', this.i18n.pick({UZ:'Snayperda nafasni ushlab turish · 3 s',EN:'Steady scope · 3 s',RU:'Задержать дыхание · 3 с'})],
+      ['E', this.i18n.pick({UZ:'Dushman tankiga dinamit yopishtirish · 5 s',EN:'Attach charge behind enemy tank · 5 s',RU:'Установить заряд сзади танка · 5 с'})]]
       .map(
         ([k, desc]) => `
         <div class="setting-row">

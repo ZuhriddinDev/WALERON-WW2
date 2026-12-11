@@ -4,6 +4,7 @@
 // and Purposeful Chapter-Specific WWII Air Choreography (Flyovers, Dogfights, Scripted Bombing/Strafing Runs)
 
 import * as THREE from 'three';
+import {heatShot,heatTick,makeHeatGlow,groundShadow} from './combatDetails.js';
 
 export class VehicleAndAirManager {
   constructor({ scene, assetManager, wasm, audio, onExplosion }) {
@@ -151,6 +152,7 @@ export class VehicleAndAirManager {
       1.0
     );
 
+    groundShadow(mesh,cloned.dimensions.x*0.95,cloned.dimensions.z*0.83);
     this.vehicles.push(veh);
     return veh;
   }
@@ -421,7 +423,7 @@ export class VehicleAndAirManager {
       );
     }
 
-    if (firingHeld && emp.fireCd <= 0) {
+    if (firingHeld && emp.fireCd <= 0 && !(emp.cooldownHeat>0)) {
       const dir = this._tmpDir.set(
         -Math.sin(aimYaw) * Math.cos(aimPitch),
         Math.sin(aimPitch),
@@ -431,6 +433,11 @@ export class VehicleAndAirManager {
       muzzle.y += emp.mountType === 'artillery' ? 1.55 : 1.32;
 
       if (emp.mountType === 'mg') {
+        heatShot(emp,0.068);
+        if(!emp.heatGlow && emp.mesh){
+          emp.heatGlow=makeHeatGlow(); emp.mesh.add(emp.heatGlow);
+          emp.heatGlow.position.set(0,0.9,0.5);
+        }
         emp.fireCd = 0.068; // 880 RPM continuous rapid MG fire!
         emp.recoilOffset = 0.055;
         this.audio.playGunshot('lmg', 0);
@@ -578,6 +585,24 @@ export class VehicleAndAirManager {
   }
 
   update(dt, playerPos, spawnTracerFn, getTerrainHeight = null, allies = [], enemies = []) {
+    for(const emp of this.emplacements){
+      heatTick(emp,dt);
+      if(emp.heatGlow){
+        emp.heatGlow.visible=emp.heat>0.5;
+        if(emp.heatGlow.visible && Math.random()<dt*9){
+          const p=emp.heatGlow.getWorldPosition(this._tmpMuzzle);
+          this.wasm.spawnFxParticle(p.x,p.y,p.z,0,0.65,0,0.6,0.12,2);
+        }
+      }
+    }
+    for(const v of this.vehicles){
+      if(!v.charge)continue;
+      v.charge.remaining-=dt;
+      if(v.destroyed || v.charge.remaining<=0){
+        v.mesh.remove(v.charge.mesh);v.charge=null;
+        if(!v.destroyed)this.damageVehicle(v,v.hp);
+      }
+    }
     // 1. Update Pooled Arcing Tank & Artillery Explosive Shells
     for (let i = this.shells.length - 1; i >= 0; i--) {
       const sh = this.shells[i];

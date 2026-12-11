@@ -3,6 +3,7 @@
 // Anti-White-Weapon Gunmetal/Walnut PBR Calibrator, Flat-Shaded BattleBit Stylizer & THREE.Box3 Auto-Scaler
 
 import * as THREE from 'three';
+import {fieldMG} from './combatDetails.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -12,12 +13,27 @@ function encodeAssetUrl(relPath) {
   return '/' + relPath.split('/').map((seg) => encodeURIComponent(seg)).join('/');
 }
 
-function downscaleTextureIfNeeded(tex, maxDim = 512) {
+const fieldPalette = [0x202329,0x414749,0x757d79,0xb0b7b0,0xe1e6dc,0x453328,
+  0x72553b,0xa98359,0x505d39,0x80865a,0xbba08b,0x985247];
+const paletteLut = new Uint32Array(4096);
+for (let key=0; key<4096; key++) {
+  const r=(key>>8)*17,g=((key>>4)&15)*17,b=(key&15)*17;
+  const luma=r*0.3+g*0.59+b*0.11;
+  let cost=Infinity;
+  for (const color of fieldPalette) {
+    const distance=(luma+(r-luma)*1.12-(color>>16))**2+
+      (luma+(g-luma)*1.12-((color>>8)&255))**2+
+      (luma+(b-luma)*1.12-(color&255))**2;
+    if(distance<cost){cost=distance;paletteLut[key]=color;}
+  }
+}
+
+function downscaleTextureIfNeeded(tex, maxDim = 512, posterize = false) {
   if (!tex || !tex.image || tex.userData?.downscaled) return;
   const img = tex.image;
   const w = img.width || img.videoWidth || 0;
   const h = img.height || img.videoHeight || 0;
-  if (!w || !h || (w <= maxDim && h <= maxDim)) return;
+  if (!w || !h || (!posterize && w <= maxDim && h <= maxDim)) return;
 
   try {
     const scale = Math.min(1, maxDim / Math.max(w, h));
@@ -28,6 +44,14 @@ function downscaleTextureIfNeeded(tex, maxDim = 512) {
     canvas.height = nh;
     const ctx = canvas.getContext('2d');
     ctx.drawImage(img, 0, 0, nw, nh);
+    if(posterize){
+      const pixels=ctx.getImageData(0,0,nw,nh), data=pixels.data;
+      for(let i=0;i<data.length;i+=4){
+        const color=paletteLut[((data[i]>>4)<<8)|((data[i+1]>>4)<<4)|(data[i+2]>>4)];
+        data[i]=color>>16;data[i+1]=(color>>8)&255;data[i+2]=color&255;
+      }
+      ctx.putImageData(pixels,0,0);
+    }
     tex.image = canvas;
     tex.needsUpdate = true;
     tex.userData = { ...(tex.userData || {}), downscaled: true };
@@ -58,7 +82,7 @@ function stylizeLowPolyMaterial(mat, maxTexDim = 512, isWeapon = false, meshName
   // Ensure crisp sRGB color space on all diffuse textures
   if (stdMat.map) {
     stdMat.map.colorSpace = THREE.SRGBColorSpace;
-    downscaleTextureIfNeeded(stdMat.map, maxTexDim);
+    downscaleTextureIfNeeded(stdMat.map, Math.min(256,maxTexDim), true);
   }
   stdMat.normalMap = null;
   stdMat.bumpMap = null;
@@ -407,6 +431,7 @@ export class AssetManager {
   }
 
   cloneAsset(key) {
+    if(key==='field_mg42')return fieldMG();
     const entry = this.cache.get(key);
     if (!entry) return null;
     // CRITICAL: Always use SkeletonUtils.clone() for rigged/skinned characters so each instance has an independent skeleton!

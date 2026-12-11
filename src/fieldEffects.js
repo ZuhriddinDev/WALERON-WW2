@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {threats} from './combatDetails.js';
 
 export const intelNotes = [
   'Harbiy poligonlarda masofa belgilari askarlarga nishongacha bo‘lgan masofani ko‘z bilan baholashni o‘rgatgan.',
@@ -45,6 +46,8 @@ export class FieldEffects {
     this.lines = new THREE.LineSegments(cords,new THREE.LineBasicMaterial({color:0x958f83}));
     this.flare.add(this.canopy, this.lines, this.burner);
     this.group.add(this.flare);
+    this.breathMesh=new THREE.Mesh(this.puffGeo,new THREE.MeshBasicMaterial({color:0xb9c4c7}));
+    this.breathVelocity=new THREE.Vector3();
     this.reset();
   }
 
@@ -55,13 +58,14 @@ export class FieldEffects {
     this.hit = null;
     this.flare.visible = false;
     this.clock = 0;
+    this.splashUntil=0;this.threatPlayed=false;
     this.nextFlare = 2;
     this.nextBreath = 0.8;
   }
 
   remove(fx) {
     this.group.remove(fx.mesh);
-    if (fx.breath) fx.mesh.material.dispose();
+
   }
 
   helmet(hit) {
@@ -96,6 +100,17 @@ export class FieldEffects {
       enemy.fieldHelmet = shell;
     }
     const pos = g.player.pos;
+    if(!this.threatPlayed && this.clock>18 && threats[g.currentChapter.id]){
+      this.threatPlayed=true;
+      const msg=g.i18n.pick(threats[g.currentChapter.id]);
+      g.audio.playRadioBeep();g.hud.showRadio('GEN. SHTAYNER',msg,8);
+      if(window.speechSynthesis && g.audio.volume>0){
+        const voice=new SpeechSynthesisUtterance(msg);
+        voice.lang={UZ:'uz-UZ',EN:'en-US',RU:'ru-RU'}[g.i18n.lang];
+        voice.volume=Math.min(1,g.audio.volume*g.audio.sfxVolume);voice.pitch=0.8;
+        window.speechSynthesis.speak(voice);
+      }
+    }
     const cold = [6,11].includes(g.currentChapter.id);
     if (cold && this.clock >= this.nextFlare) {
       this.nextFlare = this.clock + 18;
@@ -116,9 +131,9 @@ export class FieldEffects {
     }
     if (cold && this.clock >= this.nextBreath && g.controlMode === 'FOOT' && !g.player.dead) {
       this.nextBreath = this.clock + 2.8;
-      const mesh = new THREE.Mesh(this.puffGeo, new THREE.MeshBasicMaterial({color:0xcbd5d5,transparent:true,depthWrite:false}));
+      const mesh=this.breathMesh;
       g.camera.localToWorld(mesh.position.set(0.06,-0.16,-0.4));
-      const velocity = g.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(0.52);
+      const velocity = g.camera.getWorldDirection(this.breathVelocity).multiplyScalar(0.52);
       velocity.y += 0.12;
       this.group.add(mesh);
       this.items.push({mesh,velocity,life:1,breath:true});
@@ -129,8 +144,8 @@ export class FieldEffects {
       if (fx.life <= 0) { this.remove(fx); this.items.splice(i,1); continue; }
       fx.mesh.position.addScaledVector(fx.velocity,dt);
       if (fx.breath) {
-        fx.mesh.scale.setScalar(0.035+(1-fx.life)*0.14);
-        fx.mesh.material.opacity = fx.life*0.18;
+        fx.mesh.scale.setScalar((0.012+(1-fx.life)*0.05)*Math.min(1,fx.life*3));
+
       } else {
         fx.velocity.y -= 9*dt;
         const floor=g.mapBuilder.getTerrainHeight(fx.mesh.position.x,fx.mesh.position.z)+0.1;
@@ -146,6 +161,24 @@ export class FieldEffects {
     if (!w || !h) return;
     if (this.canvas.width!==w || this.canvas.height!==h) {this.canvas.width=w;this.canvas.height=h;}
     c.clearRect(0,0,w,h);
+    if(g.currentChapter.id===2){
+      for(let i=0;i<15;i++){
+        const edge=i%2===0?0.05:0.91;
+        const x=w*(edge+Math.sin(i*17)*0.042);
+        const y=h*((i*0.271+this.clock*(0.07+i%3*0.02))%1);
+        c.fillStyle='rgba(188,207,216,0.28)'; c.beginPath();c.ellipse(x,y,2,5,0.2,0,Math.PI*2);c.fill();
+        if(this.clock<this.splashUntil){
+          c.fillStyle='rgba(84,63,42,'+(this.splashUntil-this.clock)*0.23+')';
+          c.beginPath();c.ellipse(x,h*((i*0.271)%1),12+i%4*3,8+i%3*4,i,0,Math.PI*2);c.fill();
+        }
+      }
+    }
+    const weapon=g.weapons.getActiveWeapon();
+    const heat=g.activeEmplacement||weapon;
+    if(heat?.cooldownHeat>0 || g.weapons.steady){
+      c.fillStyle='#ead9ac'; c.font='bold 13px monospace'; c.textAlign='center';
+      c.fillText(heat?.cooldownHeat>0?'COOLING '+heat.cooldownHeat.toFixed(1)+'s':'SHIFT '+g.weapons.breath.toFixed(1)+'s',w/2,h*0.63);
+    }
     const heading=-g.player.yaw*180/Math.PI;
     const delta=a=>THREE.MathUtils.euclideanModulo(a-heading+180,360)-180;
     const bearing=p=>Math.atan2(p.x-g.player.pos.x,g.player.pos.z-p.z)*180/Math.PI;

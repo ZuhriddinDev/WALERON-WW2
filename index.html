@@ -517,9 +517,15 @@
       background: linear-gradient(90deg, #d9a74a, #ffe08a);
       transition: width 0.05s linear;
     }
+    .touch-notice {display:none}
+    @media (pointer:coarse) and (hover:none) {
+      .touch-notice {display:block;position:fixed;bottom:12px;left:5%;width:90%;box-sizing:border-box;z-index:9999;background:#20271e;color:#eee6d0;border-left:3px solid #beaa77;padding:14px;font:15px/1.4 sans-serif}
+      .touch-notice button {float:right;background:transparent;border:0;color:inherit;font-size:20px}
+    }
   </style>
 </head>
 <body>
+  <aside class="touch-notice"><button aria-label="Yopish" onclick="this.parentElement.remove()">&times;</button><strong>PC brauzerda o&#8216;ynang</strong><br>Kampaniya klaviatura va sichqoncha bilan boshqariladi.</aside>
   <canvas id="game-canvas"></canvas>
   <div id="blood-overlay"></div>
   <div id="white-flash"></div>
