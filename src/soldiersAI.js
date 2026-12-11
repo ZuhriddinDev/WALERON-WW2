@@ -250,7 +250,7 @@ export class SoldiersAIManager {
 
     if (isBoss) {
       bp = { role: 'boss', modelKey: 'soldier_axis_officer', wpnCat: 'smg', hp: 460, rpmDelay: 0.28, range: 115, dmg: 12, throwsGrenades: true };
-      wDef = WEAPON_CATALOG.stg44;
+      wDef = WEAPON_CATALOG.mp40;
     } else if (forceFlamer) {
       bp = AXIS_ROLE_BLUEPRINTS[5];
       wDef = WEAPON_CATALOG.flamethrower;

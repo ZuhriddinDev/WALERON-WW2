@@ -1346,7 +1346,7 @@ export class WW2MapBuilder {
       objectivePos.set(0, 0, -95);
 
       this.addAmmoResupplyCrate(-5, 134);
-      this.addWeaponPickupStation('pzb39', 0, 134);
+      this.addWeaponPickupStation('mosin_sniper', 0, 134);
       this.addWeaponPickupStation('ppsh41', 5, 134);
 
       // Allied Tank Line (T-34/85, KV-1 F-34, KV-1 ZiS-5, KV-1E, 37mm M3)
@@ -1417,7 +1417,7 @@ export class WW2MapBuilder {
       objectivePos.set(0, 0, -90);
 
       this.addAmmoResupplyCrate(-5, 128);
-      this.addWeaponPickupStation('browning_m1917', 5, 128);
+      this.addWeaponPickupStation('bren', 5, 128);
 
       // Dual Steel Railway Tracks running North-South
       const tieMat = new THREE.MeshStandardMaterial({ color: 0x4a3b2c, roughness: 0.9, flatShading: true });
@@ -1500,7 +1500,7 @@ export class WW2MapBuilder {
       objectivePos.set(0, 0, -102);
 
       this.addAmmoResupplyCrate(-5, 138);
-      this.addWeaponPickupStation('thompson_m1a1', 5, 138);
+      this.addWeaponPickupStation('ppsh41_hd', 5, 138);
 
       // Concrete Runway Centerline Markings
       const stripeMat = new THREE.MeshBasicMaterial({ color: 0xe6e8e0 });
@@ -1588,7 +1588,7 @@ export class WW2MapBuilder {
       objectivePos.set(0, 0, -95);
 
       this.addAmmoResupplyCrate(-5, 120);
-      this.addWeaponPickupStation('m1_garand', 5, 120);
+      this.addWeaponPickupStation('gewehr43', 5, 120);
 
       const buildings = [
         ['map_bombed_farm', -26, 65, 0.4],
@@ -1622,7 +1622,7 @@ export class WW2MapBuilder {
       objectivePos.set(0, 0, -112);
 
       this.addAmmoResupplyCrate(-5, 130);
-      this.addWeaponPickupStation('pzb39', 5, 130);
+      this.addWeaponPickupStation('bren', 5, 130);
 
       // Interlocking Concrete Pillboxes, Flak 88s, Dragon's Teeth & Minefields (mine-01.glb)
       for (const bx of [-36, 0, 36]) {

@@ -7,12 +7,6 @@ import * as THREE from 'three';
 
 export const WEAPON_CATALOG = {
   // ==================== ALLIED FACTION WEAPONS ====================
-  m1_garand: {
-    id: 'm1_garand', name: 'M1 GARAND', faction: 'allied', assetKey: 'wpn_m1_garand', weaponClass: 'rifle',
-    auto: false, isGarand: true, rpm: 290, damage: 68, muzzleVel: 780, magSize: 8, reserveMax: 96, reloadTime: 1.85,
-    recoilPitch: 0.032, recoilYaw: 0.009, recoilKick: 0.056, hipSpread: 0.019, adsSpread: 0.002, adsFov: 48,
-    vmOffset: [0.20, -0.20, -0.46], adsOffset: [0.0, -0.125, -0.34],
-  },
   mosin: {
     id: 'mosin', name: 'MOSIN-NAGANT M91/30', faction: 'allied', assetKey: 'wpn_mosin', weaponClass: 'rifle',
     auto: false, boltAction: true, rpm: 62, damage: 96, muzzleVel: 860, magSize: 5, reserveMax: 60, reloadTime: 2.2,
@@ -31,12 +25,6 @@ export const WEAPON_CATALOG = {
     recoilPitch: 0.048, recoilYaw: 0.01, recoilKick: 0.072, hipSpread: 0.022, adsSpread: 0.001, adsFov: 46,
     vmOffset: [0.20, -0.20, -0.48], adsOffset: [0.0, -0.125, -0.36],
   },
-  m1_carbine: {
-    id: 'm1_carbine', name: 'M1 CARBINE', faction: 'allied', assetKey: 'wpn_m1_carbine', weaponClass: 'rifle',
-    auto: true, rpm: 600, damage: 44, muzzleVel: 610, magSize: 15, reserveMax: 150, reloadTime: 1.6,
-    recoilPitch: 0.018, recoilYaw: 0.008, recoilKick: 0.036, hipSpread: 0.018, adsSpread: 0.0025, adsFov: 50,
-    vmOffset: [0.20, -0.19, -0.45], adsOffset: [0.0, -0.125, -0.34],
-  },
   ppsh41: {
     id: 'ppsh41', name: 'PPSh-41', faction: 'allied', assetKey: 'wpn_ppsh41_lp', weaponClass: 'smg',
     auto: true, rpm: 800, damage: 24, muzzleVel: 460, magSize: 71, reserveMax: 284, reloadTime: 2.25,
@@ -49,62 +37,14 @@ export const WEAPON_CATALOG = {
     recoilPitch: 0.012, recoilYaw: 0.009, recoilKick: 0.030, hipSpread: 0.028, adsSpread: 0.0055, adsFov: 54,
     vmOffset: [0.21, -0.20, -0.44], adsOffset: [0.0, -0.128, -0.34],
   },
-  thompson_m1a1: {
-    id: 'thompson_m1a1', name: 'THOMPSON M1A1', faction: 'allied', assetKey: 'wpn_thompson_m1a1', weaponClass: 'smg',
-    auto: true, rpm: 720, damage: 32, muzzleVel: 390, magSize: 30, reserveMax: 180, reloadTime: 1.85,
-    recoilPitch: 0.015, recoilYaw: 0.009, recoilKick: 0.036, hipSpread: 0.025, adsSpread: 0.005, adsFov: 54,
-    vmOffset: [0.21, -0.20, -0.44], adsOffset: [0.0, -0.128, -0.33],
-  },
-  owen: {
-    id: 'owen', name: 'OWEN SMG', faction: 'allied', assetKey: 'wpn_owen', weaponClass: 'smg',
-    auto: true, rpm: 700, damage: 28, muzzleVel: 410, magSize: 33, reserveMax: 198, reloadTime: 1.8,
-    recoilPitch: 0.014, recoilYaw: 0.008, recoilKick: 0.032, hipSpread: 0.023, adsSpread: 0.005, adsFov: 54,
-    vmOffset: [0.21, -0.21, -0.43], adsOffset: [0.012, -0.140, -0.34],
-  },
-  bar_m1918: {
-    id: 'bar_m1918', name: 'BAR M1918A2', faction: 'allied', assetKey: 'wpn_bar_m1918', weaponClass: 'lmg',
-    auto: true, rpm: 850, damage: 44, muzzleVel: 760, magSize: 20, reserveMax: 180, reloadTime: 2.3,
-    recoilPitch: 0.018, recoilYaw: 0.009, recoilKick: 0.042, hipSpread: 0.026, adsSpread: 0.004, adsFov: 52,
-    vmOffset: [0.21, -0.21, -0.48], adsOffset: [0.0, -0.135, -0.36],
-  },
   bren: {
     id: 'bren', name: 'BREN MK II LMG', faction: 'allied', assetKey: 'wpn_bren', weaponClass: 'lmg',
     auto: true, rpm: 850, damage: 42, muzzleVel: 740, magSize: 30, reserveMax: 210, reloadTime: 2.45,
     recoilPitch: 0.017, recoilYaw: 0.009, recoilKick: 0.040, hipSpread: 0.028, adsSpread: 0.004, adsFov: 52,
     vmOffset: [0.22, -0.22, -0.48], adsOffset: [0.014, -0.148, -0.37],
   },
-  pzb39: {
-    id: 'pzb39', name: 'PzB-39 ANTI-TANK', faction: 'allied', assetKey: 'wpn_pzb39', weaponClass: 'at_rifle',
-    auto: false, boltAction: true, antiArmor: true, rpm: 42, damage: 245, muzzleVel: 1120, magSize: 5, reserveMax: 30, reloadTime: 2.75,
-    recoilPitch: 0.085, recoilYaw: 0.015, recoilKick: 0.11, hipSpread: 0.04, adsSpread: 0.0015, adsFov: 42,
-    vmOffset: [0.22, -0.22, -0.50], adsOffset: [0.0, -0.140, -0.38],
-  },
-  m1911: {
-    id: 'm1911', name: 'COLT M1911', faction: 'allied', assetKey: 'wpn_m1911', weaponClass: 'pistol',
-    auto: false, rpm: 360, damage: 40, muzzleVel: 320, magSize: 7, reserveMax: 70, reloadTime: 1.3,
-    recoilPitch: 0.024, recoilYaw: 0.008, recoilKick: 0.036, hipSpread: 0.017, adsSpread: 0.003, adsFov: 56,
-    vmOffset: [0.13, -0.165, -0.34], adsOffset: [0.0, -0.118, -0.27],
-  },
-  webley: {
-    id: 'webley', name: 'WEBLEY MK. VI', faction: 'allied', assetKey: 'wpn_webley', weaponClass: 'pistol',
-    auto: false, rpm: 240, damage: 54, muzzleVel: 340, magSize: 6, reserveMax: 60, reloadTime: 1.75,
-    recoilPitch: 0.034, recoilYaw: 0.01, recoilKick: 0.048, hipSpread: 0.019, adsSpread: 0.0028, adsFov: 56,
-    vmOffset: [0.13, -0.165, -0.34], adsOffset: [0.0, -0.118, -0.27],
-  },
 
   // ==================== GERMAN / AXIS FACTION WEAPONS ====================
-  stg44: {
-    id: 'stg44', name: 'StG-44', faction: 'axis', assetKey: 'wpn_stg44', weaponClass: 'rifle',
-    auto: true, rpm: 640, damage: 38, muzzleVel: 685, magSize: 30, reserveMax: 180, reloadTime: 1.95,
-    recoilPitch: 0.016, recoilYaw: 0.009, recoilKick: 0.038, hipSpread: 0.022, adsSpread: 0.0035, adsFov: 52,
-    vmOffset: [0.21, -0.20, -0.46], adsOffset: [0.0, -0.130, -0.35],
-  },
-  mg42: {
-    id: 'mg42', name: 'MG-42 BUZZSAW', faction: 'axis', assetKey: 'wpn_mg42', weaponClass: 'lmg',
-    auto: true, rpm: 1050, damage: 34, muzzleVel: 780, magSize: 100, reserveMax: 300, reloadTime: 3.1,
-    recoilPitch: 0.014, recoilYaw: 0.011, recoilKick: 0.038, hipSpread: 0.034, adsSpread: 0.0055, adsFov: 52,
-    vmOffset: [0.22, -0.22, -0.49], adsOffset: [0.0, -0.142, -0.38],
-  },
   gewehr43: {
     id: 'gewehr43', name: 'GEWEHR 43', faction: 'axis', assetKey: 'wpn_gewehr43', weaponClass: 'rifle',
     auto: false, rpm: 280, damage: 64, muzzleVel: 775, magSize: 10, reserveMax: 100, reloadTime: 1.9,
@@ -129,41 +69,23 @@ export const WEAPON_CATALOG = {
     recoilPitch: 0.014, recoilYaw: 0.008, recoilKick: 0.034, hipSpread: 0.022, adsSpread: 0.0045, adsFov: 54,
     vmOffset: [0.21, -0.21, -0.44], adsOffset: [0.0, -0.132, -0.34],
   },
+  mp40_mobile: {
+    id: 'mp40_mobile', name: 'MP-40 TACTICAL', faction: 'axis', assetKey: 'wpn_mp40_mobile', weaponClass: 'smg',
+    auto: true, rpm: 640, damage: 29, muzzleVel: 415, magSize: 32, reserveMax: 192, reloadTime: 1.75,
+    recoilPitch: 0.014, recoilYaw: 0.008, recoilKick: 0.034, hipSpread: 0.022, adsSpread: 0.0045, adsFov: 54,
+    vmOffset: [0.21, -0.21, -0.44], adsOffset: [0.0, -0.132, -0.34],
+  },
   sten: {
     id: 'sten', name: 'STEN MK II', faction: 'axis', assetKey: 'wpn_sten', weaponClass: 'smg',
     auto: true, rpm: 620, damage: 28, muzzleVel: 390, magSize: 32, reserveMax: 192, reloadTime: 1.75,
     recoilPitch: 0.014, recoilYaw: 0.008, recoilKick: 0.034, hipSpread: 0.023, adsSpread: 0.0048, adsFov: 54,
     vmOffset: [0.21, -0.21, -0.44], adsOffset: [0.0, -0.132, -0.34],
   },
-  thompson_1928: {
-    id: 'thompson_1928', name: 'THOMPSON M1928', faction: 'axis', assetKey: 'wpn_thompson_1928', weaponClass: 'smg',
-    auto: true, rpm: 780, damage: 31, muzzleVel: 395, magSize: 50, reserveMax: 200, reloadTime: 2.1,
-    recoilPitch: 0.015, recoilYaw: 0.01, recoilKick: 0.036, hipSpread: 0.026, adsSpread: 0.0052, adsFov: 54,
-    vmOffset: [0.21, -0.20, -0.44], adsOffset: [0.0, -0.128, -0.33],
-  },
-  browning_m1917: {
-    id: 'browning_m1917', name: 'BROWNING M1917', faction: 'axis', assetKey: 'wpn_browning_m1917', weaponClass: 'lmg',
-    auto: true, rpm: 860, damage: 42, muzzleVel: 760, magSize: 100, reserveMax: 300, reloadTime: 3.0,
-    recoilPitch: 0.018, recoilYaw: 0.01, recoilKick: 0.044, hipSpread: 0.032, adsSpread: 0.0055, adsFov: 52,
-    vmOffset: [0.23, -0.23, -0.48], adsOffset: [0.0, -0.150, -0.38],
-  },
-  luger_p08: {
-    id: 'luger_p08', name: 'LUGER P08', faction: 'axis', assetKey: 'wpn_luger_p08', weaponClass: 'pistol',
-    auto: false, rpm: 380, damage: 36, muzzleVel: 350, magSize: 8, reserveMax: 80, reloadTime: 1.35,
-    recoilPitch: 0.022, recoilYaw: 0.007, recoilKick: 0.032, hipSpread: 0.016, adsSpread: 0.0028, adsFov: 56,
-    vmOffset: [0.17, -0.18, -0.35], adsOffset: [0.0, -0.118, -0.27],
-  },
   mauser_c96: {
     id: 'mauser_c96', name: 'MAUSER C96', faction: 'axis', assetKey: 'wpn_mauser_c96', weaponClass: 'pistol',
     auto: true, rpm: 640, damage: 34, muzzleVel: 420, magSize: 10, reserveMax: 100, reloadTime: 1.5,
     recoilPitch: 0.019, recoilYaw: 0.008, recoilKick: 0.032, hipSpread: 0.018, adsSpread: 0.0032, adsFov: 56,
-    vmOffset: [0.17, -0.18, -0.35], adsOffset: [0.0, -0.118, -0.27],
-  },
-  tokarev: {
-    id: 'tokarev', name: 'TOKAREV TT-30', faction: 'axis', assetKey: 'wpn_tokarev', weaponClass: 'pistol',
-    auto: false, rpm: 370, damage: 39, muzzleVel: 420, magSize: 8, reserveMax: 80, reloadTime: 1.35,
-    recoilPitch: 0.023, recoilYaw: 0.008, recoilKick: 0.034, hipSpread: 0.017, adsSpread: 0.003, adsFov: 56,
-    vmOffset: [0.17, -0.18, -0.35], adsOffset: [0.0, -0.118, -0.27],
+    vmOffset: [0.13, -0.165, -0.34], adsOffset: [0.0, -0.118, -0.27],
   },
   flamethrower: {
     id: 'flamethrower', name: 'FLAMMENWERFER 35', faction: 'axis', assetKey: 'wpn_flamethrower', weaponClass: 'flamer',
@@ -175,27 +97,27 @@ export const WEAPON_CATALOG = {
 
 export const FACTION_WEAPON_POOLS = {
   allied: {
-    rifle: ['m1_garand', 'mosin', 'springfield', 'm1_carbine'],
-    smg: ['ppsh41', 'ppsh41_hd', 'thompson_m1a1', 'owen'],
+    rifle: ['mosin', 'springfield'],
+    smg: ['ppsh41', 'ppsh41_hd'],
     sniper: ['mosin_sniper'],
-    lmg: ['bar_m1918', 'bren'],
-    pistol: ['m1911', 'webley'],
-    at: ['pzb39'],
+    lmg: ['bren'],
+    pistol: ['mauser_c96'],
+    at: ['mosin_sniper'],
   },
   axis: {
-    rifle: ['kar98k', 'gewehr43', 'stg44'],
-    smg: ['mp40', 'stg44', 'sten'],
+    rifle: ['kar98k', 'gewehr43'],
+    smg: ['mp40', 'mp40_mobile', 'sten'],
     sniper: ['kar98k_zf4'],
-    lmg: ['mg42', 'browning_m1917'],
-    pistol: ['luger_p08', 'mauser_c96', 'tokarev'],
+    lmg: ['bren', 'mp40'],
+    pistol: ['mauser_c96'],
     flamer: ['flamethrower'],
   },
 };
 
 export function pickRandomFactionWeapon(faction = 'allied', category = 'rifle') {
-  const pool = FACTION_WEAPON_POOLS[faction]?.[category] || FACTION_WEAPON_POOLS[faction]?.rifle || ['m1_garand'];
+  const pool = FACTION_WEAPON_POOLS[faction]?.[category] || FACTION_WEAPON_POOLS[faction]?.rifle || ['ppsh41'];
   const id = pool[Math.floor(Math.random() * pool.length)];
-  return WEAPON_CATALOG[id] || WEAPON_CATALOG.m1_garand;
+  return WEAPON_CATALOG[id] || WEAPON_CATALOG.ppsh41;
 }
 
 export class WeaponSystem {
@@ -210,7 +132,7 @@ export class WeaponSystem {
     this.onFlameDamage = onFlameDamage;
 
     this.activeSlot = 1;
-    this.unlockedArsenal = ['m1_garand', 'ppsh41', 'thompson_m1a1'];
+    this.unlockedArsenal = ['ppsh41', 'mosin', 'bren'];
     this.arsenalCursor = 0;
 
     this.slot1State = null;
@@ -425,11 +347,11 @@ export class WeaponSystem {
   }
 
   _makeWeaponState(weaponId) {
-    const def = WEAPON_CATALOG[weaponId] || WEAPON_CATALOG.m1_garand;
+    const def = WEAPON_CATALOG[weaponId] || WEAPON_CATALOG.ppsh41;
     return { ...def, mag: def.magSize, reserve: def.reserveMax };
   }
 
-  equipLoadout(slot1Id = 'm1_garand', slot2Id = 'm1911', extraArsenal = [], frags = 3, smokes = 2) {
+  equipLoadout(slot1Id = 'ppsh41', slot2Id = 'mauser_c96', extraArsenal = [], frags = 3, smokes = 2) {
     this.unlockedArsenal = [...new Set([slot1Id, slot2Id, ...extraArsenal])];
     this.arsenalCursor = 0;
     this.slot1State = this._makeWeaponState(slot1Id);
