@@ -429,7 +429,7 @@ export class AssetManager {
     this._prefetchRunning = true;
 
     const ordered = [...new Set([...priorityKeys, ...ALL_ASSET_KEYS])].filter(
-      (k) => ASSET_MANIFEST[k] && ASSET_MANIFEST[k].category !== 'soldier'
+      (k) => ASSET_MANIFEST[k] && !ASSET_MANIFEST[k].chapter && ASSET_MANIFEST[k].category !== 'soldier'
     );
     let idx = 0;
 

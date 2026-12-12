@@ -1,4 +1,3 @@
-import {onRoad} from './openFront.js';
 // src/mapBuilder.js
 // Large (320m–450m) Low-Poly Flat-Shaded WWII Map Constructor
 // Uses ALL 39 .glb models from `xarita uchun/` + weapon racks, trenches, river bridge,
@@ -6,7 +5,7 @@ import {onRoad} from './openFront.js';
 
 import * as THREE from 'three';
 import { groundShadow } from './combatDetails.js';
-import { approachHeight, buildApproach, EXTRA_LENGTH } from './frontSectors.js';
+import { landmarks, approachHeight, buildApproach, EXTRA_LENGTH } from './frontSectors.js';
 import { WEAPON_CATALOG } from './weapons.js';
 import { createBunkerSearchlightRig } from './vfx.js';
 
@@ -84,7 +83,7 @@ export class WW2MapBuilder {
     this.approachGround?.geometry.dispose();
     this.approachWalls?.geometry.dispose();
     this.approachWalls?.material.dispose();
-    this.millSails=null;
+    this.rotors=[];
     this.mapGroup.clear();
     this.interactables.length = 0;
     this.shootingTargets.length = 0;
@@ -100,8 +99,8 @@ export class WW2MapBuilder {
 
   getTerrainHeight(x, z) {
     if (z <= 136 || !this.currentChapter) return this._chapterHeight(x,z);
-    if (z >= 152) return approachHeight(x,z,this.currentChapter.mapSize/2);
-    return THREE.MathUtils.lerp(this._chapterHeight(x,136),approachHeight(x,z,this.currentChapter.mapSize/2),THREE.MathUtils.smoothstep(z,136,152));
+    if (z >= 152) return approachHeight(x,z,this.currentChapter.mapSize/2,this.currentChapter.id);
+    return THREE.MathUtils.lerp(this._chapterHeight(x,136),approachHeight(x,z,this.currentChapter.mapSize/2,this.currentChapter.id),THREE.MathUtils.smoothstep(z,136,152));
   }
 
   _chapterHeight(x, z) {
@@ -255,6 +254,7 @@ export class WW2MapBuilder {
     this.kitBatches = new Map();
     const result = this._populateChapterWorld(chapter, rand);
     buildApproach(this, chapter);
+    this.placeFieldStores(chapter);
     // 4. Dense BattleBit / Synty POLYGON War Blender ww2_kit Integration (100% InstancedMesh + Hero Landmarks!)
     this._populateWW2KitBattlefield(chapter, pseudoRand(chapter.id * 9137));
     for (const [key,batch] of this.kitBatches) this.placeInstancedKit(key,batch);
@@ -569,6 +569,7 @@ export class WW2MapBuilder {
         part.material = Array.isArray(part.material) ? part.material.map(tint) : tint(part.material);
       });
     }
+    let postCollider=-1;
     if (isSolid || explosive) {
       obj.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(obj);
@@ -589,7 +590,8 @@ export class WW2MapBuilder {
         hit || { type: 'prop', assetKey, materialType: cloned.spec.materialType || 'stone' },
         1.0
       );
-      if (!explosive && /crate|wooden_box|plank_wall/.test(assetKey)) this.cover.push({mesh:obj,pos:obj.position,collider});
+      postCollider=collider;
+      if (meta?.type!=='supply' && !explosive && /crate|wooden_box|plank_wall/.test(assetKey)) this.cover.push({mesh:obj,pos:obj.position,collider});
       if (explosive) { hit.collider = collider; this.explosives.push(hit); }
     }
     // Automatically register mountable Heavy MGs & Field Artillery cannons for Battlefield-style [E] Mounting!
@@ -601,7 +603,7 @@ export class WW2MapBuilder {
         x,
         y,
         z,
-        mountType: cloned.spec.mountable,
+        mountType: cloned.spec.mountable, colliderIndex:postCollider,
       });
     }
     // Automatically mount sweeping volumetric searchlights on field bunkers (max 3 per map for crisp 60 FPS!)
@@ -789,6 +791,35 @@ export class WW2MapBuilder {
     this.fireColumns.push(new THREE.Vector3(x, y + 0.45, z));
   }
 
+  placeFieldStores(ch){
+    const [,startX]=landmarks[ch.id];
+    const startZ=ch.mapSize/2+36;
+    const supply=(x,z)=>{
+      const hit=this.wasm.resolveEntityMovement(x,this.getTerrainHeight(x,z)+.1,z,1.3,2);
+      this.addAmmoResupplyCrate(hit.x,hit.z);
+    };
+    supply(startX-4,startZ);
+    if(ch.id===1)return;
+    if(ch.id===13)supply(8,-43);
+    const kit=ch.id%2?'bazooka':'panzerfaust';
+    this.addWeaponPickupStation(kit,startX+3,startZ);
+    this.addWeaponPickupStation(kit==='bazooka'?'panzerfaust':'bazooka',-9,74);
+    const side=ch.id%2?1:-1;
+    for(const [x,z] of [[side*13,44],[-side*37,32],[side*11,-40],[-side*46,-51]]){
+      if(ch.id===13&&z<0)continue;
+      supply(x,z);
+    }
+    const post=['map_6pounder_at','map_120mm_gun_m1','map_flak37'][ch.id%3];
+    const firstPost=this.vehicles.emplacements.length;
+    this.placeProp(post,side*11,86,Math.PI);
+    this.placeProp('map_oerlikon_20mm',-side*14,61,Math.PI);
+    for(const emp of this.vehicles.emplacements.slice(firstPost))emp.fieldPost=true;
+    if([4,5,8,12].includes(ch.id)){
+      this.vehicles.spawnVehicle({assetKey:'veh_37mm_m3',x:side*21,z:56,faction:'allied',
+        getTerrainHeight:(x,z)=>this.getTerrainHeight(x,z)});
+    }
+  }
+
   addWeaponPickupStation(weaponId, x, z) {
     const def = WEAPON_CATALOG[weaponId];
     if (!def) return;
@@ -816,6 +847,7 @@ export class WW2MapBuilder {
 
     this.interactables.push({
       type: 'weapon_pickup',
+      mesh:cloned?.object,
       weaponId,
       extraLabel: def.name,
       pos: new THREE.Vector3(x, y + 1.0, z),
@@ -824,7 +856,10 @@ export class WW2MapBuilder {
   }
 
   addAmmoResupplyCrate(x, z) {
-    this.placeProp('map_weapon_crate', x, z, 0.2);
+    const box=this.placeProp('map_weapon_crate',x,z,.2,{meta:{type:'supply',materialType:'wood'}});
+    if(!box)return;
+    const top=this.assetManager.cache.get('map_weapon_crate').dimensions.y;
+    this.placeProp('map_cartridge_box',x,z,.2,{yOffset:top,solidOverride:false});
     const y = this.getTerrainHeight(x, z);
     this.interactables.push({
       type: 'ammo_supply',
@@ -891,9 +926,8 @@ export class WW2MapBuilder {
   }
 
   updateDynamicProps(dt, player) {
-    if(this.millSails){
-      const {mesh,transform}=this.millSails;
-      transform.rotation.z+=dt*.31;
+    for(const {mesh,transform,speed} of this.rotors){
+      transform.rotation.z+=dt*speed;
       transform.updateMatrix();
       mesh.setMatrixAt(0,transform.matrix);
       mesh.instanceMatrix.needsUpdate=true;
@@ -1206,12 +1240,6 @@ export class WW2MapBuilder {
       playerSpawn.set(0, 0, 95);
       objectivePos.set(0, 0, -108);
 
-      // Display-only models on the two equipment cases.
-      for(const [side,key] of [[-1,'wpn_bazooka'],[1,'wpn_panzerfaust']]){
-        const x=side*17;
-        const h=this.assetManager.cache.get('map_weapons_pack')?.dimensions.y || .8;
-        this.placeProp(key,x,67,Math.PI/2-side*.4,{yOffset:h+.13,solidOverride:false});
-      }
       // Armory weapon showcase racks
       const allWeaponIds = Object.keys(WEAPON_CATALOG);
       allWeaponIds.forEach((wid, idx) => {
@@ -1257,7 +1285,7 @@ export class WW2MapBuilder {
       // Allied Armor & Aircraft Inspection Park
       this.vehicles.spawnVehicle({ assetKey: 'veh_m4_sherman', x: 30, z: 45, rotY: -Math.PI * 0.5, faction: 'allied', getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
       this.vehicles.spawnVehicle({ assetKey: 'veh_t34_85', x: 30, z: 30, rotY: -Math.PI * 0.5, faction: 'allied', getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
-      this.vehicles.spawnVehicle({ assetKey: 'veh_ba64', x: 30, z: 16, rotY: -Math.PI * 0.5, faction: 'allied', getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
+      this.vehicles.spawnVehicle({ assetKey: 'veh_willys_lp', x: 30, z: 16, rotY: -Math.PI * 0.5, faction: 'allied', getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
       this.vehicles.spawnVehicle({ assetKey: 'veh_willys_hd', x: 30, z: 4, rotY: -Math.PI * 0.5, faction: 'allied', getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
       this.vehicles.spawnVehicle({ assetKey: 'veh_willys_lp', x: -28, z: 44, rotY: Math.PI * 0.5, faction: 'allied', getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
       this.vehicles.spawnVehicle({ assetKey: 'veh_37mm_m3', x: -28, z: 30, rotY: Math.PI * 0.5, faction: 'allied', getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
@@ -1381,7 +1409,7 @@ export class WW2MapBuilder {
       }
 
       this.vehicles.spawnVehicle({ assetKey: 'veh_m4_sherman', x: -12, z: 98, rotY: Math.PI, faction: 'allied', combatActive: true, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
-      this.vehicles.spawnVehicle({ assetKey: 'veh_sdkfz222', x: 0, z: -64, rotY: 0.2, faction: 'axis', combatActive: true, hp: 260, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
+      this.vehicles.spawnVehicle({ assetKey: 'veh_panzer2', x: 0, z: -64, rotY: 0.2, faction: 'axis', combatActive: true, hp: 260, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
       this.vehicles.spawnVehicle({ assetKey: 'veh_flak37', x: 18, z: -88, rotY: 0, faction: 'axis', combatActive: true, hp: 220, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
 
       this.vehicles.spawnAirChoreography(ch.airEvent || 'none', ['air_curtiss_p40', 'air_p40_warhawk'], ch.mapSize);
@@ -1407,7 +1435,7 @@ export class WW2MapBuilder {
       this.vehicles.spawnVehicle({ assetKey: 'veh_panzer4', x: -18, z: -25, rotY: 0.15, faction: 'axis', combatActive: true, hp: 360, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
       this.vehicles.spawnVehicle({ assetKey: 'veh_panzer4', x: 20, z: -68, rotY: -0.2, faction: 'axis', combatActive: true, hp: 360, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
       this.vehicles.spawnVehicle({ assetKey: 'veh_panzer2', x: 14, z: 18, rotY: -0.1, faction: 'axis', combatActive: true, hp: 240, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
-      this.vehicles.spawnVehicle({ assetKey: 'veh_sdkfz222', x: -14, z: -85, rotY: 0.25, faction: 'axis', combatActive: true, hp: 220, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
+      this.vehicles.spawnVehicle({ assetKey: 'veh_panzer2', x: -14, z: -85, rotY: 0.25, faction: 'axis', combatActive: true, hp: 220, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
 
       this.placeProp('map_field_bunker', 0, -108, 0);
       for (let z = 95; z >= -75; z -= 26) {
@@ -1501,8 +1529,8 @@ export class WW2MapBuilder {
       this.placeProp('map_old_ammo_case', 2.0, -90, -0.2);
       this.placeProp('map_schilderhaus', -16, -86, 0);
 
-      this.vehicles.spawnVehicle({ assetKey: 'veh_ba64', x: -16, z: 112, rotY: Math.PI, faction: 'allied', combatActive: true, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
-      this.vehicles.spawnVehicle({ assetKey: 'veh_sdkfz222', x: 0, z: -55, rotY: 0, faction: 'axis', combatActive: true, hp: 250, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
+      this.vehicles.spawnVehicle({ assetKey: 'veh_willys_lp', x: -16, z: 112, rotY: Math.PI, faction: 'allied', combatActive: true, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
+      this.vehicles.spawnVehicle({ assetKey: 'veh_panzer2', x: 0, z: -55, rotY: 0, faction: 'axis', combatActive: true, hp: 250, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
 
       this.interactables.push({
         type: 'mission_action',
@@ -1573,7 +1601,7 @@ export class WW2MapBuilder {
       this.vehicles.spawnVehicle({ assetKey: 'veh_willys_hd', x: -12, z: 132, rotY: Math.PI, faction: 'allied', getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
       this.vehicles.spawnVehicle({ assetKey: 'veh_m1939_61k', x: 14, z: 122, rotY: Math.PI, faction: 'allied', combatActive: true, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
       this.vehicles.spawnVehicle({ assetKey: 'veh_flak37', x: 20, z: -85, rotY: 0, faction: 'axis', combatActive: true, hp: 220, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
-      this.vehicles.spawnVehicle({ assetKey: 'veh_sdkfz222', x: -16, z: -72, rotY: 0.2, faction: 'axis', combatActive: true, hp: 240, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
+      this.vehicles.spawnVehicle({ assetKey: 'veh_panzer2', x: -16, z: -72, rotY: 0.2, faction: 'axis', combatActive: true, hp: 240, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
 
       this.interactables.push({
         type: 'mission_action',
@@ -1764,7 +1792,7 @@ export class WW2MapBuilder {
       13: { UZ: '[E/F] Bunker yadrosiga soatli bomba o‘rnatish', RU: '[E/F] Заложить бомбу с таймером в ядро бункера', EN: '[E/F] Hold to Plant Timed Bunker Core Bomb', kind: 'bunker_bomb' },
     };
     const actCfg = CHAPTER_ACTION_LABELS[ch.id] || CHAPTER_ACTION_LABELS[3];
-    this.addMissionObjectiveStation(objectivePos.x, objectivePos.z, actCfg.kind, actCfg);
+    if(![3,11].includes(ch.id))this.addMissionObjectiveStation(objectivePos.x, objectivePos.z, actCfg.kind, actCfg);
 
     // Ensure every combat chapter has living persistent burning fire pits / wreckage smoke plumes
     if (ch.id > 1 && this.fireColumns.length < 4) {
@@ -1973,7 +2001,7 @@ export class WW2MapBuilder {
       geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
       geo.computeVertexNormals();
       entry.batchGeometry=geo;
-      if(/bunker_main|pillbox_mg|watchtower_wood|ruined_house_eu|train_station_eu|aid_tent|signal_post|water_tower/.test(assetKey)){
+      if(entry.spec.chapter || /bunker_main|pillbox_mg|watchtower_wood|ruined_house_eu|train_station_eu|aid_tent|signal_post|water_tower/.test(assetKey)){
         entry.parts=architecturalParts(vertices);
       }
     }
@@ -1991,8 +2019,8 @@ export class WW2MapBuilder {
       im.setMatrixAt(i,dummy.matrix);
     });
     this.mapGroup.add(im);
-    if(assetKey==='kit_mill_sails'){
-      this.millSails={mesh:im,transform:dummy};
+    if(assetKey==='kit_mill_sails'||assetKey==='kit_waterwheel'){
+      this.rotors.push({mesh:im,transform:dummy,speed:assetKey==='kit_waterwheel'?-.55:.31});
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       im.frustumCulled=false;
     }
@@ -2082,41 +2110,19 @@ export class WW2MapBuilder {
     const pineCount = (isForest ? 250 : isCity || isDock ? 186 : 226)
       - (this.kitBatches.get('kit_pine_tree_ww2')?.length || 0);
     const pineList = [];
-    const snags=[],trucks=[],posts=[],houses=[],forts=[],towers=[],stations=[];
-    const reserved=(x,z)=>onRoad(x,z-half,6) ||
-      [[-78,336,10,20],[-104,222,10,12],[79,330,15,20],[-70,96,20,20],
-       [98,209,13,14],[73,91,14,13],[-102,206,16,10]].some(([cx,d,w,h])=>
-         Math.abs(x-cx)<w && Math.abs(z-half-d)<h);
+    const snags=[];
+    const [,siteX,siteZ,,radius]=landmarks[ch.id];
+    const nearSite=(x,z)=>Math.hypot(x-siteX,z-half-siteZ)<radius+4;
+    const reserved=nearSite;
     const at=(list,x,z,rotY=0,scale=1,sink=.06)=>{
       list.push({x,z,y:this.getTerrainHeight(x,z)-sink,rotY,scale});
     };
-    // Frame both checkpoint approaches, leaving the road and the left channel clear.
-    for(let i=0;i<106;i++){
-      const side=i%2?1:-1, z=half+8+rand()*403;
-      let x=side*(46+rand()*(half-60));
-      if(reserved(x,z))x=side*(half-12-rand()*16);
-      at(pineList,x,z,rand()*6.28,1+rand()*.86,.19);
-      if(i%3===0)at(snags,side*(36+rand()*11),z,rand()*6.28,1.15);
+    for(let i=0;i<42;i++){
+      const x=(i%2?1:-1)*(36+rand()*(half-48)),z=half+rand()*46;
+      if(nearSite(x,z)||Math.abs(x-siteX)<10)continue;
+      at(i%3?pineList:snags,x,z,rand()*6.28,1+rand()*.7,.16);
     }
-    for(const line of [half+245,half+80]){
-      at(forts,29,line+30,Math.PI);
-      const sl=createBunkerSearchlightRig(26.8,this.getTerrainHeight(29,line+30)+5.2,line+31.6);
-      this.mapGroup.add(sl.rig);
-      this.searchlights.push(sl);
-      at(posts,-37,line+11,Math.PI);
-      at(towers,-16,line+37,Math.PI);
-      if([7,10].includes(ch.id))at(stations,-45,line+65,Math.PI);
-      else if([3,4,9,11,12,13].includes(ch.id))at(houses,-39,line+63,Math.PI);
-      for(const side of [-1,1]){
-        const z=line+(side<0?96:123), x=side*10;
-        at(trucks,x,z,side*.32);
-        this.fireColumns.push(new THREE.Vector3(x,this.getTerrainHeight(x,z)+1.2,z));
-      }
-    }
-    for(const [key,list] of Object.entries({bunker_main:forts,pillbox_mg:posts,watchtower_wood:towers,
-      ruined_house_eu:houses,train_station_eu:stations,ruined_truck_40s:trucks,dead_tree_war:snags})){
-      this.placeInstancedKit('kit_'+key,list);
-    }
+    this.placeInstancedKit('kit_dead_tree_war',snags);
     for (let i = 0; i < pineCount * 2 && pineList.length < pineCount; i++) {
       const onRim = i < pineCount * 0.65;
       let tx, tz;
@@ -2158,14 +2164,6 @@ export class WW2MapBuilder {
       const ry = this.getTerrainHeight(rx, rz);
       if (ry < -0.9) continue;
       rockList.push({ x: rx, y: ry - 0.14, z: rz, rotY: rand() * Math.PI * 2, scale: 0.75 + rand() * 0.85 });
-    }
-    for(let z=half+15;z<half+410;z+=21){
-      for(const side of [-1,1]){
-        for(let x=44+rand()*12;x<half-12;x+=23){
-          const rz=z+rand()*5,angle=rand()*6,scale=1+rand()*.48;
-          if(!reserved(side*x,rz))at(rockList,side*x,rz,angle,scale,.27);
-        }
-      }
     }
     for(let z=-half+18;z<half;z+=23){
       for(const side of [-1,1]) for(let dx=54;dx<half-12;dx+=23){
@@ -2231,38 +2229,11 @@ export class WW2MapBuilder {
       }
     }
 
-    for(let z=half+8;z<half+410;z+=8){
-      if([half+245,half+80].some(line=>Math.abs(z-line)<11))continue;
-      const x=-24+3*Math.sin(z*.08);
-      at(trenchList,x,z,Math.PI/2+Math.atan(.24*Math.cos(z*.08)),1,.09);
-    }
-    for(let z=half+398;z>115;z-=20){
-      if([half+245,half+80,120].some(line=>Math.abs(z-line)<7))continue;
-      for(const side of [-1,1]){
-        const x=side*(8+rand()*5);
-        at(sandbagList,x,z,side*.12);
-        at(crateList,x+side*1.2,z+1);
-        if(rand()<.58)at(barrelList,x-side*1.5,z+1);
-        at(hedgeList,side*7,z-8,rand()*3);
-        at(wireList,side*11,z-8);
-        if(side===1 && ![half+275,half+110].some(a=>Math.abs(a-z)<9))at(sandbagList,29,z);
-      }
-    }
-    // Radio outposts share the same anchors as the sector objective markers.
-    for(const [stage,offset] of [324,163,23].entries()){
-      const side=(stage+ch.id)%2 ? -1 : 1;
-      const x=13*side,z=half+offset;
-      at(sandbagList,x,z-3);
-      at(sandbagList,x+side*3,z,Math.PI/2);
-      at(crateList,x+side*2,z+2);
-      this.placeProp('map_handheld_radio',x+side*2,z+2,0,{yOffset:.47,solidOverride:false});
-      this.addAmmoResupplyCrate(x-side*3,z+3);
-    }
     // Small abandoned supply areas break up the long open flanks.
-    for(let z=-half+26;z<half+400;z+=35){
+    for(let z=-half+26;z<half+44;z+=35){
       for(const side of [-1,1]){
         const x=side*(51+rand()*(half-80));
-        if(!isClearZone(x,z) || this.getTerrainHeight(x,z)<-.8 || reserved(x,z))continue;
+        if(!isClearZone(x,z) || this.getTerrainHeight(x,z)<-.8 || Math.abs(x-siteX)<9 && z>half || reserved(x,z))continue;
         at(sandbagList,x,z,0);
         at(crateList,x+1,z+1);
         at(crateList,x-.5,z+1,.16);

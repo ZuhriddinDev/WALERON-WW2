@@ -7,11 +7,11 @@ import {BattleDirector} from './battleDirector.js';
 
 import * as THREE from 'three';
 import {rearTarget,attachCharge} from './combatDetails.js';
-import {FrontSectors} from './frontSectors.js';
+import {FrontSectors} from './openFront.js';
 import { FieldEffects } from './fieldEffects.js';
 import { WasmPhysicsEngine } from './wasmEngine.js';
 import { AssetManager } from './assetManager.js';
-import { WW2_KIT_KEYS } from './assetManifest.js';
+import { WW2_KIT_KEYS, CHAPTER_MODELS } from './assetManifest.js';
 import { I18nManager } from './i18n.js';
 import { WW2AudioEngine } from './audio.js';
 import { CAMPAIGN_CHAPTERS } from './campaign13.js';
@@ -224,6 +224,8 @@ class WaleronWW2Game {
       onExplosion: (pos, rad, dmg, src) => this.triggerExplosion(pos, rad, dmg, src),
       onFlameDamage: (origin, dir, dist, dmg, owner) => this.soldiers.applyFlameConeDamage(origin, dir, dist, dmg, owner),
     });
+    this.weapons.onLaunch=(pos,dir)=>this.vehicles.spawnArtilleryShell(pos,dir,90,8,220,'player_shell');
+
 
     this.mapBuilder = new WW2MapBuilder({
       scene: this.scene,
@@ -360,10 +362,11 @@ class WaleronWW2Game {
 
     try {
       const assets = [...new Set([
-        ...ch.assets, 'air_spitfire','map_opel_blitz','veh_sdkfz222','map_freya_radar','map_handheld_radio', 'map_weapon_crate', ch.id%2?'veh_willys_lp':'veh_ba64',
-        ...(ch.id === 1 ? [...Object.values(WEAPON_CATALOG).map(w=>w.assetKey),'wpn_bazooka','wpn_panzerfaust']
-          : [ch.primaryWeapon,ch.secondaryWeapon,...(ch.extraPrimaries || [])].map(id=>WEAPON_CATALOG[id]?.assetKey)),
-        ...WW2_KIT_KEYS,
+        ...ch.assets, 'air_spitfire','map_opel_blitz','veh_panzer2','map_freya_radar','map_handheld_radio', 'map_weapon_crate', 'veh_willys_lp',
+        'wpn_f1_grenade','wpn_m24_grenade','wpn_mk2_grenade','wpn_stielhandgranate','map_cartridge_box',
+        'map_oerlikon_20mm','map_120mm_gun_m1','map_6pounder_at','map_flak37','veh_37mm_m3',
+        ...Object.values(WEAPON_CATALOG).map(w=>w.assetKey),
+        ...WW2_KIT_KEYS, ...CHAPTER_MODELS[ch.id],
         'map_jerrycan', 'map_old_ammo_case', 'veh_m4_sherman', 'map_m1919_browning',
       ])];
       await this.assetManager.loadBatch(assets, (pct) => {
@@ -400,19 +403,18 @@ class WaleronWW2Game {
       this.weapons.equipLoadout(
         ch.primaryWeapon,
         ch.secondaryWeapon,
-        ch.extraPrimaries || [],
         ch.id === 1 ? 5 : 3,
         ch.id === 1 ? 4 : 2
       );
 
       this.mission.waypoint.copy(spawnInfo.objectivePos);
       this.soldiers.cover = this.mapBuilder.cover;
-      this.front = new FrontSectors(this, spawnInfo.playerSpawn, spawnInfo.objectivePos);
       this.mission.poligonTargetsHit = 0;
       this.mission.objectiveActionDone = false;
       this.mission.bunkerStage = 'BREACH';
       this.mission.bunkerTimer = null;
       this.mission.c4BeepAccum = 0;
+      this.front = new FrontSectors(this, spawnInfo.objectivePos);
 
       this.hud.updateCountdown(null);
       this.hud.setGrenadeWarning(false);
@@ -461,7 +463,7 @@ class WaleronWW2Game {
       const rem = this.soldiers.getAliveEnemyCount() + (ch.requireEnemyVehiclesDestroyed ? this.vehicles.getActiveEnemyVehicles().length : 0);
       if (rem > 0) obj = `${this.i18n.pick(ch.objectiveText)} [${rem}]`;
     }
-    this.hud.updateMissionHeader(header, this.front?.locked ? this.front.label + " / " + this.soldiers.getAliveEnemyCount() : obj);
+    this.hud.updateMissionHeader(header, this.front && ch.id!==1 && this.mission.bunkerStage!=='ESCAPE' ? this.front.label : obj);
   }
 
   _bindInputEvents() {
@@ -552,15 +554,10 @@ class WaleronWW2Game {
         if(code==='Space'&&!e.repeat)this.director.endShot();
         return;
       }
-      if(code==='KeyM'&&!e.repeat && this.front.stage!==2){
+      if(code==='KeyM'&&!e.repeat){
         this.weapons.isFiringHeld=false;
         this.front.map.hidden=!this.front.map.hidden;
         this.front.draw();
-        return;
-      }
-      if(!this.front.map.hidden&&/^Digit[1-7]$/.test(code)){
-        this.front.select(Number(code.slice(-1))-1,true);
-        this.front.map.hidden=true;
         return;
       }
       if (code === 'KeyI' && !e.repeat && !this.player.dead && this.controlMode === 'FOOT') {
@@ -602,7 +599,7 @@ class WaleronWW2Game {
 
       if (code === 'Digit1') this.weapons.switchSlot(1);
       else if (code === 'Digit2') this.weapons.switchSlot(2);
-      else if (code === 'KeyQ') this.weapons.cycleActiveArsenal();
+      else if (code === 'KeyQ' && !e.repeat) this.weapons.switchSlot(3-this.weapons.activeSlot);
       else if (code === 'KeyR') this.weapons.startReload();
       else if (code === 'KeyG') this.weapons.throwGrenade('frag');
       else if (code === 'KeyT') this.weapons.throwGrenade('smoke');
@@ -656,7 +653,7 @@ class WaleronWW2Game {
     const camZ = this.player.pos.z;
 
     for (const item of this.mapBuilder.interactables) {
-      if (item.used) continue;
+      if (item.used || (this.front?.locked && ['mission_action','plant_bunker_bomb'].includes(item.type))) continue;
       const d = this.player.pos.distanceTo(item.pos);
       if (d <= item.radius && d < bestD) {
         if (item.requireLook) {
@@ -672,7 +669,7 @@ class WaleronWW2Game {
 
   _executeMissionInteractable(item) {
     if (this.front?.locked) {
-      this.hud.showRadio('HQ',this.front.label+' / '+this.soldiers.getAliveEnemyCount(),3);
+      this.hud.showRadio('HQ',this.front.label,3);
       return;
     }
     if (item.type === 'mission_action') {
@@ -702,12 +699,12 @@ class WaleronWW2Game {
       }
       item.used = true;
       this.mission.objectiveActionDone = true;
-      if (item.actionKind === 'sabotage') {
+      if (item.actionKind === 'sabotage' && ![7,9].includes(this.currentChapter.id)) {
         this.triggerExplosion(item.pos.clone(), 12.0, 240, 'sabotage');
       } else {
         this.audio.playRadioBeep();
       }
-      this._completeChapter();
+      this.front.advance();
       return;
     }
 
@@ -774,7 +771,10 @@ class WaleronWW2Game {
         return;
       }
       if (item.type === 'weapon_pickup') {
+        if(this.weapons.getActiveWeapon()?.id===item.weaponId)return;
         this.weapons.pickupWeapon(item.weaponId);
+        item.used=true;
+        if(item.mesh)item.mesh.visible=false;
         return;
       }
       if (item.type === 'dropped_loot') {
@@ -802,7 +802,9 @@ class WaleronWW2Game {
       if (nearVeh.kind === 'vehicle') {
         this.controlMode = 'VEHICLE';
         this.activeVehicle = nearVeh.ref;
+        this.activeVehicle.lastHud=null;
         this.activeVehicle.playerOccupied = true;
+        this.activeVehicle.faction='allied';
         this.player.yaw = nearVeh.ref.mesh.rotation.y;
         this.player.pitch = -0.06;
         this.weapons.setVisible(false);
@@ -814,7 +816,10 @@ class WaleronWW2Game {
           nearVeh.kind === 'emplacement'
             ? nearVeh.ref
             : { pos: nearVeh.ref.mesh.position, mesh: nearVeh.ref.mesh, mountType: nearVeh.ref.mountable || 'artillery', fireCd: 0 };
-        this.activeEmplacement.playerMounted = true;
+        const post=this.activeEmplacement;
+        if(post.operator)post.operator.mannedEmplacement=null;
+        post.operator=null;
+        post.playerMounted=true;
         this.weapons.setVisible(false);
         this.hud.setVehicleModeBanner('gun');
         this.audio.playBoltCycle();
@@ -858,7 +863,10 @@ class WaleronWW2Game {
     this.vfx.spawnExplosion(center, radius);
 
     this.soldiers.applyExplosionDamage(center, radius, maxDamage, source);
-    for (const v of this.vehicles.getActiveEnemyVehicles()) {
+    for (const v of this.vehicles.vehicles) {
+      if(v.destroyed)continue;
+      if(source==='player_shell'&&v.faction==='allied')continue;
+      if(source==='enemy_shell'&&v.faction==='axis')continue;
       const vd = v.mesh.position.distanceTo(center);
       if (vd <= radius * 1.15) {
         this.vehicles.damageVehicle(v, maxDamage * 1.15 * (1 - vd / (radius * 1.25)));
@@ -889,6 +897,11 @@ class WaleronWW2Game {
 
   _damagePlayer(amount, origin) {
     if (this.player.dead || this.player.invulnTimer > 0 || this.state !== 'PLAYING') return;
+    if(this.controlMode==='VEHICLE'&&this.activeVehicle&&!this.activeVehicle.destroyed){
+      this.vehicles.damageVehicle(this.activeVehicle,amount*.32);
+      this.player.shake=Math.max(this.player.shake,.06);
+      return;
+    }
     const mult = this.controlMode === 'VEHICLE' ? 0.22 : 1.0;
     if (origin) this.field.hit = {pos:origin.clone(), time:this.field.clock};
     this.player.hp = Math.max(0, this.player.hp - amount * mult);
@@ -1287,8 +1300,15 @@ class WaleronWW2Game {
     }
 
     // MODE A: DRIVING WWII TANK OR JEEP (Battlefield Commander Chase Camera + RMB Gunner Optics Zoom!)
+    if(this.activeEmplacement?.vehicle?.destroyed)this._tryInteract();
     if (this.controlMode === 'VEHICLE' && this.activeVehicle?.destroyed) this._tryInteract();
     if (this.controlMode === 'VEHICLE' && this.activeVehicle) {
+      const hull=this.activeVehicle;
+      const pct=Math.ceil(hull.hp/hull.maxHp*100);
+      if(hull.lastHud!==pct){
+        this.hud.elVehBar.textContent=this.i18n.t('vehicleBarText')+'   |   '+this.i18n.pick({UZ:'ZIRH',EN:'HULL',RU:'HP'})+' '+pct+'%';
+        hull.lastHud=pct;
+      }
       const hullYaw = this.activeVehicle.mesh.rotation.y;
       this.vehicles.drivePlayerVehicle(
         this.activeVehicle,

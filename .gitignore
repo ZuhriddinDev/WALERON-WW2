@@ -15,3 +15,5 @@ Thumbs.db
 /zirhli texnika/ww2_flak_truck_based_on_opel_free.glb
 /qurollar/ww2_german_panzerfaust.glb
 /qurollar/ww2_us_bazooka.glb
+
+__pycache__/

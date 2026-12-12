@@ -1,0 +1,156 @@
+[
+  {
+    "file": "parade_gate.glb",
+    "triangles": 396,
+    "solid": true,
+    "size": [
+      12.02,
+      5.88,
+      3.01
+    ],
+    "chapter": 1
+  },
+  {
+    "file": "timber_shelter.glb",
+    "triangles": 540,
+    "solid": true,
+    "size": [
+      7.551,
+      3.767,
+      6.0
+    ],
+    "chapter": 2
+  },
+  {
+    "file": "old_clock.glb",
+    "triangles": 620,
+    "solid": true,
+    "size": [
+      6.152,
+      17.6,
+      6.152
+    ],
+    "chapter": 3
+  },
+  {
+    "file": "river_mill.glb",
+    "triangles": 156,
+    "solid": true,
+    "size": [
+      8.291,
+      7.403,
+      6.0
+    ],
+    "chapter": 4
+  },
+  {
+    "file": "waterwheel.glb",
+    "triangles": 612,
+    "solid": false,
+    "size": [
+      4.91,
+      4.91,
+      1.84
+    ],
+    "chapter": 4
+  },
+  {
+    "file": "service_gantry.glb",
+    "triangles": 312,
+    "solid": true,
+    "size": [
+      10.075,
+      6.387,
+      4.88
+    ],
+    "chapter": 5
+  },
+  {
+    "file": "forest_lodge.glb",
+    "triangles": 1536,
+    "solid": true,
+    "size": [
+      8.391,
+      7.068,
+      6.5
+    ],
+    "chapter": 6
+  },
+  {
+    "file": "steam_engine.glb",
+    "triangles": 1424,
+    "solid": true,
+    "size": [
+      3.56,
+      5.265,
+      11.41
+    ],
+    "chapter": 7
+  },
+  {
+    "file": "ridge_beacon.glb",
+    "triangles": 484,
+    "solid": true,
+    "size": [
+      5.509,
+      18.06,
+      5.509
+    ],
+    "chapter": 8
+  },
+  {
+    "file": "control_tower.glb",
+    "triangles": 992,
+    "solid": true,
+    "size": [
+      8.0,
+      14.156,
+      8.02
+    ],
+    "chapter": 9
+  },
+  {
+    "file": "dock_crane.glb",
+    "triangles": 516,
+    "solid": true,
+    "size": [
+      14.85,
+      14.756,
+      6.0
+    ],
+    "chapter": 10
+  },
+  {
+    "file": "snow_chapel.glb",
+    "triangles": 240,
+    "solid": true,
+    "size": [
+      7.753,
+      14.5,
+      10.38
+    ],
+    "chapter": 11
+  },
+  {
+    "file": "brick_arch.glb",
+    "triangles": 348,
+    "solid": true,
+    "size": [
+      10.94,
+      10.75,
+      4.6
+    ],
+    "chapter": 12
+  },
+  {
+    "file": "vent_plant.glb",
+    "triangles": 528,
+    "solid": true,
+    "size": [
+      10.0,
+      6.665,
+      7.0
+    ],
+    "chapter": 13
+  }
+]

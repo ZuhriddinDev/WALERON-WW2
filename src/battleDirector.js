@@ -59,7 +59,7 @@ export class BattleDirector {
     this.bars.textContent='CH. '+String(g.currentChapter.id).padStart(2,'0')+'    /    '+g.i18n.pick(g.currentChapter.title)+'    ·    SPACE';
     g.hud.elHud.append(this.bars);
     if(kind==='arrival'){
-      g.hud.showRadio('KOMANDIR',g.i18n.pick(g.currentChapter.radioIntro),7);
+      g.hud.showRadio('KOMANDIR',g.front.stage ? g.front.label : g.i18n.pick(g.currentChapter.radioIntro),7);
       this.event('flight');
     }
   }

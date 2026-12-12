@@ -106,6 +106,7 @@ export class VehicleAndAirManager {
       if (!turret && /turret|tower|gun_mount/i.test(child.name) && !/ring|base|hatch/i.test(child.name)) turret = child;
     });
 
+    if(cloned.spec.drivable && !isJeep)hp=Math.max(720,hp);
     const veh = {
       assetKey,
       mesh,
@@ -153,14 +154,20 @@ export class VehicleAndAirManager {
     );
 
     groundShadow(mesh,cloned.dimensions.x*0.95,cloned.dimensions.z*0.83);
+    if(veh.mountable&&!veh.drivable){
+      this.registerEmplacement({assetKey,mesh,x,y,z,mountType:veh.mountable,colliderIndex:veh.colliderIndex});
+      veh.post=this.emplacements.at(-1);
+      veh.post.vehicle=veh;
+    }
     this.vehicles.push(veh);
     return veh;
   }
 
-  registerEmplacement({ assetKey, mesh, x, y, z, mountType = 'mg' }) {
+  registerEmplacement({ assetKey, mesh, x, y, z, mountType = 'mg', colliderIndex=-1 }) {
     this.emplacements.push({
       assetKey,
       mesh,
+      colliderIndex,
       basePos: new THREE.Vector3(x, y, z),
       pos: new THREE.Vector3(x, y, z),
       mountType,
@@ -176,7 +183,7 @@ export class VehicleAndAirManager {
     let bestD = 5.4;
 
     for (const v of this.vehicles) {
-      if (v.destroyed) continue;
+      if (v.destroyed || v.post || v.faction==='axis'&&v.driver) continue;
       const d = v.mesh.position.distanceTo(playerPos);
       if (d < bestD && (v.drivable || v.mountable)) {
         bestD = d;
@@ -185,6 +192,7 @@ export class VehicleAndAirManager {
     }
 
     for (const emp of this.emplacements) {
+      if(emp.vehicle?.destroyed||emp.operator?.faction==='axis'&&!emp.operator.dead)continue;
       const d = emp.pos.distanceTo(playerPos);
       if (d < bestD) {
         bestD = d;
@@ -328,7 +336,7 @@ export class VehicleAndAirManager {
 
     const accel = veh.isJeep ? 14.5 : 7.8;
     const brakeDecel = veh.isJeep ? 26.0 : 18.0;
-    const maxSpd = veh.isJeep ? 18.5 : 11.8;
+    const maxSpd = (veh.isJeep ? 18.5 : 11.8)*this.mobility(veh);
     const maxRev = veh.isJeep ? 8.5 : 6.2;
     const maxTurn = veh.isJeep ? 2.05 : 1.38;
 
@@ -399,7 +407,7 @@ export class VehicleAndAirManager {
         veh.playerFireCd = 1.85;
         veh.recoilPitch = -0.075; // Heavy cannon hull recoil rock!
         this.audio.playTankCannon(0);
-        this.spawnArtilleryShell(muzzle.addScaledVector(dir, 3.2), dir, 98, 12.5, 280, 'player_shell');
+        this.spawnArtilleryShell(muzzle.addScaledVector(dir, 3.2), dir, 98, 12.5, 280, 'player_shell',veh.colliderIndex);
       }
     }
   }
@@ -456,12 +464,12 @@ export class VehicleAndAirManager {
         const arcDir = dir.clone();
         arcDir.y += 0.14;
         arcDir.normalize();
-        this.spawnArtilleryShell(muzzle.clone().addScaledVector(dir, 3.0), arcDir, 94, 14.5, 340, 'player_shell');
+        this.spawnArtilleryShell(muzzle.clone().addScaledVector(dir, 3.0), arcDir, 94, 14.5, 340, 'player_shell',emp.colliderIndex);
       }
     }
   }
 
-  spawnArtilleryShell(origin, dir, speed = 95, radius = 12, damage = 240, source = 'shell') {
+  spawnArtilleryShell(origin, dir, speed = 95, radius = 12, damage = 240, source = 'shell', ignore=-1) {
     let slot = null;
     for (let i = 0; i < this._shellPool.length; i++) {
       if (!this._shellPool[i].active) { slot = this._shellPool[i]; break; }
@@ -470,7 +478,7 @@ export class VehicleAndAirManager {
     slot.active = true;
     slot.mesh.position.copy(origin);
     slot.mesh.visible = true;
-    this.shells.push({ slot, mesh: slot.mesh, vel: dir.clone().multiplyScalar(speed), radius, damage, source, life: 5.5 });
+    this.shells.push({ slot, mesh: slot.mesh, vel: dir.clone().multiplyScalar(speed), radius, damage, source, ignore, life: 5.5 });
   }
 
   spawnShip({ assetKey, x, y = -0.4, z, rotY = 0 }) {
@@ -560,9 +568,20 @@ export class VehicleAndAirManager {
     });
   }
 
-  damageVehicle(veh, amount) {
-    if (!veh || veh.destroyed || veh.faction === 'allied') return false;
-    veh.hp -= amount;
+  mobility(v){
+    const ratio=v.hp/v.maxHp;
+    return ratio < .25 ? .52 : ratio < .55 ? .78 : 1;
+  }
+
+  damageVehicle(veh, amount, cause='impact') {
+    if(!veh||veh.destroyed||!(amount>0))return false;
+    // Ordinary hits cannot remove more than one third of a tracked vehicle's hull.
+    if(veh.drivable&&!veh.isJeep&&cause!=='charge')amount=Math.min(amount,veh.maxHp/3);
+    veh.hp=Math.max(0,veh.hp-amount);
+    if(veh.post&&veh.hp===0){
+      if(veh.post.operator)veh.post.operator.mannedEmplacement=null;
+      veh.post.operator=null;
+    }
     if (veh.hp <= 0) {
       veh.destroyed = true;
       veh.combatActive = false;
@@ -600,7 +619,7 @@ export class VehicleAndAirManager {
       v.charge.remaining-=dt;
       if(v.destroyed || v.charge.remaining<=0){
         v.mesh.remove(v.charge.mesh);v.charge=null;
-        if(!v.destroyed)this.damageVehicle(v,v.hp);
+        if(!v.destroyed)this.damageVehicle(v,v.hp,'charge');
       }
     }
     // 1. Update Pooled Arcing Tank & Artillery Explosive Shells
@@ -612,7 +631,7 @@ export class VehicleAndAirManager {
       const dir = this._tmpDir.copy(sh.vel).normalize();
       const hit = this.wasm.raycastWorld(
         sh.mesh.position.x, sh.mesh.position.y, sh.mesh.position.z,
-        dir.x, dir.y, dir.z, step + 0.4
+        dir.x, dir.y, dir.z, step + 0.4, sh.life>5.3?sh.ignore:-1
       );
       sh.mesh.position.addScaledVector(sh.vel, dt);
       const groundY = getTerrainHeight ? getTerrainHeight(sh.mesh.position.x, sh.mesh.position.z) : 0;
@@ -658,7 +677,11 @@ export class VehicleAndAirManager {
         continue;
       }
 
-      if (!v.combatActive) continue;
+      if(v.hp<v.maxHp*.55&&v.mesh.visible&&Math.random()<dt*3){
+        const p=v.mesh.position;
+        this.wasm.spawnFxParticle(p.x,p.y+1.8,p.z,0,1.6,0,1.7,.45,2);
+      }
+      if (!v.combatActive||v.post) continue;
       if (v.escort && !v.driver) {
         v.speed=0;
         continue;
@@ -694,7 +717,7 @@ export class VehicleAndAirManager {
           const oldYaw = v.mesh.rotation.y;
           v.mesh.rotation.y += v.turnVel * dt;
 
-          const cruiseSpd = v.isJeep ? 5.6 : 3.4;
+          const cruiseSpd = (v.isJeep ? 5.6 : 3.4)*this.mobility(v);
           const targetSpd = v.blockedTime > 0.45 ? -1.4 : cruiseSpd * Math.max(0.15, Math.cos(diff));
           v.speed = THREE.MathUtils.lerp(v.speed, targetSpd, Math.min(1, dt * 3.2));
           const prevX = v.mesh.position.x;
@@ -722,6 +745,11 @@ export class VehicleAndAirManager {
         if (d < bestDist) { bestDist = d; targetPos = s.position; }
       }
 
+      for(const other of this.vehicles){
+        if(other.destroyed||other===v||!other.drivable||other.faction===v.faction||!other.combatActive)continue;
+        const d=v.mesh.position.distanceTo(other.mesh.position);
+        if(d<bestDist){bestDist=d;targetPos=other.mesh.position;}
+      }
       if (targetPos && bestDist < 160) {
         const muzzle = v.mesh.position.clone().add(new THREE.Vector3(0, 2.0, 0));
         const toTarget = targetPos.clone().add(new THREE.Vector3(0, 1.0, 0)).sub(muzzle).normalize();
@@ -738,7 +766,7 @@ export class VehicleAndAirManager {
           shotDir.y += 0.06;
           shotDir.z += (Math.random() - 0.5) * 0.09;
           shotDir.normalize();
-          this.spawnArtilleryShell(muzzle.clone().addScaledVector(shotDir, 3.2), shotDir, 82, 8.5, 95, v.faction === 'allied' ? 'player_shell' : 'enemy_shell');
+          this.spawnArtilleryShell(muzzle.clone().addScaledVector(shotDir, 3.2), shotDir, 82, 8.5, 95, v.faction === 'allied' ? 'player_shell' : 'enemy_shell',v.colliderIndex);
         }
 
         // Coaxial MG suppressive burst

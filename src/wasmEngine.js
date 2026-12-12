@@ -177,8 +177,16 @@ export class WasmPhysicsEngine {
     return false;
   }
 
-  raycastWorld(ox, oy, oz, dx, dy, dz, maxDist = 350) {
+  raycastWorld(ox, oy, oz, dx, dy, dz, maxDist = 350, ignore = -1) {
     if (!this.ready || this.colliderCount === 0) return null;
+    // A mounted actor can start inside its own mesh. Keep all other colliders active.
+    if(ignore>=0&&ignore<this.colliderCount){
+      const offset=AABB_F32+ignore*AABB_STRIDE+6;
+      const saved=this.f32[offset];
+      this.f32[offset]=0;
+      try{return this.raycastWorld(ox,oy,oz,dx,dy,dz,maxDist);}
+      finally{this.f32[offset]=saved;}
+    }
     const idx = this.exports.raycastAABBs(ox, oy, oz, dx, dy, dz, maxDist, this.colliderCount);
     if (idx < 0) return null;
     const dist = this.f32[OUT_F32 + 4];

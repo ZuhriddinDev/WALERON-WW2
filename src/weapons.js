@@ -6,7 +6,17 @@
 import * as THREE from 'three';
 import {heatShot,heatTick,decorateWeapon,makeHeatGlow} from './combatDetails.js';
 
+// Shared arcade projectile class. Values are game balance units.
+const heavyPickup=(id,name)=>({
+  id,name,assetKey:'wpn_'+id,weaponClass:'launcher',auto:false,
+  rpm:30,magSize:1,reserveMax:3,reloadTime:2.4,
+  recoilPitch:.055,recoilYaw:.01,recoilKick:.085,hipSpread:.015,adsSpread:.004,adsFov:56,
+  vmOffset:[.24,-.21,-.57],adsOffset:[.03,-.15,-.46],
+});
+
 export const WEAPON_CATALOG = {
+  bazooka:heavyPickup('bazooka','BAZOOKA'),
+  panzerfaust:heavyPickup('panzerfaust','PANZERFAUST'),
   // ==================== ALLIED FACTION WEAPONS ====================
   mosin: {
     id: 'mosin', name: 'MOSIN-NAGANT M91/30', faction: 'allied', assetKey: 'wpn_mosin', weaponClass: 'rifle',
@@ -151,8 +161,6 @@ export class WeaponSystem {
     this.onFlameDamage = onFlameDamage;
 
     this.activeSlot = 1;
-    this.unlockedArsenal = ['ppsh41', 'mosin', 'bren'];
-    this.arsenalCursor = 0;
 
     this.slot1State = null;
     this.slot2State = null;
@@ -389,12 +397,10 @@ export class WeaponSystem {
     return { ...def, mag: def.magSize, reserve: def.reserveMax };
   }
 
-  equipLoadout(slot1Id = 'ppsh41', slot2Id = 'mauser_c96', extraArsenal = [], frags = 3, smokes = 2) {
+  equipLoadout(slot1Id = 'ppsh41', slot2Id = 'mauser_c96', frags = 3, smokes = 2) {
     this.pressTime=0;
     this.semiLatch = this.isFiringHeld = this.isAds = false;
     this.fireCooldown = this.adsFactor = this.recoilTilt = this.dynamicSpread = 0;
-    this.unlockedArsenal = [...new Set([slot1Id, slot2Id, ...extraArsenal, "mg42"])];
-    this.arsenalCursor = 0;
     this.slot1State = this._makeWeaponState(slot1Id);
     this.slot2State = this._makeWeaponState(slot2Id);
     this.fragCount = frags;
@@ -408,7 +414,6 @@ export class WeaponSystem {
   pickupWeapon(weaponId) {
     const def = WEAPON_CATALOG[weaponId];
     if (!def) return;
-    if (!this.unlockedArsenal.includes(weaponId)) this.unlockedArsenal.push(weaponId);
     const newState = this._makeWeaponState(weaponId);
     if (this.activeSlot === 1) this.slot1State = newState;
     else this.slot2State = newState;
@@ -416,12 +421,6 @@ export class WeaponSystem {
     this.reloadTimer = 0;
     this.audio.playBoltCycle();
     this._rebuildViewmodel();
-  }
-
-  cycleActiveArsenal() {
-    if (this.unlockedArsenal.length <= 1) return;
-    this.arsenalCursor = (this.arsenalCursor + 1) % this.unlockedArsenal.length;
-    this.pickupWeapon(this.unlockedArsenal[this.arsenalCursor]);
   }
 
   resupplyAll() {
@@ -543,7 +542,7 @@ export class WeaponSystem {
   }
 
   spawnAiGrenade(origin, targetPos, kind = 'frag', owner = 'enemy') {
-    const assetKey = owner === 'enemy' ? 'wpn_stielhandgranate' : 'wpn_f1_grenade';
+    const assetKey = owner === 'enemy' ? 'wpn_stielhandgranate' : 'wpn_mk2_grenade';
     const cloned = this.assetManager.cloneAsset(assetKey);
     const mesh = cloned
       ? cloned.object
@@ -636,7 +635,7 @@ export class WeaponSystem {
       return true;
     }
 
-    this.audio.playGunshot(wpn.weaponClass, 0);
+    if(wpn.weaponClass!=='launcher')this.audio.playGunshot(wpn.weaponClass, 0);
     if (wpn.boltAction) this.audio.playBoltCycle();
     if (wpn.isGarand && wpn.mag === 0) this.audio.playGarandPing();
 
@@ -667,6 +666,11 @@ export class WeaponSystem {
     forward.z += (Math.random() - 0.5) * spread;
     forward.normalize();
 
+    if(wpn.weaponClass==='launcher'){
+      this.audio.playTankCannon(0);
+      this.onLaunch(origin.clone().addScaledVector(forward,.65),forward);
+      return true;
+    }
     this.wasm.spawnProjectile({
       x: origin.x + forward.x * 0.35,
       y: origin.y + forward.y * 0.35,

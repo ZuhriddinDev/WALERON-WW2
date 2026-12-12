@@ -105,8 +105,6 @@ export const ASSET_MANIFEST = {
   // ===================== 6. ZIRHLI TEXNIKA (17 WWII Tanks, APCs, Jeeps & AA Guns) =====================
   veh_37mm_m3: { path: 'zirhli texnika/37mm_m3.glb', category: 'vehicle', faction: 'allied', targetSpan: 4.4, solid: true, mountable: 'artillery', materialType: 'metal' },
   veh_flak37: { path: 'models/front/ww2_flak_truck_based_on_opel_free.glb', category: 'vehicle', faction: 'axis', targetSpan: 4.2, solid: true, mountable: 'artillery', materialType: 'metal' },
-  veh_ba64: { path: 'zirhli texnika/ba-64_armored_car.glb', category: 'vehicle', faction: 'allied', targetSpan: 3.8, solid: true, drivable: true, materialType: 'metal' },
-  veh_sdkfz222: { path: 'zirhli texnika/ba-64_armored_car.glb', category: 'vehicle', faction: 'axis', targetSpan: 4.8, solid: true, drivable: true, materialType: 'metal' },
   veh_challenger_a30: { path: 'zirhli texnika/low_poly_challenger_a30_cruiser.glb', category: 'vehicle', faction: 'allied', targetSpan: 7.5, solid: true, drivable: true, materialType: 'metal' },
   veh_kv1e: { path: 'models/front/kv1-e_ww2_tank.glb', category: 'vehicle', faction: 'allied', targetSpan: 6.8, solid: true, drivable: true, materialType: 'metal' },
   veh_m41_bulldog: { path: 'zirhli texnika/low_poly_challenger_a30_cruiser.glb', category: 'vehicle', faction: 'allied', targetSpan: 5.8, solid: true, drivable: true, materialType: 'metal' },
@@ -153,5 +151,14 @@ export const WW2_KIT_KEYS = [...new Set([
   ...JSON.parse(kit).assets.map(({file})=>'kit_'+file.slice(0,-4)),
   ...Object.keys(ASSET_MANIFEST).filter(key=>key.startsWith('kit_')),
 ])];
+import chapterModels from '../public/models/chapters/manifest.json?raw';
+export const CHAPTER_MODELS = {};
+for(const {file,solid,chapter} of JSON.parse(chapterModels)){
+  const key='kit_'+file.slice(0,-4);
+  ASSET_MANIFEST[key]={path:'models/chapters/'+file,category:'map',rawMeters:true,solid,chapter,
+    materialType:/mill|lodge|shelter|gate|wheel/.test(file)?'wood':
+      /tower|arch|clock|plant|chapel/.test(file)?'stone':'metal'};
+  (CHAPTER_MODELS[chapter]??=[]).push(key);
+}
 export const ALL_ASSET_KEYS = Object.keys(ASSET_MANIFEST);
 export const TOTAL_GLB_COUNT = ALL_ASSET_KEYS.length;

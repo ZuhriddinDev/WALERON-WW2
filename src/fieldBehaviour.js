@@ -19,17 +19,6 @@ export function fieldBehaviour(ai,u,units,index,dt,player,height){
     return true;
   }
   if(u.faction!=='axis'||u.isBoss||u.mannedEmplacement)return false;
-  if(u.vehicle){
-    const v=u.vehicle;
-    u.rideTime-=dt;
-    p.copy(v.mesh.position);
-    if(u.rideTime>0&&!v.destroyed&&!v.playerOccupied)return true;
-    v.driver=null;v.combatActive=false;
-    u.vehicle=null;u.group.visible=true;
-    const side=ai.wasm.resolveEntityMovement(p.x+3.6,p.y+.1,p.z,.42,1.75);
-    p.set(side.x,height(side.x,side.z),side.z);
-    u.alert=10;
-  }
   u.lifeTime=(u.lifeTime||0)+dt;
   u.alert=Math.max(0,(u.alert||0)-dt);
   u.fear=Math.max(0,(u.fear||0)-dt);

@@ -616,7 +616,7 @@ export class SoldiersAIManager {
         }
       }
     };
-    hitList(this.enemies);
+    if(source!=='enemy_shell')hitList(this.enemies);
     // Friendly/enemy explosives also realistically kill Allied soldiers caught in blast!
     if (source !== 'player_shell') hitList(this.allies);
     return kills;
@@ -648,6 +648,50 @@ export class SoldiersAIManager {
     }
   }
 
+  staffChapter(getTerrainHeight){
+    // Crew are distinct from the infantry assigned to story objectives.
+    const recruit=(side,x,z)=>side==='axis'
+      ? this.spawnEnemy({x,z,classIndex:0,getTerrainHeight})
+      : this.spawnSquadmate({x,z,squadIndex:2,getTerrainHeight});
+    for(const v of this.vehicles.vehicles){
+      if(!v.drivable||!v.combatActive||v.driver||v.destroyed)continue;
+      const p=v.mesh.position;
+      const u=recruit(v.faction,p.x+3,p.z);
+      if(u)this._board(u,v);
+    }
+    for(const emp of this.vehicles.emplacements){
+      if(emp.operator||emp.playerMounted)continue;
+      const {x,z}=emp.pos;
+      const side=emp.vehicle?.faction||(z>35?'allied':'axis');
+      if(!emp.vehicle&&!emp.fieldPost&&emp.mountType!=='artillery')continue;
+      const u=recruit(side,x,z+(side==='axis'?-1:1));
+      if(u)this._takePost(u,emp,getTerrainHeight);
+    }
+  }
+
+  _board(u,ride){
+    if(u.coverSpot?.owner===u)u.coverSpot.owner=null;
+    u.coverSpot=null;
+    ride.driver=u;
+    ride.combatActive=ride.escort=true;
+    if(!ride.patrolRoute){
+      const p=ride.mesh.position;
+      ride.patrolRoute=[p.clone(),p.clone().add(new THREE.Vector3(0,0,ride.faction==='axis'?26:-26))];
+    }
+    u.vehicle=ride;
+    u.group.visible=false;
+    u.position.copy(ride.mesh.position);
+  }
+
+  _takePost(u,emp,height){
+    emp.operator=u;
+    u.mannedEmplacement=emp;
+    const dz=(emp.mountType==='artillery'?2.1:1.15)*(u.faction==='axis'?-1:1);
+    const {x,z}=emp.pos;
+    u.position.set(x,height(x,z+dz),z+dz);
+    u.advanceZ=z+dz;
+  }
+
   _updateCrew(u,height) {
     const v=u.vehicle;
     if(v){
@@ -666,14 +710,12 @@ export class SoldiersAIManager {
       u.group.visible=true;
       return false;
     }
-    if(u.dead || u.mannedEmplacement || u.squadIndex===0 || !this.vehicles)return false;
+    if(u.dead||u.isBoss||u.surrendered||u.wounded||u.mannedEmplacement||!this.vehicles||
+      (u.faction==='allied'&&u.squadIndex===0))return false;
     for(const ride of this.vehicles.vehicles){
-      if(!ride.escort || ride.playerOccupied || ride.driver || ride.destroyed)continue;
+      if(!ride.drivable || ride.faction!==u.faction || ride.playerOccupied || ride.driver || ride.destroyed)continue;
       if(u.position.distanceToSquared(ride.mesh.position)>9**2)continue;
-      ride.driver=u;
-      u.vehicle=ride;
-      u.group.visible=false;
-      u.position.copy(ride.mesh.position);
+      this._board(u,ride);
       return true;
     }
     return false;
@@ -705,14 +747,9 @@ export class SoldiersAIManager {
     if (!this.vehicles || u.isFlamer || u.isBoss || u.mannedEmplacement) return;
     for (const emp of this.vehicles.emplacements) {
       if (emp.operator && !emp.operator.dead) continue;
-      if (emp.playerMounted) continue;
+      if (emp.playerMounted||emp.vehicle?.destroyed) continue;
       if (emp.pos.distanceTo(u.position) < 9.5) {
-        emp.operator = u;
-        u.mannedEmplacement = emp;
-        // Position gunner BEHIND the gun shield / breech (NEVER in front of the barrel!)
-        const backDist = emp.mountType === 'artillery' ? 2.1 : 1.15;
-        const backZ = u.faction === 'axis' ? emp.pos.z - backDist : emp.pos.z + backDist;
-        u.position.set(emp.pos.x, getTerrainHeight(emp.pos.x, backZ), backZ);
+        this._takePost(u,emp,getTerrainHeight);
         return;
       }
     }
@@ -752,7 +789,7 @@ export class SoldiersAIManager {
       for (let i = 0; i < units.length; i++) {
         const u = units[i];
         if(u.airborne)continue;
-        if (!isEnemySide && !u.wounded && this._updateCrew(u,getTerrainHeight))continue;
+        if (!u.wounded && this._updateCrew(u,getTerrainHeight))continue;
         if (u.spawnGrace > 0) u.spawnGrace = Math.max(0, u.spawnGrace - dt);
         u.timeSinceDamaged = (u.timeSinceDamaged ?? 99) + dt;
         // Allied field-bandage recovery + Officer/Medic Aura (+14 HP/s when within 14m of an alive Allied Officer!)
@@ -850,7 +887,7 @@ export class SoldiersAIManager {
         const isSenseTick = ((i + this._aiTick) & 3) === 0 || !u.cachedTargetPos || (u.cachedTargetUnit && (u.cachedTargetUnit.dead || u.cachedTargetUnit.surrendered || u.cachedTargetUnit.vehicle));
         if (isSenseTick) {
           if(u.mannedEmplacement && !u.mannedEmplacement.playerMounted &&
-              (u.mannedEmplacement.operator!==u || (u.cachedDist>145 && !isEnemySide))){
+              (u.mannedEmplacement.operator!==u || (u.cachedDist>175 && !isEnemySide && !u.mannedEmplacement.fieldPost && !u.mannedEmplacement.vehicle))){
             if(u.mannedEmplacement.operator===u)u.mannedEmplacement.operator=null;
             u.mannedEmplacement=null;
           }
@@ -1049,7 +1086,7 @@ export class SoldiersAIManager {
               this._tmpDir.set(eyeBx - eyeAx, eyeBy - eyeAy, eyeBz - eyeAz);
               const dist = this._tmpDir.length();
               this._tmpDir.divideScalar(Math.max(0.001, dist));
-              const wallHit = this.wasm.raycastWorld(eyeAx, eyeAy, eyeAz, this._tmpDir.x, this._tmpDir.y, this._tmpDir.z, dist - 0.65);
+              const wallHit = this.wasm.raycastWorld(eyeAx, eyeAy, eyeAz, this._tmpDir.x, this._tmpDir.y, this._tmpDir.z, dist - 0.65,u.mannedEmplacement?.colliderIndex);
 
               if (!wallHit) {
                 if (u.isFlamer) {
@@ -1069,7 +1106,7 @@ export class SoldiersAIManager {
                     const arcDir = this._tmpDir.clone();
                     arcDir.y += 0.22;
                     arcDir.normalize();
-                    this.vehicles.spawnArtilleryShell(new THREE.Vector3(eyeAx, eyeAy + 0.5, eyeAz).addScaledVector(this._tmpDir, 2.8), arcDir, 76, 11.5, 130);
+                    this.vehicles.spawnArtilleryShell(new THREE.Vector3(eyeAx, eyeAy + 0.5, eyeAz).addScaledVector(this._tmpDir, 2.8), arcDir, 76, 11.5, 130,isEnemySide?'enemy_shell':'player_shell',u.mannedEmplacement.colliderIndex);
                   }
                 } else {
                   const isMGNest = Boolean(u.mannedEmplacement && u.mannedEmplacement.mountType === 'mg');
@@ -1107,9 +1144,9 @@ export class SoldiersAIManager {
                     const dmg = isMGNest ? 8 : (u.classDef.dmg || 11);
                     if (targetUnit) {
                       this._spawnBloodSplatter(targetUnit.position.clone().add(new THREE.Vector3(0, 1.2, 0)), 7, this._tmpShot);
-                      this.damageUnit(targetUnit, dmg, false, this._tmpShot);
+                      this.damageUnit(targetUnit, dmg*.65, false, this._tmpShot);
                     } else if (isEnemySide && onPlayerHit) {
-                      onPlayerHit(dmg, u.position);
+                      onPlayerHit(dmg*.78, u.position);
                     }
                   }
                 }
