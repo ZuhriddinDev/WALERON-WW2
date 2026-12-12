@@ -1,3 +1,4 @@
+import {LivingWorld} from './livingWorld.js';
 import * as THREE from 'three';
 
 export class BattleDirector {
@@ -23,6 +24,7 @@ export class BattleDirector {
     this.dust=new THREE.MeshStandardMaterial({color:0x875444,flatShading:true});
     this.weather=g.currentChapter.weather;
     this.fog=g.scene.fog.density;
+    this.world=new LivingWorld(this);
     this.startShot('arrival');
     g.soldiers.radio=(msg)=>{
       if(this.clock<this.quietUntil)return;
@@ -44,13 +46,22 @@ export class BattleDirector {
     return obj;
   }
 
+  cutaway(title,target,seconds=3.1){
+    const g=this.g;
+    if(this.shot||g.player.dead||g.controlMode!=='FOOT'||!g.front.map.hidden)return;
+    this.startShot('scene');
+    this.bars.textContent=title+'   ·   SPACE';
+    this.shotTarget=target;
+    this.duration=seconds;
+  }
+
   startShot(kind){
     const g=this.g;
     this.shot=kind;
     this.time=0;
     this.focus=g.player.pos.clone();
-    this.truck=this.model('map_opel_blitz');
-    this.truck.rotation.y=Math.PI;
+    this.truck=kind==='scene'?null:this.model('map_opel_blitz');
+    if(this.truck)this.truck.rotation.y=Math.PI;
     g.weapons.isFiringHeld=g.weapons.isAds=false;
     g.weapons.setVisible(false);
     g.hud.setScopeVisible(false);
@@ -68,7 +79,7 @@ export class BattleDirector {
     const g=this.g, ending=this.shot==='departure';
     this.bars?.remove();
     this.truck?.removeFromParent();
-    this.shot=null;
+    this.shot=null;this.shotTarget=null;
     g.weapons.isFiringHeld=false;
     g.camera.fov=g.weapons.baseFov;
     g.camera.updateProjectionMatrix();
@@ -82,6 +93,21 @@ export class BattleDirector {
 
   film(dt){
     const g=this.g,p=this.focus,incoming=this.shot==='arrival';
+    if(this.shot==='scene'){
+      this.time+=dt;
+      const r=Math.min(1,this.time/this.duration);
+      const at=this.shotTarget();
+      const eye=g.yawObject.position;
+      eye.set(at.x+10-5*r,at.y+5+2*r,at.z+15-3*r);
+      eye.y=Math.max(eye.y,g.mapBuilder.getTerrainHeight(eye.x,eye.z)+2);
+      const dx=at.x-eye.x,dz=at.z-eye.z;
+      g.yawObject.rotation.y=Math.atan2(-dx,-dz);
+      g.pitchObject.rotation.x=Math.atan2(at.y-eye.y,Math.hypot(dx,dz));
+      g.camera.fov=62-6*r;g.camera.updateProjectionMatrix();
+      this.animate(dt);
+      if(r>=1)this.endShot();
+      return;
+    }
     const prev=this.time;
     this.time+=dt;
     const t=Math.min(1,this.time/(incoming?6:4));
@@ -143,10 +169,6 @@ export class BattleDirector {
           obj.position.set(1.5,h(1.5,a),a);
         }});
       }
-    }else if(type==='weather'){
-      this.weather=this.weather==='rain'?'ash':g.currentChapter.weather==='snow'?'snow':'rain';
-      g.scene.fog.density=this.fog*(this.weather==='rain'?1.34:.92);
-      g.wasm.initWeatherParticles(this.weather==='rain'?850:420,44,this.weather==='rain'?-15:this.weather==='snow'?-3:-1.8);
     }else if(type==='rescue'){
       const u=g.soldiers.spawnSquadmate({x,z,squadIndex:6,getTerrainHeight:h});
       if(!u)return;
@@ -157,7 +179,7 @@ export class BattleDirector {
       this.note.style.cssText='position:absolute;left:50%;bottom:17%;transform:translateX(-50%);background:#151d18dd;color:#ffe5ab;padding:8px 15px;font:bold 14px sans-serif';
       g.hud.elHud.append(this.note);
     }else if(type==='collapse'){
-      const walls=g.mapBuilder.cover.filter(c=>!c.broken&&c.structure);
+      const walls=g.mapBuilder.cover.filter(c=>!c.broken&&c.structure&&!c.landmark);
       walls.sort((a,b)=>a.pos.distanceToSquared(p)-b.pos.distanceToSquared(p));
       const wall=walls.find(c=>c.pos.distanceTo(p)>18);
       if(wall){
@@ -194,13 +216,14 @@ export class BattleDirector {
   update(dt){
     const g=this.g;
     this.clock+=dt;
+    this.world.update(dt);
     if(this.clock>=this.replyAt){
       this.radio('FUNK 02','Qabul qildim. Aloqada qoling.');
       this.replyAt=undefined;
     }
     this.animate(dt);
     if(this.clock>=this.next && g.mission.bunkerStage!=='ESCAPE'){
-      if(!this.bag.length)this.bag=['flight','convoy','drop','weather','collapse','rescue'];
+      if(!this.bag.length)this.bag=['flight','convoy','drop','flight','collapse','rescue'];
       const type=this.bag.splice(Math.floor(Math.random()*this.bag.length),1)[0];
       if(type==='rescue'&&this.rescue || type==='drop'&&g.soldiers.allies.filter(a=>!a.dead).length>18)this.event('flight');
       else this.event(type);
@@ -223,6 +246,7 @@ export class BattleDirector {
   }
 
   dispose(){
+    this.world.dispose();
     this.bars?.remove();this.note?.remove();
     this.assets.removeFromParent();
     this.chute.dispose();this.cloth.dispose();

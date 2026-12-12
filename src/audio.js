@@ -174,6 +174,7 @@ export class WW2AudioEngine {
       this._tone('sine',(compact?119:96)*pitch,42,.09,.19);
       if(!this.indoors)this._noiseBurst(.26,'lowpass',990*pitch,.7,.085,.018,.14);
     }
+    if(this.forest&&!this.indoors)this._noiseBurst(.32,'lowpass',690,.6,.07*att,.008,.17);
     this.sendShotToRoom = false;
   }
 
@@ -369,7 +370,45 @@ export class WW2AudioEngine {
     }
   }
 
+  // Short, procedurally voiced chord sequences follow the current scene.
+  score(beat,hot){
+    if(!this.ctx)return;
+    const key=[146.83,110,130.81,98][Math.floor(beat/4)%4];
+    const length=hot?.96:2.8;
+    for(const ratio of [.5,1,1.498,2.005]){
+      this._tone(ratio<1?'sine':'triangle',key*ratio,key*ratio*.997,length,.023,0,'amb');
+    }
+    if(hot){
+      this._tone('sine',96,39,.34,.1,0,'amb');
+      this._noiseBurst(.09,'bandpass',910,.8,.035,.002,.28,'amb');
+    }
+  }
+  finale(){
+    [146.83,220,261.63,293.66,349.23,329.63,293.66].forEach((hz,i)=>{
+      this._tone('triangle',hz,hz,2.4,.07,i*.46,'amb');
+      this._tone('sine',hz/2,hz/2,3,.05,i*.46,'amb');
+    });
+  }
+  talk(from,player,yaw,line){
+    if(!this.ensureInit())return;
+    const dist=from.distanceTo(player);
+    const pan=this.ctx.createStereoPanner();
+    pan.pan.value=Math.sin(Math.atan2(from.x-player.x,player.z-from.z)+yaw);
+    pan.connect(this.ambGain);
+    for(let i=0;i<7;i++){
+      const voice=this.ctx.createOscillator(),gain=this.ctx.createGain(),t=this.ctx.currentTime+i*.14;
+      voice.type='triangle';voice.frequency.value=105+Math.sin(i*2)*22;
+      gain.gain.setValueAtTime(.044/(1+dist*.06),t);gain.gain.exponentialRampToValueAtTime(.0001,t+.13);
+      voice.connect(gain).connect(pan);voice.start(t);voice.stop(t+.14);
+      if(i===6)voice.onended=()=>pan.disconnect();
+    }
+    if(window.speechSynthesis&&!speechSynthesis.speaking){
+      const voice=speechSynthesis.getVoices().find(v=>v.localService&&v.lang.startsWith('uz'));
+      if(voice){const msg=new SpeechSynthesisUtterance(line);msg.voice=voice;msg.volume=this.sfxVolume/(1+dist*.06);speechSynthesis.speak(msg);}
+    }
+  }
   playExplosion(scale = 1.0, distance = 0) {
+    if(distance<12&&scale>.75)this._tone('sine',3120,2620,2.3,.022,.1);
     if (!this.ensureInit()) return;
     const att = Math.max(0.14, Math.min(1.35, scale / (1 + distance * 0.02)));
     this._tone('sine', 88, 20, 1.05 * scale, 0.92 * att);

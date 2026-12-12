@@ -1,3 +1,4 @@
+import {openDesk} from './desk.js';
 import { intelNotes } from './fieldEffects.js';
 // src/hud.js
 // AA WWII Command War-Room (Spoiler-Free Classified Dossiers!), Tabbed Brass/Steel Settings Console,
@@ -115,7 +116,10 @@ export class TacticalHUD {
 
     document.getElementById('btn-campaign').addEventListener('click', () => {
       this.audio.ensureInit();
-      this.openWarRoom();
+      openDesk(this);
+    });
+    document.getElementById('btn-sandbox').addEventListener('click',()=>{
+      this.audio.ensureInit();openDesk(this,true);
     });
     document.getElementById('btn-settings').addEventListener('click', () => {
       this.audio.ensureInit();
@@ -283,7 +287,7 @@ export class TacticalHUD {
         <div class="setting-row">
           <span>${t('qualityLabel')}</span>
           <div class="qual-group">
-            ${['ULTRA', 'HIGH', 'MEDIUM']
+            ${['ULTRA', 'HIGH', 'MEDIUM', 'LOW']
               .map((q) => `<button class="qual-btn ${this.quality === q ? 'active' : ''}" data-q="${q}">${q}</button>`)
               .join('')}
           </div>

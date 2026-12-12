@@ -83,6 +83,7 @@ export class WW2MapBuilder {
     this.approachGround?.geometry.dispose();
     this.approachWalls?.geometry.dispose();
     this.approachWalls?.material.dispose();
+    this.bridge=null;this.bridgeDown=false;
     this.rotors=[];
     this.mapGroup.clear();
     this.interactables.length = 0;
@@ -131,7 +132,7 @@ export class WW2MapBuilder {
     if (theme === 'river_bridge') {
       // Bridge deck road corridor is level across river when on bridge
       if (Math.abs(z) < 26) {
-        if (Math.abs(x) <= 6.8) return 0.15; // Bridge deck height!
+        if (!this.bridgeDown && Math.abs(x) <= 6.8) return 0.15; // Bridge deck height!
         const bankT = Math.min(1, (26 - Math.abs(z)) / 10);
         return -3.6 * bankT;
       }
@@ -315,7 +316,9 @@ export class WW2MapBuilder {
       const vx = pos.getX(i);
       const vz = pos.getZ(i);
       const vy = this.getTerrainHeight(vx, vz);
-      pos.setY(i, vy);
+      // The separate deck spans open water, so it can fall without leaving a road underneath.
+      pos.setY(i, chapter.id===4 && Math.abs(vx)<8 && Math.abs(vz)<26
+        ? -3.6*Math.min(1,(26-Math.abs(vz))/10) : vy);
 
       // Tank-track dirt corridor & grass-to-mud vertex blending
       const trackDist = Math.min(Math.abs(vx - 3.0), Math.abs(vx + 3.0));
@@ -1367,31 +1370,33 @@ export class WW2MapBuilder {
       this.addWeaponPickupStation('bren', 5, 126);
 
       // Construct Low-Poly Fortified Steel & Concrete River Bridge across z = -28..+28
+      this.bridge={group:new THREE.Group(),rails:[]};
+      this.mapGroup.add(this.bridge.group);
       const deckMat = new THREE.MeshStandardMaterial({ color: 0x5f6366, roughness: 0.85, flatShading: true });
       const girderMat = new THREE.MeshStandardMaterial({ color: 0x3e4542, roughness: 0.78, flatShading: true });
       const deck = new THREE.Mesh(new THREE.BoxGeometry(13.6, 0.7, 58), deckMat);
       deck.position.set(0, -0.2, 0);
       deck.receiveShadow = true;
-      this.mapGroup.add(deck);
+      this.bridge.group.add(deck);
 
       for (const side of [-6.5, 6.5]) {
         const rail = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.35, 58), girderMat);
         rail.position.set(side, 0.8, 0);
         rail.castShadow = true;
-        this.mapGroup.add(rail);
-        this.wasm.addCollider(side - 0.35, 0, -29, side + 0.35, 2.2, 29, { type: 'bridge_rail' });
+        this.bridge.group.add(rail);
+        this.bridge.rails.push(this.wasm.addCollider(side - 0.35, 0, -29, side + 0.35, 2.2, 29, { type: 'bridge_rail' }));
 
         for (let pz = -20; pz <= 20; pz += 10) {
           const post = new THREE.Mesh(new THREE.BoxGeometry(0.7, 5.2, 0.7), girderMat);
           post.position.set(side, 2.6, pz);
-          this.mapGroup.add(post);
+          this.bridge.group.add(post);
         }
       }
       // Overhead steel truss beams
       for (let pz = -20; pz <= 20; pz += 10) {
         const cross = new THREE.Mesh(new THREE.BoxGeometry(13.6, 0.55, 0.6), girderMat);
         cross.position.set(0, 5.1, pz);
-        this.mapGroup.add(cross);
+        this.bridge.group.add(cross);
       }
 
       // South & North Bridgeheads

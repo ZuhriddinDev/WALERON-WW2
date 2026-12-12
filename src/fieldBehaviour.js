@@ -14,6 +14,40 @@ export function fieldBehaviour(ai,u,units,index,dt,player,height){
     p.set(next.x,height(next.x,next.z),next.z);
     pose(true);
   }
+  if(u.waiting){pose(false,true);return true;}
+  if(u.rest>0&&u.timeSinceDamaged>3&&u.cachedDist>40&&!u.wounded){
+    u.rest-=dt;pose(false,index%2===0);r.head.rotation.y=Math.sin(u.rest*2)*.68;return true;
+  }
+  if(u.carrier){
+    if(!u.carrier.dead&&u.carrier.patient===u){pose(false,true);return true;}
+    u.carrier=null;
+  }
+  if(u.patient){
+    const a=u.patient;
+    if(a.dead||a.carrier!==u){u.patient=null;return false;}
+    u.evacTime-=dt;
+    if(u.evacTime>0&&u.refuge.distanceToSquared(p)>1.8){
+      walk(u.refuge.x,u.refuge.z,2.35);
+      a.position.copy(p);a.position.y+=.35;
+      return true;
+    }
+    a.hp=Math.min(a.maxHp,a.hp+a.maxHp*.42);
+    a.carrier=null;a.bandaged=true;u.patient=null;
+    ai.radio?.('Yaradorni xavfsiz joyga olib chiqdik.');
+    return false;
+  }
+  if(u.faction==='allied'&&u.temper==='helper'&&!u.mannedEmplacement&&!u.wounded&&u.hp>u.maxHp*.5){
+    const a=units.find(v=>!v.dead&&!v.vehicle&&!v.mannedEmplacement&&!v.wounded&&!v.carrier&&!v.airborne&&!v.bandaged&&v.hp<v.maxHp*.38&&p.distanceToSquared(v.position)<144);
+    if(a){
+      if(a.position.distanceToSquared(p)>3)walk(a.position.x,a.position.z,3);
+      else{
+        u.patient=a;a.carrier=u;u.evacTime=6;
+        const cover=ai.cover?.find(o=>!o.broken&&o.pos.distanceToSquared(p)>20&&o.pos.distanceToSquared(p)<120);
+        u.refuge=cover?cover.pos.clone():p.clone().addScalar(5).setY(p.y);
+      }
+      return true;
+    }
+  }
   if(u.wounded){
     pose(false,true);r.torso.rotation.x=.65;r.head.rotation.x=.5;
     return true;
@@ -35,7 +69,7 @@ export function fieldBehaviour(ai,u,units,index,dt,player,height){
   }
   if(u.timeSinceDamaged<.4){
     u.alert=12;
-    if(u.hp<u.maxHp*.38)u.fear=3;
+    if(u.hp<u.maxHp*(u.temper==='cautious'?.62:.38))u.fear=u.temper==='steady'?1:3;
   }
   if(u.fear>0){
     const yaw=Math.atan2(p.x-player.x,p.z-player.z);

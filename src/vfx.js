@@ -644,6 +644,9 @@ export class WW2VfxPool {
         p.vel.x *= Math.max(0, 1 - dt * 1.4);
         p.vel.z *= Math.max(0, 1 - dt * 1.4);
       }
+      if(p.kind==='smoke'&&this.wind){
+        p.vel.x+=this.wind.x*dt*1.4;p.vel.z+=this.wind.y*dt*1.4;
+      }
       m.position.addScaledVector(p.vel, dt);
       m.rotation.x += p.rotVel.x * dt;
       m.rotation.y += p.rotVel.y * dt;

@@ -6,14 +6,14 @@ const station=['station'];
 const plans={
   1:[station],
   2:[['hold',-7,53,'Aloqani himoya qiling','Defend the line','Удерживайте линию',55],station],
-  3:[['rescue',-39,27,'Aloqachiga yordam bering [H]','Aid the radio operator [H]','Помогите радисту [H]'],['exit',64,-65,'Aloqachining xabarini sharqqa yetkazing','Deliver the report east','Доставьте донесение на восток']],
+  3:[['rescue',-39,27,'Aloqachiga yordam bering [H]','Aid the radio operator [H]','Помогите радисту [H]'],['evac',-42,24,'Oilalarni olib chiqing [H]','Evacuate families [H]','Эвакуация семей [H]'],['exit',64,-65,'Aloqachining xabarini sharqqa yetkazing','Deliver the report east','Доставьте донесение на восток']],
   4:[['cross',0,-29,'Ko‘prikdan narigi qirg‘oqqa o‘ting','Cross the bridge','Перейдите мост'],station],
   5:[['armor',0,0,'Zirhli kolonnani to‘xtating','Stop the armored column','Остановите колонну'],station],
   6:[['watch',0,-78,'Radarni uzoqdan kuzating [RMB]','Observe radar from afar [RMB]','Наблюдайте за радаром [ПКМ]',4],station],
   7:[station,['escape',76,-23,'Ombordan sharqiy yo‘lga chekining','Escape to the east track','Отходите к восточному пути']],
   8:[['signal',-45,8,'G‘arbiy yonbag‘irdan yordam chaqiring [H]','Call support on the west slope [H]','Вызовите поддержку на западе [H]'],station],
   9:[['signal',48,24,'Uchish yo‘lagidan signal bering [H]','Signal from the runway [H]','Подайте сигнал с полосы [H]'],station,['escape',-72,40,'G‘arbdagi evakuatsiya joyiga boring','Evacuate west','Эвакуация на западе']],
-  10:[station,['exit',-76,94,'Portdan chiqib, shimolga qayting','Withdraw from the docks','Покиньте порт']],
+  10:[['evac',-37,-58,'Dengizchilarni qutqaring [H]','Rescue sailors [H]','Спасите моряков [H]'],station,['exit',-76,94,'Portdan chiqib, shimolga qayting','Withdraw from the docks','Покиньте порт']],
   11:[['rescue',46,32,'Qorda qolgan askarni qutqaring [H]','Rescue the soldier [H]','Спасите солдата [H]'],['hold',45,32,'Yordam kelguncha mudofaani saqlang','Defend until relief arrives','Дождитесь подкрепления',65]],
   12:[['fork',62,-22,'Sharq yoki g‘arb yo‘lini tanlang [M]','Choose east or west [M]','Выберите восток или запад [M]'],station],
   13:[['boss',0,-88,'Shtaynerni toping va yenging','Defeat Shtayner','Победите Штайнера'],station],
@@ -166,6 +166,7 @@ export class FrontSectors {
       if(this.trail.length>12)this.trail.shift();
     }
     if(!this.map.hidden)this.draw();
+    if(g.director?.world.story.underground)return;
     if(this.finished||g.mission.bunkerStage==='ESCAPE')return;
     for(let i=this.reserves.length-1;i>=0;i--){
       const args=this.reserves[i];
@@ -216,6 +217,14 @@ export class FrontSectors {
             this.patient.wounded=false;
             this.patient.advanceZ=p.z;
           }
+          this.advance();
+        }
+        break;
+      case 'evac':
+        if(d<8&&g.keys.KeyH){
+          localStorage.setItem(this.id===3?'wal_civilians':'wal_sailors','1');
+          const story=g.director.world.story;
+          story.evac(story.crowd);
           this.advance();
         }
         break;
@@ -288,6 +297,10 @@ export class FrontSectors {
     c.textAlign='center';
     for(const a of g.soldiers.allies)if(!a.dead)dot(a.position,'#81ba77',4);
     if(this.alt){dot(this.alt,'#efbd61',9);dot(this.target,'#efbd61',9);}
+    const story=g.director?.world.story;
+    if(story?.commander?.wounded)dot(story.commander.position,'#f6ecdd',7);
+    if(story?.lost)dot(story.lost[1].position,'#f6ecdd',7);
+    if(story?.door&&story.intel)dot(story.door,'#f6ecdd',7);
     dot(g.mission.waypoint,'#efbd61',9);
     dot(g.player.pos,'#5de2ff',7);
     c.fillStyle='#ddd';c.fillText('M    /    '+Math.round(g.player.pos.distanceTo(g.mission.waypoint))+' m',380,660);

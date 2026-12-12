@@ -1,3 +1,4 @@
+const Tired=(value,dt,moving)=>Math.max(0,Math.min(1,value+dt*(moving?.046:-.16)));
 import {fieldBehaviour} from './fieldBehaviour.js';
 // src/soldiersAI.js
 // Rigged (65-Joint Mixamo) + Tactical Infantry Soldiers with Bone-Socketed 2-Handed Weapon Grips,
@@ -644,7 +645,9 @@ export class SoldiersAIManager {
 
   _animateSoldierRig(u, dt, isMoving) {
     if (u.rig) {
-      animateWW2Soldier(u.rig, u, dt, isMoving);
+      u.fatigue=Tired(u.fatigue||0,dt,isMoving);
+      animateWW2Soldier(u.rig,u,dt*(u.temper==='cautious'?.91:1.07)*(1-u.fatigue*.2),isMoving);
+      u.rig.torso.rotation.x+=u.fatigue*.17;
     }
   }
 
@@ -785,11 +788,19 @@ export class SoldiersAIManager {
       }
     }
 
-    const updateFaction = (units, opponents, isEnemySide) => {
+    const updateFaction = (units, opponents, isEnemySide,frameDt) => {
       for (let i = 0; i < units.length; i++) {
+        let dt=frameDt;
         const u = units[i];
         if(u.airborne)continue;
-        if (!u.wounded && this._updateCrew(u,getTerrainHeight))continue;
+        u.temper??=['steady','cautious','helper'][i%3];
+        if(!u.dead&&!u.vehicle&&!u.mannedEmplacement&&!u.patient&&!u.carrier&&!u.wounded&&
+            u.position.distanceToSquared(playerPos)>145**2){
+          u.remoteDt=(u.remoteDt||0)+dt;
+          if(u.remoteDt<.16)continue;
+        }
+        if(u.remoteDt){dt=Math.min(.2,u.remoteDt);u.remoteDt=0;}
+        if (!u.wounded&&!u.waiting&&!u.patient&&!u.carrier && this._updateCrew(u,getTerrainHeight))continue;
         if (u.spawnGrace > 0) u.spawnGrace = Math.max(0, u.spawnGrace - dt);
         u.timeSinceDamaged = (u.timeSinceDamaged ?? 99) + dt;
         // Allied field-bandage recovery + Officer/Medic Aura (+14 HP/s when within 14m of an alive Allied Officer!)
@@ -1166,8 +1177,8 @@ export class SoldiersAIManager {
       }
     };
 
-    updateFaction(this.enemies, this.allies, true);
-    updateFaction(this.allies, this.enemies, false);
+    updateFaction(this.enemies, this.allies, true,dt);
+    updateFaction(this.allies, this.enemies, false,dt);
 
     // Update active Green Allied Signal Flares & billowing smoke puffs!
     for (let i = this._signalFlares.length - 1; i >= 0; i--) {
