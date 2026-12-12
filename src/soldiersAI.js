@@ -515,6 +515,7 @@ export class SoldiersAIManager {
     let effDmg = dmg;
     if (unit.faction === 'allied') {
       // Tactical survivability: spawn cover grace + crouching behind cover reduces incoming fire significantly!
+      effDmg *= isBlast ? .59 : .73;
       if (unit.spawnGrace > 0) effDmg *= 0.32;
       if (unit.crouching) effDmg *= 0.50;
     }
@@ -534,7 +535,13 @@ export class SoldiersAIManager {
       if(unit.flameLight) unit.flameLight.intensity = 0;
       unit.hp = 0;
       unit.deathSide = Math.random() < 0.5 ? -1 : 1;
-      unit.deathStyle = isBlast ? 4 : isHeadshot ? 3 : Math.floor(Math.random() * 3);
+      const yaw=unit.group.rotation.y;
+      const lateral=hitDir ? hitDir.x*Math.cos(yaw)-hitDir.z*Math.sin(yaw) : 0;
+      const forward=hitDir ? hitDir.x*Math.sin(yaw)+hitDir.z*Math.cos(yaw) : 0;
+      if(Math.abs(lateral)>.2)unit.deathSide=-Math.sign(lateral);
+      unit.deathStyle=isBlast?4:isHeadshot?3:Math.abs(lateral)>.66?2:forward>.1?1:0;
+      unit.fallRate=(isBlast?1.88:2.13)+Math.random()*.42;
+      unit.impactTime=0;
       if (hitDir) {
         const impulse = isBlast ? 7.2 : isHeadshot ? 3.8 : 2.9;
         unit.deathVelX = hitDir.x * impulse;
@@ -778,7 +785,7 @@ export class SoldiersAIManager {
         if (u.dead) {
           if (u.settled) continue;
           const blast = u.deathStyle === 4;
-          u.deathFall = Math.min(1.52, u.deathFall + dt * (blast ? 2.05 : 2.65));
+          u.deathFall = Math.min(1.52, u.deathFall + dt * (u.fallRate||2.3));
           const p = u.position;
           const x = p.x + u.deathVelX * dt, z = p.z + u.deathVelZ * dt;
           const resolved = this.wasm.resolveEntityMovement(x,p.y+.06,z,.27,.43);
@@ -801,8 +808,15 @@ export class SoldiersAIManager {
           p.set(resolved.x,Math.max(nextY,floor),resolved.z);
           if(u.shadow) u.shadow.visible = landed;
           u.weaponRig.visible = false;
-          if (u.rig) animateWW2Soldier(u.rig, u, dt, false);
-          u.settled = landed && u.deathFall >= 1.52 && u.deathVelY === 0 &&
+          if (u.rig) {
+            animateWW2Soldier(u.rig,u,dt,false);
+            if(landed && u.deathFall>1.08)u.impactTime=(u.impactTime||0)+dt;
+            const bounce=Math.sin(u.impactTime*19)*Math.exp(-u.impactTime*7);
+            u.rig.root.position.y+=.085*bounce;
+            u.rig.torso.rotation.x+=bounce*.18;
+            u.rig.head.rotation.z+=u.deathSide*bounce*.24;
+          }
+          u.settled = landed && u.impactTime>.65 && u.deathFall >= 1.52 && u.deathVelY === 0 &&
             Math.hypot(u.deathVelX,u.deathVelZ) < .06;
           if(u.settled) this._spawnGroundBloodDecal(p.x,p.y,p.z,u.poolSize);
           continue;
@@ -903,46 +917,51 @@ export class SoldiersAIManager {
             if (u.hp < u.maxHp * 0.38 && !u.boundMoving) u.boundTimer += 1.5;
           }
 
-          const squadLane = (u.squadIndex % 4) - 1.5;
-          const squadRank = Math.floor(u.squadIndex / 4);
-          const frontGoalZ = objectivePos ? objectivePos.z + 12 + squadRank * 5.5 : playerPos.z - 28;
-
-          // Autonomously push advanceZ forward toward enemy contact or objective!
-          if (u.boundMoving) {
-            const stopDistFromEnemy = targetPos ? 18.0 + squadRank * 4.0 : 0;
-            const canAdvance = !targetPos || bestDist > stopDistFromEnemy;
-            if (canAdvance && u.advanceZ > frontGoalZ) {
-              u.advanceZ = Math.max(frontGoalZ, u.advanceZ - dt * 3.8);
-            }
+          // Unique formation slots rotate with the route, including lateral and return trips.
+          const goal=objectivePos||playerPos;
+          const heading=Math.atan2(goal.x-playerPos.x,goal.z-playerPos.z);
+          const sx=Math.sin(heading),sz=Math.cos(heading);
+          const lane=[-1,1,-2,2,0][i%5];
+          const row=Math.floor(i/5);
+          const wounded=u.hp<u.maxHp*.45;
+          const lead=Math.min(23,playerPos.distanceTo(goal))-(wounded?16:0)-row*8;
+          const spread=lane*(6.5+row*.7)+Math.sin(i*2.7)*2;
+          let dx=(sheltered ? u.shelterX : playerPos.x+sx*lead+sz*spread)-u.position.x;
+          let dz=(sheltered ? u.shelterZ : playerPos.z+sz*lead-sx*spread)-u.position.z;
+          // Separate nearby units even when navigating around the same obstacle.
+          const weight=Math.max(1,Math.hypot(dx,dz)*.55);
+          let crowd=false;
+          for(const other of units){
+            if(other===u||other.dead||other.vehicle||other.airborne)continue;
+            const ox=u.position.x-other.position.x,oz=u.position.z-other.position.z;
+            const r2=ox*ox+oz*oz;
+            if(r2>=25)continue;
+            const distance=Math.sqrt(r2);
+            const push=weight*(5-distance)/Math.max(.1,distance);
+            dx+=ox*push;dz+=oz*push;
+            if(distance<2.5)crowd=true;
           }
-          // Never lag far behind if player sprints ahead
-          if (playerPos.z - 8 < u.advanceZ) {
-            u.advanceZ = THREE.MathUtils.lerp(u.advanceZ, playerPos.z - 8 - squadRank * 4.5, Math.min(1, dt * 3.0));
+          if(u.stuckTime>0){
+            u.stuckTime-=dt;
+            const side=i%2?1:-1,oldX=dx;
+            dx=dz*side;dz=-oldX*side;
           }
-
-          // Flank toward active enemy X or hold dispersed tactical lane
-          const anchorX = targetPos && bestDist < 65
-            ? THREE.MathUtils.clamp(targetPos.x * 0.45 + squadLane * 10.5, -55, 55)
-            : THREE.MathUtils.clamp((objectivePos ? objectivePos.x * 0.3 : 0) + squadLane * 10.5, -55, 55);
-
-          const lowHpRetreat = u.hp < u.maxHp * 0.32 && targetPos && bestDist < 22 ? 6.0 : 0;
-          const desiredX = sheltered ? u.shelterX : anchorX;
-          const desiredZ = sheltered ? u.shelterZ : u.advanceZ + lowHpRetreat;
-          const dx = desiredX - u.position.x;
-          const dz = desiredZ - u.position.z;
           const dForm = Math.hypot(dx, dz);
 
           u.crouching = !u.boundMoving && Boolean(targetPos && bestDist < 68);
 
-          if (dForm > (sheltered ? .65 : 1.8) && (sheltered || u.boundMoving || dForm > 9.0)) {
+          if (dForm > (sheltered ? .65 : 1.8) && (crowd || sheltered || u.boundMoving || dForm > 12.0)) {
             u.crouching = false;
-            const spd = Math.min(4.6, 2.5 + dForm * 0.25);
+            const spd = Math.min(5.7, 2.5 + dForm * 0.22);
             const res = this.wasm.resolveEntityMovement(
               u.position.x + (dx / dForm) * spd * dt,
               u.position.y + 0.1,
               u.position.z + (dz / dForm) * spd * dt,
               0.42, 1.75
             );
+            const moved=Math.hypot(res.x-u.position.x,res.z-u.position.z);
+            u.blockedFor=moved<spd*dt*.2?(u.blockedFor||0)+dt:0;
+            if(u.blockedFor>.32){u.stuckTime=.78;u.blockedFor=0;}
             u.position.x = res.x;
             u.position.z = res.z;
             u.position.y = getTerrainHeight(u.position.x, u.position.z);

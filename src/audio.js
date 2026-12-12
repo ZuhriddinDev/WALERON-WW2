@@ -167,7 +167,22 @@ export class WW2AudioEngine {
       this._noiseBurst(0.15, 'bandpass', 2150, 1.0, 0.48 * att, 0.001);
       if (distance < 25) this._noiseBurst(0.18, 'lowpass', 640, 0.7, 0.09 * att, 0.01, 0.08);
     }
+    if(distance===0){
+      const pitch=1+(Math.random()-.5)*.12;
+      const compact=weaponClass==='smg'||weaponClass==='pistol';
+      this._noiseBurst(.043,'bandpass',(compact?3200:2250)*pitch,2.6,.14,.002,.025);
+      this._tone('sine',(compact?119:96)*pitch,42,.09,.19);
+      if(!this.indoors)this._noiseBurst(.26,'lowpass',990*pitch,.7,.085,.018,.14);
+    }
     this.sendShotToRoom = false;
+  }
+
+  playFallImpact() {
+    if(!this.ensureInit())return;
+    this._tone('sine',92,27,.26,.43);
+    this._noiseBurst(.31,'lowpass',420,.8,.38,.005);
+    this._noiseBurst(.17,'bandpass',1100,1.1,.12,.01,.09);
+    this.playHeartbeat();
   }
 
   playHeartbeat() {

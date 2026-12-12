@@ -289,6 +289,8 @@ class WaleronWW2Game {
       this.sunLight.shadow.map.dispose();
       this.sunLight.shadow.map = null;
     }
+    this.maxRenderRatio=this.renderer.getPixelRatio();
+    this.slowFrames=this.fastFrames=0;
     this.renderer.shadowMap.enabled = shadowsOn;
     this.sunLight.castShadow = this.renderer.shadowMap.enabled;
   }
@@ -377,6 +379,7 @@ class WaleronWW2Game {
 
       this.player.pos.copy(spawnInfo.playerSpawn);
       this.player.velY = 0;
+      this._resetView();
       this.player.yaw = 0;
       this.player.pitch = 0;
       this.player.hp = 100;
@@ -433,6 +436,7 @@ class WaleronWW2Game {
     this.director?.dispose();
     this.director=null;
     this.front?.dispose();this.front=null;
+    this.canvas.style.filter='';
     this.state = 'MENU';
     this.controlMode = 'FOOT';
     this.activeVehicle = null;
@@ -501,6 +505,7 @@ class WaleronWW2Game {
       }
       if (e.button === 0) {
         this.weapons.isFiringHeld = true;
+        if(this.controlMode==='FOOT')this.weapons.pressTime=.13;
         this.weapons.semiLatch = false;
       } else if (e.button === 2 && (this.controlMode === 'FOOT' || this.controlMode === 'EMPLACEMENT' || this.controlMode === 'VEHICLE')) {
         this.weapons.isAds = true;
@@ -896,6 +901,9 @@ class WaleronWW2Game {
       this.player.respawnTimer = 2.8;
       this.player.deathRollTarget = (Math.random() < 0.5 ? -1 : 1) * 0.68;
       this.player.deathCollapse = 0;
+      this.player.fallPitch=this.pitchObject.rotation.x;
+      this.player.fallFov=this.camera.fov;
+      this.front.map.hidden=true;
       this.weapons.isFiringHeld = false;
       this.weapons.isAds = false;
       this.weapons.setVisible(false);
@@ -905,6 +913,20 @@ class WaleronWW2Game {
     }
   }
 
+  _resetView(){
+    this.camera.rotation.set(0,0,0);
+    this.camera.position.set(0,0,0);
+    this.camera.fov=this.weapons.baseFov;
+    this.camera.updateProjectionMatrix();
+    this.yawObject.rotation.set(0,this.player.yaw,0);
+    this.pitchObject.rotation.set(0,0,0);
+    this.canvas.style.filter='';
+    this.weapons.adsFactor=0;
+    this.player.deathCollapse=0;
+    this.player.deathRollTarget=0;
+    this.player.shake=0;
+  }
+
   _respawnPlayerInPlace() {
     // Exit vehicle/emplacement cleanly if killed while mounted
     if (this.activeVehicle) { this.activeVehicle.playerOccupied = false; this.activeVehicle = null; }
@@ -912,12 +934,12 @@ class WaleronWW2Game {
     this.controlMode = 'FOOT';
     this.hud.setVehicleModeBanner(null);
 
-    // Offset 3.5m safely behind death spot using WASM collision resolver
-    const safeX = this.player.pos.x + Math.sin(this.player.yaw) * 3.5;
-    const safeZ = this.player.pos.z + Math.cos(this.player.yaw) * 3.5;
-    const res = this.wasm.resolveEntityMovement(safeX, this.player.pos.y + 0.15, safeZ, 0.45, 1.75);
-    if (this.front) { res.z=this.front.entries[this.front.stage]; res.x=this.front.stage===2?0:this.front.spawnX; }
-    this.player.pos.set(res.x, this.mapBuilder.getTerrainHeight(res.x, res.z), res.z);
+    this.player.pos.copy(this.front.respawnPoint());
+    this.player.grounded=true;
+    this.front.map.hidden=true;
+    if(this.mission.bunkerStage==='ESCAPE'){
+      this.mission.bunkerTimer=Math.max(20,this.mission.bunkerTimer);
+    }
     this.player.velY = 0;
     this.player.pitch = 0;
     this.player.hp = 100;
@@ -927,8 +949,8 @@ class WaleronWW2Game {
     this.player.dead = false;
     this.player.respawnTimer = 0;
     this.player.deathCollapse = 0;
-    this.camera.rotation.z = 0;
-    this.player.invulnTimer = 2.4; // Brief spawn protection
+    this._resetView();
+    this.player.invulnTimer = 4; // Brief spawn protection
 
     this.weapons.setVisible(true);
     this.weapons.resupplyAll();
@@ -1037,6 +1059,7 @@ class WaleronWW2Game {
     if (t >= 4.6 && this.mission.cinematicStage < 4) {
       this.mission.cinematicStage = 4;
       localStorage.removeItem(this.front.key);
+      localStorage.removeItem(this.front.phaseKey);
       this.state = 'ENDED';
       this.hud.updateCountdown(null);
       this._exitPointerLock();
@@ -1227,8 +1250,11 @@ class WaleronWW2Game {
     // AAA Call of Duty Sideways Camera Collapse & Pulsing Blood Vision during 2.8s Respawn!
     if (this.player.dead) {
       this.player.respawnTimer -= dt;
-      this.player.deathCollapse = Math.min(1, (this.player.deathCollapse || 0) + dt * 2.8);
-      const t = this.player.deathCollapse * this.player.deathCollapse;
+      const age=2.8-this.player.respawnTimer;
+      const t=THREE.MathUtils.smoothstep(age,.08,.89);
+      const impact=Math.max(0,age-.89);
+      const bounce=Math.sin(impact*16)*Math.exp(-impact*7);
+      this.player.deathCollapse=t;
       const cdEl = this.hud.elCountdown;
       if (cdEl) {
         const lbl =
@@ -1240,11 +1266,20 @@ class WaleronWW2Game {
         cdEl.textContent = lbl;
         cdEl.classList.remove('hidden');
       }
-      const eyeY = THREE.MathUtils.lerp(1.62, 0.24, t);
-      this.yawObject.position.set(this.player.pos.x + shakeX * 0.5, this.player.pos.y + eyeY, this.player.pos.z);
-      this.pitchObject.rotation.x = THREE.MathUtils.lerp(this.pitchObject.rotation.x, 0.34, Math.min(1, dt * 5));
-      this.camera.rotation.z = THREE.MathUtils.lerp(this.camera.rotation.z, this.player.deathRollTarget || 0.65, Math.min(1, dt * 6.5));
-      this.hud.updateBloodVignette(0, 0.5 + 0.5 * Math.sin(this.player.respawnTimer * 6));
+      const eyeY=THREE.MathUtils.lerp(this.player.crouching?1.1:1.62,.29,t)+.13*bounce;
+      const side=this.player.deathRollTarget;
+      const dx=Math.cos(this.player.yaw)*side*t,dz=-Math.sin(this.player.yaw)*side*t;
+      const x=this.player.pos.x+dx,z=this.player.pos.z+dz;
+      const ground=Math.max(this.player.pos.y,this.mapBuilder.getTerrainHeight(x,z));
+      this.yawObject.position.set(x,ground+eyeY,z);
+      this.pitchObject.rotation.x=THREE.MathUtils.lerp(this.player.fallPitch||0,.11,t)-.21*Math.sin(t*Math.PI)+bounce*.06;
+      this.camera.rotation.z=side*(t+.12*bounce);
+      this.camera.fov=(this.player.fallFov||74)+t*8;
+      this.camera.updateProjectionMatrix();
+      const fade=THREE.MathUtils.smoothstep(age,1.6,2.78);
+      this.canvas.style.filter='saturate('+(1-.84*t)+') brightness('+(1-.35*t-.6*fade)+')';
+      this.hud.updateBloodVignette(0,.5+.28*Math.sin(age*7)**2);
+      if(age>=.89&&age-dt<.89)this.audio.playFallImpact();
       if (this.player.respawnTimer <= 0) {
         this._respawnPlayerInPlace();
       }
@@ -1411,6 +1446,7 @@ class WaleronWW2Game {
 
   _checkMissionObjectives(dt) {
     const ch = this.currentChapter;
+    if(this.player.dead)return;
     this.front?.update(dt);
     const distToWp = this.player.pos.distanceTo(this.mission.waypoint);
 
@@ -1456,6 +1492,18 @@ class WaleronWW2Game {
       this.fpsFrames = 0;
       this.fpsAccum = 0;
       this.hud.updateTelemetry(this.currentFps);
+      if(this.state==='PLAYING' && !document.hidden && !this.director?.shot){
+        this.slowFrames=this.currentFps<39?this.slowFrames+1:0;
+        this.fastFrames=this.currentFps>56?this.fastFrames+1:0;
+        const ratio=this.renderer.getPixelRatio();
+        if(this.slowFrames>=4 && ratio>.72){
+          this.renderer.setPixelRatio(Math.max(.72,ratio-.14));
+          this.slowFrames=0;
+        }else if(this.fastFrames>=18 && ratio<this.maxRenderRatio){
+          this.renderer.setPixelRatio(Math.min(this.maxRenderRatio,ratio+.07));
+          this.fastFrames=0;
+        }
+      }
     }
 
     if (this.skyDome) {

@@ -34,7 +34,7 @@ export class FrontSectors {
     this.game=g;
     this.objective=objective.clone();
     this.key='waleron_open_v1_'+g.currentChapter.id;
-    this.phaseKey='waleron_sector_'+g.currentChapter.id;
+    this.phaseKey=this.key+'_last';
     this.half=g.currentChapter.mapSize/2;
     this.height=(x,z)=>g.mapBuilder.getTerrainHeight(x,z);
     this.nodes=sites.map(([x,d,UZ,EN,RU],i)=>{
@@ -45,12 +45,14 @@ export class FrontSectors {
     this.nodes.forEach(n=>n.done=!!(saved & 1<<n.id));
     this.captured=this.nodes.filter(n=>n.done).length;
     this.stage=this.captured>=5?2:0;
-    this.entries=[this.half+402,this.half+402,spawn.z];
-    this.spawnX=0;
-    const start=this.entries[this.stage];
-    g.player.pos.set(0,this.height(0,start),start);
+    const last=this.nodes[Number(localStorage.getItem(this.phaseKey)??-1)];
+    const checkpoint=last?.done?last:this.nodes.find(n=>n.done);
+    const start=this.stage===2?spawn.z:checkpoint?.pos.z??this.half+402;
+    const startX=this.stage===2?spawn.x:checkpoint?.pos.x??0;
+    g.player.pos.set(startX,this.height(startX,start),start);
+    this.trail=[g.player.pos.clone()];
     g.soldiers.allies.forEach((a,i)=>{
-      const x=(i%4-1.5)*3,z=start+3+Math.floor(i/4)*2;
+      const x=startX+(i%4-1.5)*5.2,z=start+2-Math.floor(i/4)*4;
       a.advanceZ=z;a.position.set(x,this.height(x,z),z);
     });
     for(const n of this.nodes){
@@ -64,11 +66,11 @@ export class FrontSectors {
     this.map.width=760;this.map.height=680;
     this.map.style.cssText='position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:min(90vw,88vh,760px);z-index:500;pointer-events:none;border:1px solid #dabc74';
     this.map.hidden=true;g.hud.elHud.append(this.map);
-    this.scout=g.vehicles.spawnVehicle({assetKey:g.currentChapter.id%2?'veh_willys_lp':'veh_ba64',x:4,z:start-5,faction:'allied',combatActive:true,getTerrainHeight:this.height});
+    this.scout=g.vehicles.spawnVehicle({assetKey:g.currentChapter.id%2?'veh_willys_lp':'veh_ba64',x:startX+4,z:start-5,faction:'allied',combatActive:true,getTerrainHeight:this.height});
     this.tank=g.vehicles.vehicles.find(v=>v.faction==='allied'&&v.drivable&&!v.isJeep&&!v.destroyed)||
-      g.vehicles.spawnVehicle({assetKey:'veh_m4_sherman',x:-4,z:start-5,faction:'allied',combatActive:true,getTerrainHeight:this.height});
+      g.vehicles.spawnVehicle({assetKey:'veh_m4_sherman',x:startX-4,z:start-5,faction:'allied',combatActive:true,getTerrainHeight:this.height});
     if(this.tank){
-      this.tank.mesh.position.set(-4,this.height(-4,start-5),start-5);
+      this.tank.mesh.position.set(startX-4,this.height(startX-4,start-5),start-5);
       this.tank.suspensionY=this.tank.mesh.position.y;
     }
     if(this.stage===2)this.finale();
@@ -163,9 +165,44 @@ export class FrontSectors {
     return '[M]  '+this.captured+'/5   '+this.active.name+'   '+Math.floor(this.active.hold*100/16)+'%';
   }
 
+  respawnPoint(){
+    const g=this.game, death=g.player.pos;
+    let best=null, score=Infinity;
+    const check=(x,z,penalty)=>{
+      if(Math.abs(x)>this.half-9||z<9-this.half||z>this.half+411)return;
+      const y=this.height(x,z);
+      if(!Number.isFinite(y)||Math.abs(y-death.y)>4)return;
+      const hit=g.wasm.resolveEntityMovement(x,y+.1,z,.5,1.8);
+      if(Math.hypot(hit.x-x,hit.z-z)>.04 || hit.supportY>y+.35)return;
+      const point=new THREE.Vector3(x,y,z);
+      const distance=point.distanceTo(death);
+      let cost=penalty+Math.abs(distance-10);
+      for(const u of g.soldiers.enemies){
+        if(!u.dead&&!u.surrendered)cost+=Math.max(0,12-point.distanceTo(u.position))*4;
+      }
+      for(const fire of g.mapBuilder.fireColumns)if(point.distanceToSquared(fire)<16)cost+=60;
+      if(cost<score){best=point;score=cost;}
+    };
+    // Prefer ground actually traversed by the player, including turns inside buildings.
+    for(const p of this.trail)if(p.distanceToSquared(death)<=24**2)check(p.x,p.z,0);
+    if(score>4){
+      for(const r of [8,13,18,4])for(let i=0;i<12;i++){
+        const a=g.player.yaw+i*Math.PI/6;
+        check(death.x+Math.sin(a)*r,death.z+Math.cos(a)*r,6+Math.min(i,12-i));
+      }
+    }
+    const point=best||death.clone();
+    this.trail=[point.clone()];
+    return point;
+  }
+
   update(dt){
     const g=this.game,p=g.player.pos;
     if(g.player.dead)return;
+    if(g.controlMode==='FOOT' && g.player.grounded && p.distanceToSquared(this.trail.at(-1))>=16){
+      this.trail.push(p.clone());
+      if(this.trail.length>12)this.trail.shift();
+    }
     if(!this.map.hidden)this.draw();
     if(this.stage!==2){
       const close=this.nearest();
@@ -191,7 +228,7 @@ export class FrontSectors {
         if(n.hold>=16&&!n.units.some(u=>!u.dead&&!u.surrendered&&u.position.distanceTo(n.pos)<32)){
           n.done=true;n.flag.material.color.setHex(0x47b789);this.captured++;
           localStorage.setItem(this.key,String(this.nodes.reduce((mask,a)=>mask|(a.done?1<<a.id:0),0)));
-          this.spawnX=n.pos.x;this.entries[0]=n.pos.z;
+          localStorage.setItem(this.phaseKey,String(n.id));
           this.retire(n);
           g.audio.playRadioBeep();
           g.hud.showRadio('HQ',n.name+'  ✓   '+this.captured+'/5',3);

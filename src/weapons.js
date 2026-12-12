@@ -162,6 +162,7 @@ export class WeaponSystem {
     this.smokeCount = 2;
 
     this.isFiringHeld = false;
+    this.pressTime=0;
     this.semiLatch = false;
     this.isAds = false;
     this.adsFactor = 0;
@@ -350,6 +351,17 @@ export class WeaponSystem {
     lThumb.position.set(-0.030, -0.030, -0.178);
     this.leftArm.add(lForearm, lCuff, lWrist, lPalm, lFingers, lThumb);
 
+    // Join the cuffs to the sleeves along their actual axes, including during inspection.
+    const connect=(mesh,start,end,length)=>{
+      const axis=end.clone().sub(start);
+      mesh.position.copy(start).lerp(end,.5);
+      mesh.scale.y=(axis.length()+.012)/length;
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),axis.normalize());
+    };
+    connect(lForearm,lCuff.position,new THREE.Vector3(-.37,-.27,.31),.46);
+    connect(rForearm,rCuff.position,new THREE.Vector3(.18,-.235,.43),.40);
+    connect(lWrist,lPalm.position,lCuff.position,.038);
+    connect(rWrist,rPalm.position,rCuff.position,.038);
     arms.add(this.rightArm, this.leftArm);
     arms.traverse((c) => {
       if (c.isMesh) { c.castShadow = false; c.frustumCulled = false; }
@@ -363,6 +375,7 @@ export class WeaponSystem {
   }
 
   setVisible(vis) {
+    this.pressTime=0;
     this.visible = vis;
     this.vmRoot.visible = vis;
     if (!vis) {
@@ -377,6 +390,7 @@ export class WeaponSystem {
   }
 
   equipLoadout(slot1Id = 'ppsh41', slot2Id = 'mauser_c96', extraArsenal = [], frags = 3, smokes = 2) {
+    this.pressTime=0;
     this.semiLatch = this.isFiringHeld = this.isAds = false;
     this.fireCooldown = this.adsFactor = this.recoilTilt = this.dynamicSpread = 0;
     this.unlockedArsenal = [...new Set([slot1Id, slot2Id, ...extraArsenal, "mg42"])];
@@ -471,7 +485,8 @@ export class WeaponSystem {
       this.rightArm.position.set(0, -0.01, 0.01);
     } else {
       // Two-handed rifle/SMG/LMG/Flamethrower grip: left hand extended forward cradling barrel handguard!
-      this.leftArm.position.set(0, 0, 0.15 - length * 0.24);
+      const handY=THREE.MathUtils.clamp(.047-(cloned?.dimensions.y||.16)*.08,.015,.052);
+      this.leftArm.position.set(0,handY,.185-length*.21);
       this.leftArm.rotation.set(0, 0, 0);
       this.rightArm.position.set(0, 0, length * 0.12);
     }
@@ -602,8 +617,9 @@ export class WeaponSystem {
     wpn.mag--;
     this.semiLatch = true;
     // Accumulator-safe cooldown addition (prevents framerate-capped slow auto fire!)
-    const interval = 60 / wpn.rpm;
-    this.fireCooldown = wpn.auto ? Math.max(0.01, this.fireCooldown + interval) : interval;
+    const interval = 60 / (wpn.rpm * (wpn.auto ? 1.07 : 1.10));
+    this.fireCooldown = wpn.auto ? this.fireCooldown + interval : interval;
+    this.pressTime=0;
 
     const origin = this._tmpOrigin;
     const forward = this._tmpForward;
@@ -799,6 +815,7 @@ export class WeaponSystem {
       }
     }
     // True high-RPM accumulator for AUTO weapons (600-1050 RPM continuous fire even at 30 FPS!)
+    if(!this.isFiringHeld && this.fireCooldown<0)this.fireCooldown=0;
     if (this.fireCooldown > 0) {
       this.fireCooldown -= dt;
       if (this.fireCooldown < 0 && !this.isFiringHeld) this.fireCooldown = 0;
@@ -815,7 +832,7 @@ export class WeaponSystem {
           wpn.mag += take;
           wpn.reserve -= take;
         }
-      } else if (this.isFiringHeld) {
+      } else if (this.isFiringHeld || this.pressTime>0) {
         let burstCap = 0;
         while (this.fireCooldown <= 0 && burstCap < 3) {
           if (!this.tryFire(onRecoilCamera)) break;
@@ -824,6 +841,7 @@ export class WeaponSystem {
         }
       }
 
+      this.pressTime=Math.max(0,this.pressTime-dt);
       const wantAds = this.isAds && !this.isReloading && !sprinting;
       this.adsFactor = THREE.MathUtils.lerp(this.adsFactor, wantAds ? 1 : 0, Math.min(1, dt * 14));
       const targetFov = THREE.MathUtils.lerp(this.baseFov, wpn.adsFov || 52, this.adsFactor);
