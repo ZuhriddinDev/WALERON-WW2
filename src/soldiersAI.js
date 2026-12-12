@@ -512,7 +512,7 @@ export class SoldiersAIManager {
   }
 
   damageUnit(unit, dmg, fuelTankExplode = false, hitDir = null, isHeadshot = false, isBlast = false) {
-    if (!unit || unit.dead || unit.vehicle || unit.surrendered || unit.airborne) return false;
+    if (!unit || unit.dead || unit.transit || unit.vehicle || unit.surrendered || unit.airborne) return false;
     let effDmg = dmg;
     if (unit.faction === 'allied') {
       // Tactical survivability: spawn cover grace + crouching behind cover reduces incoming fire significantly!
@@ -792,7 +792,7 @@ export class SoldiersAIManager {
       for (let i = 0; i < units.length; i++) {
         let dt=frameDt;
         const u = units[i];
-        if(u.airborne)continue;
+        if(u.airborne||u.transit)continue;
         u.temper??=['steady','cautious','helper'][i%3];
         if(!u.dead&&!u.vehicle&&!u.mannedEmplacement&&!u.patient&&!u.carrier&&!u.wounded&&
             u.position.distanceToSquared(playerPos)>145**2){

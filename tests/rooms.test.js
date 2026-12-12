@@ -1,0 +1,69 @@
+import {test,before,after} from 'node:test';
+import {strict as assert} from 'node:assert';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import WebSocket from 'ws';
+
+let server,url;
+before(async()=>{
+  server=spawn(process.execPath,['server.js'],{env:{...process.env,PORT:'0'},windowsHide:true});
+  const [line]=await once(server.stdout,'data');
+  url='ws://127.0.0.1:'+String(line).trim().split(' ').at(-1)+'/room';
+});
+after(()=>server?.kill());
+
+test('invalid room mode is refused without terminating the server',async()=>{
+  const socket=new WebSocket(url);
+  await once(socket,'open');
+  const closed=once(socket,'close');
+  socket.send(JSON.stringify({t:'create',mode:['coop']}));
+  assert.equal((await closed)[0],1008);
+});
+
+async function connect(t,request){
+  const socket=new WebSocket(url),inbox=[];
+  t.after(()=>socket.terminate());
+  socket.on('message',b=>inbox.push(JSON.parse(b)));
+  await once(socket,'open');
+  const send=m=>socket.send(JSON.stringify(m));
+  async function read(type){
+    for(let i=0;i<250;i++){
+      const idx=inbox.findIndex(m=>m.t===type);
+      if(idx>=0)return inbox.splice(idx,1)[0];
+      await new Promise(done=>setTimeout(done,8));
+    }
+    throw Error('Timed out '+type);
+  }
+  send(request);
+  const joined=await read('joined');
+  return {...joined,read,send,socket};
+}
+
+for(const [mode,capacity] of Object.entries({coop:4,sandbox:4,team8:16,team16:32})){
+  test(mode+' room membership, capacity and state',async t=>{
+    const host=await connect(t,{t:'create',mode,chapter:5});
+    const team=[host],join={t:'join',code:host.code};
+    for(let i=1;i<capacity;i++)team.push(await connect(t,join));
+    const peer=team[1];
+    assert.equal(team.filter(u=>u.team===1).length,capacity/2);
+    const extra=new WebSocket(url);await once(extra,'open');
+    extra.send(JSON.stringify(join));
+    assert.equal((await once(extra,'close'))[0],1008);
+    host.send({t:'start'});await peer.read('start');
+    peer.send({t:'state',p:[0,0,0,0]});
+    assert.equal((await host.read('state')).id,peer.id);
+    if(mode==='coop'){
+      host.send({t:'world',stage:1,units:[[3,4,5,100]]});
+      assert.equal((await peer.read('world')).stage,1);
+      peer.send({t:'hit',index:1});assert.equal((await host.read('hit')).index,1);
+    }else if(mode==='sandbox'){
+      peer.send({t:'map',map:{version:2}});
+      assert.equal((await host.read('map')).map.version,2);
+    }else{
+      host.send({t:'state',p:[0,1,2,0]});
+      host.send({t:'tag',id:peer.id});
+      assert.deepEqual((await peer.read('tag')).score,[1,0]);
+    }
+    const gone=once(peer.socket,'close');host.socket.close();await gone;
+  });
+}

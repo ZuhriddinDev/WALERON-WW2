@@ -1,3 +1,4 @@
+import {workspace} from './workspace.js';
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {loadLife,model,types} from './lifeModels.js';
@@ -31,7 +32,9 @@ function chart(hud){
   return {tex,pts};
 }
 
-export async function openDesk(hud,editor=false){
+export async function openDesk(hud,mode=false,link=null){
+  const editor=Boolean(mode);
+  let studio;
   if(document.querySelector('#operations'))return;
   const root=document.createElement('div');
   root.id='operations';
@@ -47,6 +50,7 @@ export async function openDesk(hud,editor=false){
   let renderer,scene,controls,frame,resize;
   const extras=[];
   function close(){
+    studio?.dispose();
     cancelAnimationFrame(frame);
     removeEventListener('keydown',keys,true);if(resize)removeEventListener('resize',resize);
     controls?.dispose();
@@ -57,6 +61,7 @@ export async function openDesk(hud,editor=false){
   addEventListener('keydown',keys,true);
   btn('← '+exit,close);
   function dossier(i=hud.selectedChapterId){close();hud.selectedChapterId=i;hud.openWarRoom();}
+  if(!editor&&localStorage.getItem('wal_home'))btn('14 / Uyga qaytish',()=>{close();openDesk(hud,'home');});
   if(!editor)btn(pick('Boblar','Chapters','Главы'),()=>dossier());
   try{await loadLife();}catch{note.textContent='GLB / offline';return;}
   if(!root.isConnected)return;
@@ -92,36 +97,9 @@ export async function openDesk(hud,editor=false){
     ray.setFromCamera(mouse,camera);click?.();
   };
   if(editor){
-    camera.position.set(22,26,30);
-    const grid=new T.GridHelper(80,80,0xfac47d,0x535d44);
-    grid.position.y=.01;scene.add(grid);extras.push(grid.geometry,grid.material);
-    const select=document.createElement('select');
-    for(const type of types)select.add(new Option(type,type));bar.append(select);
-    let yaw=0,remove=false,preview=false;
-    const list=[],history=[],saveKey='waleron_scene_v1';
-    function add(item,index=list.length){const [k,x,z,r]=item;list.splice(index,0,{item,obj:place(k,x,.02,z,r)});}
-    function save(){localStorage.setItem(saveKey,JSON.stringify(list.map(a=>a.item)));}
-    try{for(const a of JSON.parse(localStorage.getItem(saveKey)||'[]').slice(0,300))if(types.includes(a[0]))add(a);}catch{}
-    const status=()=>note.textContent=pick('Bosish — joylash  ·  Sudrash — aylantirish','Click to place  ·  Drag to orbit','Щелчок — поставить  ·  Тянуть — вращать')+'    /    '+(remove?pick('O‘chirish','Erase','Удалить'):select.value+'  '+Math.round(yaw*180/Math.PI)+'°')+'    /    '+list.length+'    ·    '+pick('Avtomatik saqlanadi','Auto save','Автосохранение');
-    btn('↻ 45°',()=>{yaw=(yaw+Math.PI/4)%(Math.PI*2);status();});
-    btn(pick('O‘chirish','Erase','Удалить'),()=>{remove=!remove;status();});
-    select.onchange=()=>{remove=false;status();};
-    btn('↶',()=>{const h=history.pop();if(!h)return;if(h.restore)add(h.restore,h.index);else list.pop()?.obj.removeFromParent();save();status();});
-    btn(pick('Ko‘rish','Preview','Просмотр'),()=>{preview=!preview;grid.visible=!preview;controls.autoRotate=preview;note.hidden=preview;});
-    click=()=>{
-      if(preview)return;
-      if(remove){
-        const o=ray.intersectObjects(list.map(a=>a.obj),false)[0]?.object;
-        const i=list.findIndex(a=>a.obj===o);
-        if(i<0)return;
-        history.push({index:i,restore:list.splice(i,1)[0].item});o.removeFromParent();
-      }else{
-        const p=ray.intersectObject(floor)[0]?.point;
-        if(!p||list.length>=300)return;
-        history.push({});add([select.value,Math.round(p.x),Math.round(p.z),yaw]);
-      }
-      save();status();
-    };status();
+    floor.visible=false;
+    studio=workspace({hud,root,bar,btn,note,view,scene,camera,sun,controls,extras,mode,link});
+    animate=studio.tick;
   }else{
     camera.position.set(0,4.1,4.25);controls.target.set(0,1,-.38);
     controls.maxAzimuthAngle=.95;controls.minAzimuthAngle=-.95;controls.enablePan=false;
@@ -203,7 +181,7 @@ export async function openDesk(hud,editor=false){
     };
   }
   function loop(ms){
-    frame=requestAnimationFrame(loop);controls.update();animate(ms/1000);renderer.render(scene,camera);
+    frame=requestAnimationFrame(loop);if(controls.enabled)controls.update();animate(ms/1000);renderer.render(scene,camera);
   }
   loop(0);
 }

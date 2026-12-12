@@ -24,7 +24,7 @@ export class FrontSectors {
     this.game=g;
     this.id=g.currentChapter.id;
     this.plan=plans[this.id];
-    this.key='waleron_story_v2_'+this.id;
+    this.key=g.link?'wal_room_'+g.link.code+'_'+this.id:'waleron_story_v2_'+this.id;
     this.phaseKey=this.key+'_position';
     this.half=g.currentChapter.mapSize/2;
     this.height=(x,z)=>g.mapBuilder.getTerrainHeight(x,z);
@@ -166,7 +166,7 @@ export class FrontSectors {
       if(this.trail.length>12)this.trail.shift();
     }
     if(!this.map.hidden)this.draw();
-    if(g.director?.world.story.underground)return;
+    if(g.director?.world.story.underground||g.director?.world.explore.below)return;
     if(this.finished||g.mission.bunkerStage==='ESCAPE')return;
     for(let i=this.reserves.length-1;i>=0;i--){
       const args=this.reserves[i];

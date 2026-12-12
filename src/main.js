@@ -5,6 +5,10 @@ import {BattleDirector} from './battleDirector.js';
 // Battlefield Drivable Tanks & Mountable MGs/Artillery, Enemy Loot Drops, Incoming Grenade Warnings,
 // Silent 92-Asset Preload, and Locked 60 FPS Optimization!
 
+import {loadParts} from './explore.js';
+import {openDesk} from './desk.js';
+import {lobby} from './online.js';
+import {Cinema} from './cinema.js';
 import {loadLife} from './lifeModels.js';
 import {ending} from './story.js';
 import * as THREE from 'three';
@@ -245,6 +249,8 @@ class WaleronWW2Game {
 
     this._initParticleInstancedMesh();
     this.field = new FieldEffects(this);
+    this.cinema=new Cinema(this);
+    document.getElementById('btn-online').onclick=()=>lobby(this);
     this._bindInputEvents();
     this.applyGraphicsQuality(this.hud.quality, this.hud.shadows);
   }
@@ -348,6 +354,7 @@ class WaleronWW2Game {
   }
 
   async loadAndStartChapter(chapterId) {
+    this.cinema.clear();
     this.director?.dispose();
     this.director=null;
     this.front?.dispose();this.front=null;
@@ -376,7 +383,7 @@ class WaleronWW2Game {
         ...WW2_KIT_KEYS, ...CHAPTER_MODELS[ch.id],
         'map_jerrycan', 'map_old_ammo_case', 'veh_m4_sherman', 'map_m1919_browning',
       ])];
-      await loadLife();
+      await Promise.all([loadLife(),loadParts()]);
       await this.assetManager.loadBatch(assets, (pct) => {
         this.hud.updateLoadingProgress(pct);
       });
@@ -443,6 +450,7 @@ class WaleronWW2Game {
   }
 
   returnToMainMenu() {
+    this.link?.leave();this.cinema.clear();
     this.director?.dispose();
     this.director=null;
     this.front?.dispose();this.front=null;
@@ -482,7 +490,7 @@ class WaleronWW2Game {
     });
 
     this.canvas.addEventListener('click', () => {
-      if (this.state === 'PLAYING' && document.pointerLockElement !== this.canvas) {
+      if (this.state === 'PLAYING' && !this.cinema.active && document.pointerLockElement !== this.canvas) {
         this._requestPointerLock();
       }
     });
@@ -507,7 +515,7 @@ class WaleronWW2Game {
     });
 
     document.addEventListener('mousedown', (e) => {
-      if (this.state !== 'PLAYING' || this.director?.shot || this.front?.map?.hidden===false || this.player.dead) return;
+      if (this.cinema.active || this.state !== 'PLAYING' || this.director?.shot || this.front?.map?.hidden===false || this.player.dead) return;
       this.audio.ensureInit();
       if (document.pointerLockElement !== this.canvas) {
         this._requestPointerLock();
@@ -540,6 +548,10 @@ class WaleronWW2Game {
 
     window.addEventListener('keydown', (e) => {
       const code = e.code;
+      if(this.cinema.active)return;
+      if(this.state==='PLAYING'&&!e.repeat&&['F6','F7'].includes(code)&&!this.link){
+        e.preventDefault();this.cinema.open(code==='F7');return;
+      }
       this.keys[code] = true;
 
       if (code === 'Tab') {
@@ -598,6 +610,9 @@ class WaleronWW2Game {
         return;
       }
 
+      const explore=this.director.world.explore;
+      if(!e.repeat&&explore.input(code)){this.keys[code]=false;return;}
+      if(explore.ride||explore.below)return;
       if (code === 'KeyE' || code === 'KeyF') {
         if (!e.repeat) this._tryInteract(false);
         return;
@@ -843,6 +858,7 @@ class WaleronWW2Game {
       if(d<15&&!u.isBoss)u.fear=3+Math.random()*2;
     }
     if (maxDamage > 0) {
+      this.director?.world.explore.blast(center,radius);
       for (const cover of this.mapBuilder.cover) {
         if (cover.broken || cover.pos.distanceTo(center)>radius) continue;
         cover.broken=true;
@@ -911,7 +927,7 @@ class WaleronWW2Game {
       this.player.shake=Math.max(this.player.shake,.06);
       return;
     }
-    if(this.director?.world.story.underground)return;
+    if(this.director?.world.story.underground||this.director?.world.explore.below)return;
     const mult = this.controlMode === 'VEHICLE' ? 0.22 : 1.0;
     if (origin) this.field.hit = {pos:origin.clone(), time:this.field.clock};
     this.player.hp = Math.max(0, this.player.hp - amount * mult);
@@ -921,6 +937,7 @@ class WaleronWW2Game {
     if (this.player.hp <= 0) {
       // AAA CALL OF DUTY STYLE DEATH COLLAPSE + 2.8s IN-PLACE RESPAWN!
       this.player.dead = true;
+      this.director?.world.explore.exit();
       this.player.respawnTimer = 2.8;
       this.player.deathRollTarget = (Math.random() < 0.5 ? -1 : 1) * 0.68;
       this.player.deathCollapse = 0;
@@ -983,6 +1000,7 @@ class WaleronWW2Game {
 
   _completeChapter() {
     this.front.map.hidden=true;
+    if(this.link?.isHost)this.link.send({t:'world',units:[],done:true});
     this.director.startShot('departure');
   }
 
@@ -990,6 +1008,7 @@ class WaleronWW2Game {
     if (this.state !== 'PLAYING') return;
     if (this.front?.key) { localStorage.removeItem(this.front.key); localStorage.removeItem(this.front.phaseKey); }
     const nextId = Math.min(13, this.currentChapter.id + 1);
+    this.link?.leave();
     this.hud.unlockChapter(nextId);
     this.audio.finale();
 
@@ -1010,6 +1029,7 @@ class WaleronWW2Game {
   }
 
   _startBunkerDetonationCinematic() {
+    if(this.link?.isHost)this.link.send({t:'world',units:[],done:true});
     this.state = 'CINEMATIC';
     this.mission.bunkerStage = 'DETONATING';
     this.audio.finale();
@@ -1087,14 +1107,17 @@ class WaleronWW2Game {
       localStorage.removeItem(this.front.phaseKey);
       this.state = 'ENDED';
       this.hud.updateCountdown(null);
+      localStorage.setItem('wal_home','1');
+      localStorage.setItem('wal_survivors',String(this.soldiers.allies.filter(a=>!a.dead).length));
       this._exitPointerLock();
       this.hud.showModal({
         title: this.i18n.t('victoryFinaleTitle'),
         desc: ending(),
-        primaryLabel: this.i18n.t('mainMenuBtn'),
+        primaryLabel: '14 / Uyga qaytish',
         onPrimary: () => {
           this.hud.hideModal();
           this.returnToMainMenu();
+          openDesk(this.hud,'home');
         },
       });
     }
@@ -1162,6 +1185,7 @@ class WaleronWW2Game {
         const clampedEnd = worldHit ? this._projClamp.set(worldHit.point.x, worldHit.point.y, worldHit.point.z) : p1;
         const soldierHit = this.soldiers.testSegmentHitEnemies(p0, clampedEnd, info.damage);
         if (soldierHit && soldierHit.distance <= worldDist) {
+          if(this.link&&!this.link.isHost)this.link.send({t:'hit',index:this.soldiers.enemies.indexOf(soldierHit.enemy)});
           this.audio.playHitmarker(soldierHit.isHeadshot);
           if (soldierHit.isHeadshot) this.field.helmet(soldierHit);
           this.hud.triggerHitmarker(soldierHit.isHeadshot);
@@ -1174,6 +1198,7 @@ class WaleronWW2Game {
       // 3. Apply Solid Cover / Target / Vehicle Impact & Material FX!
       if (worldHit) {
         const hitMeta = worldHit.meta;
+        if(hitMeta?.type==='scenery')this.director.world.explore.break(hitMeta.piece,info.damage);
         if (hitMeta?.type === 'explosive') {
           this._igniteProp(hitMeta);
         } else if (hitMeta?.type === 'shooting_target') {
@@ -1408,7 +1433,7 @@ class WaleronWW2Game {
     if (sprinting && moving) this.player.stamina = Math.max(0, this.player.stamina - dt * 20);
     else this.player.stamina = Math.min(100, this.player.stamina + dt * 18);
 
-    const baseSpeed = this.player.crouching ? 3.4 : sprinting ? 8.5 : 5.6;
+    const baseSpeed = this.director.world.explore.prone?1.65:this.player.crouching ? 3.4 : sprinting ? 8.5 : 5.6;
     let vx = 0, vz = 0;
     if (moving) {
       const len = Math.hypot(moveF, moveR);
@@ -1431,18 +1456,19 @@ class WaleronWW2Game {
     const nextZ = this.player.pos.z + vz * dt;
     let nextY = this.player.pos.y + this.player.velY * dt;
 
-    const cellar=this.director?.world.story.underground;
+    const cellar=this.director?.world.story.underground||this.director.world.explore.below;
+    const depth=this.director.world.explore.below?-15:-20;
     const col = this.wasm.resolveEntityMovement(
       nextX,
-      Math.max(nextY, cellar?-20:this.mapBuilder.getTerrainHeight(nextX, nextZ)) + 0.05,
+      Math.max(nextY, cellar?depth:this.mapBuilder.getTerrainHeight(nextX, nextZ)) + 0.05,
       nextZ,
       0.44,
-      this.player.crouching ? 1.15 : 1.75
+      this.director.world.explore.prone?.58:this.player.crouching ? 1.15 : 1.75
     );
     this.player.pos.x = col.x;
     this.player.pos.z = col.z;
 
-    const groundY = cellar?-20:Math.max(this.mapBuilder.getTerrainHeight(this.player.pos.x, this.player.pos.z), col.supportY);
+    const groundY = cellar?depth:Math.max(this.mapBuilder.getTerrainHeight(this.player.pos.x, this.player.pos.z), col.supportY);
     if (nextY <= groundY) {
       nextY = groundY;
       this.player.velY = 0;
@@ -1467,7 +1493,7 @@ class WaleronWW2Game {
     this.weapons.steady=Boolean(holding && this.weapons.breath>0);
     this.weapons.breath=holding?Math.max(0,this.weapons.breath-dt):Math.min(3,this.weapons.breath+dt*0.8);
     const sway=scoped && !this.weapons.steady ? 0.0028*Math.sin(this.field.clock*2.2) : 0;
-    const eyeTarget = this.player.crouching ? 1.08 : 1.68;
+    const eyeTarget = this.director.world.explore.prone?.48:this.player.crouching ? 1.08 : 1.68;
     this._currentEye = THREE.MathUtils.lerp(this._currentEye ?? 1.68, eyeTarget, Math.min(1, dt * 12));
 
     this.yawObject.position.set(this.player.pos.x + shakeX, this.player.pos.y + this._currentEye + shakeY, this.player.pos.z);
@@ -1517,6 +1543,7 @@ class WaleronWW2Game {
     requestAnimationFrame((t) => this._loop(t));
     const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrameTime) / 1000));
     this.lastFrameTime = now;
+    if(this.cinema.active){this.cinema.draw(dt);return;}
 
     this.fpsFrames++;
     this.fpsAccum += dt;
@@ -1561,7 +1588,8 @@ class WaleronWW2Game {
       this.director.film(dt);
     }else if (this.state === 'PLAYING') {
       this.director?.update(dt);
-      const { horizSpeed, sprinting } = this._updatePlayerAndVehicle(dt);
+      const { horizSpeed, sprinting } = this.director.world.explore.drive(dt)||this._updatePlayerAndVehicle(dt);
+      this.link?.move(this.player.pos,this.player.yaw,this.scene);
       const p = this.player.pos;
       this.audio.forest=this.currentChapter.id===6;
       this.audio.indoors = this.director.world.story.underground || this.currentChapter.id === 13 && Math.abs(p.x) < 22 && p.z < -29 && p.z > -102 && p.y < 7;
@@ -1693,6 +1721,7 @@ class WaleronWW2Game {
 
     this.vfx.update(dt);
     this._syncWasmParticlesToInstancedMesh();
+    if(this.state==='PLAYING')this.cinema.record(dt);
     this.renderer.render(this.scene, this.camera);
     const director=this.director;
     if(this.state==='PLAYING'&&director&&!director.photo&&director.clock>5&&!this.player.dead){

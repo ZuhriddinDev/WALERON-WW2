@@ -93,12 +93,25 @@ export class WW2MapBuilder {
     this.finalWave.length = 0;
     this.cover.length = 0;
     this.craters.length = 0;
+    this.dynamicHoles=[];
+    this.forest=[];
     this.explosives.length = 0;
     this.pointLightCount = 0;
     this.bunkerComplexGroup = null;
   }
 
-  getTerrainHeight(x, z) {
+  getTerrainHeight(x,z){
+    let h=this.baseHeight(x,z);
+    if(!this.dynamicHoles?.length)return h;
+    let depth=0;
+    for(const a of this.dynamicHoles){
+      const f=1-((x-a.x)**2+(z-a.z)**2)/(a.r*a.r);
+      if(f>0)depth=Math.max(depth,.85*f*f);
+    }
+    return h-depth;
+  }
+
+  baseHeight(x, z) {
     if (z <= 136 || !this.currentChapter) return this._chapterHeight(x,z);
     if (z >= 152) return approachHeight(x,z,this.currentChapter.mapSize/2,this.currentChapter.id);
     return THREE.MathUtils.lerp(this._chapterHeight(x,136),approachHeight(x,z,this.currentChapter.mapSize/2,this.currentChapter.id),THREE.MathUtils.smoothstep(z,136,152));
@@ -2030,6 +2043,9 @@ export class WW2MapBuilder {
       im.frustumCulled=false;
     }
 
+    const trees=/^kit_(pine_tree_ww2|dead_tree_war)$/.test(assetKey)
+      ? placements.map((p,i)=>({mesh:im,i,base:new THREE.Vector3(p.x,p.y,p.z),colliders:[]})) : null;
+    if(trees)this.forest.push(...trees);
     const isSolid = solidOverride !== null ? solidOverride : Boolean(entry.spec?.solid);
     if (isSolid) {
       const dim = entry.dimensions || { x: 1.5, y: 1.5, z: 1.5 };
@@ -2059,8 +2075,9 @@ export class WW2MapBuilder {
           im.getMatrixAt(i,dummy.matrix);
           for(const part of entry.parts){
             const {min,max}=part.clone().applyMatrix4(dummy.matrix);
-            this.wasm.addCollider(min.x,min.y,min.z,max.x,max.y,max.z,
+            const partId=this.wasm.addCollider(min.x,min.y,min.z,max.x,max.y,max.z,
               {type:'kit_prop',key:assetKey,materialType:matType});
+            trees?.[i].colliders.push(partId);
           }
           continue;
         }
@@ -2080,6 +2097,7 @@ export class WW2MapBuilder {
         const pos=new THREE.Vector3(p.x,p.y+hy*.5,p.z);
         const meta={type:'kit_prop',key:assetKey,materialType:matType};
         const collider=this.wasm.addCollider(p.x-hx,p.y,p.z-hz,p.x+hx,p.y+hy,p.z+hz,meta);
+        trees?.[i].colliders.push(collider);
         if(assetKey==='kit_ammo_crate' || assetKey==='kit_sandbag_wall'){
           this.cover.push({mesh:im,instance:i,collider,pos});
         }

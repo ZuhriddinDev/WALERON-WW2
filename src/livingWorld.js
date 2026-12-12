@@ -1,3 +1,4 @@
+import {Explore} from './explore.js';
 import * as T from 'three';
 import {model} from './lifeModels.js';
 import {Story} from './story.js';
@@ -31,7 +32,7 @@ export class LivingWorld{
     this.puddles.material.roughness=.17;
     this.wind=new T.Vector2();
     this.story=new Story(this);
-    this.scenery();
+    this.scenery();this.explore=new Explore(this);
   }
 
   keep(item){this.owned.push(item);return item;}
@@ -236,9 +237,10 @@ export class LivingWorld{
     this.climate(t,dt,p);this.stream(t,p);
     if(!this.story.underground)this.activity(t,p);
     this.story.update(t,p,dt);
+    this.explore.update(dt);
   }
   dispose(){
-    this.story.dispose();this.g.vfx.wind=null;
+    this.explore.dispose();this.story.dispose();this.g.vfx.wind=null;
     for(const c of this.chunks)for(const m of c.active)m.dispose();
     for(const o of this.owned)o.dispose();
   }
