@@ -409,6 +409,8 @@ export function animateWW2Soldier(rig, u, dt, isMoving) {
     const raw = Math.min(1, u.deathFall / 1.45);
     // Ease-out bounce curve so body accelerates with gravity and thuds onto terrain
     const t = raw < 0.78 ? (raw / 0.78) * (raw / 0.78) : 1.0 - Math.sin(((raw - 0.78) / 0.22) * Math.PI) * 0.04;
+    // Keep the torso above the ground as the root pivots from upright to prone.
+    rig.root.position.y = .21 * t;
     const style = u.deathStyle || 0;
     const side = u.deathSide || 1;
 

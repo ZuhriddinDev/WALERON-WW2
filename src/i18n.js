@@ -4,7 +4,6 @@
 export const I18N = {
   UZ: {
     studio: 'ZS GAMES TAQDIM ETADI',
-    subtitle: '1941–1945 • GENERAL SHTAYNER IZIDAN',
     campaignBtn: 'KAMPANIYA',
     settingsBtn: 'SOZLAMALAR',
     controlsBtn: 'BOSHQARUV',
@@ -68,7 +67,6 @@ export const I18N = {
   },
   RU: {
     studio: 'ZS GAMES ПРЕДСТАВЛЯЕТ',
-    subtitle: '1941–1945 • ОХОТА НА ГЕНЕРАЛА ШТАЙНЕРА',
     campaignBtn: 'КАМПАНИЯ',
     settingsBtn: 'НАСТРОЙКИ',
     controlsBtn: 'УПРАВЛЕНИЕ',
@@ -132,7 +130,6 @@ export const I18N = {
   },
   EN: {
     studio: 'ZS GAMES PRESENTS',
-    subtitle: '1941–1945 • HUNT FOR GENERAL SHTAYNER',
     campaignBtn: 'CAMPAIGN',
     settingsBtn: 'SETTINGS',
     controlsBtn: 'CONTROLS',

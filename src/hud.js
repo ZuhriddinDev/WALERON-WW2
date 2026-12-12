@@ -145,7 +145,6 @@ export class TacticalHUD {
       b.classList.toggle('active', b.dataset.lang === this.i18n.lang);
     });
     document.getElementById('load-status-lbl').textContent = t('loadingTitle');
-    document.getElementById('ui-subtitle').textContent = t('subtitle');
     document.getElementById('btn-campaign').textContent = t('campaignBtn');
     document.getElementById('btn-settings').textContent = t('settingsBtn');
     document.getElementById('btn-controls').textContent = t('controlsBtn');
@@ -724,7 +723,7 @@ export class TacticalHUD {
       ctx.fillStyle = '#63d471'; ctx.beginPath(); ctx.arc(p.x, p.y, 2.8, 0, Math.PI * 2); ctx.fill();
     }
     for (const e of enemies) {
-      if (e.dead) continue;
+      if (e.dead || e.surrendered) continue;
       const p = toRadar(e.position.x, e.position.z);
       ctx.fillStyle = e.isBoss ? '#ffaa00' : '#ff4747'; ctx.beginPath(); ctx.arc(p.x, p.y, e.isBoss ? 5 : 3.2, 0, Math.PI * 2); ctx.fill();
     }

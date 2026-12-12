@@ -140,6 +140,18 @@ export const ASSET_MANIFEST = {
 };
 
 import kit from '../public/models/ww2_kit/manifest.json?raw';
-export const WW2_KIT_KEYS = JSON.parse(kit).assets.map(({file}) => 'kit_' + file.replace(/\.glb$/, ''));
+import landmarks from '../public/models/landmarks/manifest.json?raw';
+
+for(const {file,solid} of JSON.parse(landmarks)){
+  const name=file.slice(0,-4);
+  ASSET_MANIFEST['kit_'+name]={
+    path:'models/landmarks/'+file,category:'map',rawMeters:true,solid,
+    materialType:/span|wagon|signal/.test(name)?'metal':name==='village_mill'?'stone':'wood',
+  };
+}
+export const WW2_KIT_KEYS = [...new Set([
+  ...JSON.parse(kit).assets.map(({file})=>'kit_'+file.slice(0,-4)),
+  ...Object.keys(ASSET_MANIFEST).filter(key=>key.startsWith('kit_')),
+])];
 export const ALL_ASSET_KEYS = Object.keys(ASSET_MANIFEST);
 export const TOTAL_GLB_COUNT = ALL_ASSET_KEYS.length;

@@ -100,9 +100,13 @@ export class FieldEffects {
       enemy.fieldHelmet = shell;
     }
     const pos = g.player.pos;
-    if(!this.threatPlayed && this.clock>18 && threats[g.currentChapter.id]){
+    if(!this.threatPlayed && this.clock>22){
       this.threatPlayed=true;
-      const msg=g.i18n.pick(threats[g.currentChapter.id]);
+      const msg=g.i18n.pick(threats[g.currentChapter.id] || {
+        UZ:'Sizni kuzatyapman, askar. Hali yana uchrashamiz.',
+        EN:'I am watching you, soldier. We will meet again.',
+        RU:'\u041c\u044b \u0435\u0449\u0451 \u0432\u0441\u0442\u0440\u0435\u0442\u0438\u043c\u0441\u044f.'
+      });
       g.audio.playRadioBeep();g.hud.showRadio('GEN. SHTAYNER',msg,8);
       if(window.speechSynthesis && g.audio.volume>0){
         const voice=new SpeechSynthesisUtterance(msg);

@@ -1,0 +1,82 @@
+[
+  {
+    "file": "iron_span.glb",
+    "triangles": 1716,
+    "solid": false,
+    "size": [
+      6.72,
+      5.625,
+      24.59
+    ]
+  },
+  {
+    "file": "freight_wagon.glb",
+    "triangles": 1344,
+    "solid": true,
+    "size": [
+      3.53,
+      4.02,
+      10.1
+    ]
+  },
+  {
+    "file": "water_tower.glb",
+    "triangles": 840,
+    "solid": true,
+    "size": [
+      5.694,
+      13.823,
+      5.84
+    ]
+  },
+  {
+    "file": "village_mill.glb",
+    "triangles": 372,
+    "solid": true,
+    "size": [
+      6.72,
+      11.45,
+      7.96
+    ]
+  },
+  {
+    "file": "mill_sails.glb",
+    "triangles": 948,
+    "solid": false,
+    "size": [
+      11.43,
+      11.43,
+      0.49
+    ]
+  },
+  {
+    "file": "aid_tent.glb",
+    "triangles": 480,
+    "solid": true,
+    "size": [
+      6.261,
+      3.933,
+      7.425
+    ]
+  },
+  {
+    "file": "signal_post.glb",
+    "triangles": 264,
+    "solid": true,
+    "size": [
+      4.0,
+      11.788,
+      4.0
+    ]
+  },
+  {
+    "file": "direction_post.glb",
+    "triangles": 108,
+    "solid": true,
+    "size": [
+      2.42,
+      2.8,
+      0.232
+    ]
+  }
+]

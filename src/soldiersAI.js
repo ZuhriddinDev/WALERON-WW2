@@ -1,3 +1,4 @@
+import {fieldBehaviour} from './fieldBehaviour.js';
 // src/soldiersAI.js
 // Rigged (65-Joint Mixamo) + Tactical Infantry Soldiers with Bone-Socketed 2-Handed Weapon Grips,
 // Faction-Accurate Randomized Loadouts, Dedicated Axis Flamethrower Trooper (with explosive back fuel tank!),
@@ -329,6 +330,7 @@ export class SoldiersAIManager {
         new THREE.MeshBasicMaterial({ color: badgeColor })
       );
       badge.position.set(0, isBoss ? 2.28 : 2.06, 0);
+      badge.name = 'unitBadge';
       group.add(badge);
     }
 
@@ -349,7 +351,7 @@ export class SoldiersAIManager {
       squadIndex,
       classDef,
       group,
-      body,
+      body, shadow,
       weaponRig,
       muzzleFlash,
       flameLight,
@@ -392,7 +394,7 @@ export class SoldiersAIManager {
 
   getAliveEnemyCount() {
     let cnt = 0;
-    for (let i = 0; i < this.enemies.length; i++) if (!this.enemies[i].dead) cnt++;
+    for (let i = 0; i < this.enemies.length; i++) if (!this.enemies[i].dead && !this.enemies[i].surrendered) cnt++;
     return cnt;
   }
 
@@ -425,7 +427,7 @@ export class SoldiersAIManager {
   }
 
   _spawnGroundBloodDecal(x, y, z, scaleMult = 1.0) {
-    if (this.bloodDecals.length > 72) {
+    while (this.bloodDecals.length >= 69) {
       const old = this.bloodDecals.shift();
       this.scene.remove(old.mesh || old);
     }
@@ -465,7 +467,7 @@ export class SoldiersAIManager {
 
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
-      if (e.dead) continue;
+      if (e.dead || e.vehicle || e.surrendered) continue;
 
       const ex = e.position.x, ey = e.position.y, ez = e.position.z;
       const effH = e.crouching ? 1.35 : e.isBoss ? 2.05 : 1.9;
@@ -509,7 +511,7 @@ export class SoldiersAIManager {
   }
 
   damageUnit(unit, dmg, fuelTankExplode = false, hitDir = null, isHeadshot = false, isBlast = false) {
-    if (!unit || unit.dead) return false;
+    if (!unit || unit.dead || unit.vehicle || unit.surrendered || unit.airborne) return false;
     let effDmg = dmg;
     if (unit.faction === 'allied') {
       // Tactical survivability: spawn cover grace + crouching behind cover reduces incoming fire significantly!
@@ -528,6 +530,8 @@ export class SoldiersAIManager {
 
     if (unit.hp <= 0) {
       unit.dead = true;
+      unit.group.getObjectByName('unitBadge')?.removeFromParent();
+      if(unit.flameLight) unit.flameLight.intensity = 0;
       unit.hp = 0;
       unit.deathSide = Math.random() < 0.5 ? -1 : 1;
       unit.deathStyle = isBlast ? 4 : isHeadshot ? 3 : Math.floor(Math.random() * 3);
@@ -559,10 +563,8 @@ export class SoldiersAIManager {
         unit.mannedEmplacement = null;
       }
 
-      // Expanding dark crimson blood pool directly under the fallen soldier's torso
-      const fallBackX = unit.position.x + (hitDir ? hitDir.x * 0.65 : -Math.sin(unit.group.rotation.y) * 0.55);
-      const fallBackZ = unit.position.z + (hitDir ? hitDir.z * 0.65 : -Math.cos(unit.group.rotation.y) * 0.55);
-      this._spawnGroundBloodDecal(fallBackX, unit.position.y, fallBackZ, isHeadshot || isBlast ? 1.28 : 1.08);
+      unit.poolSize = isBlast ? 1.6 : isHeadshot ? 1.4 : 1.2;
+      unit.trailDistance = 0;
 
       // Dramatic Low-Poly Fuel Tank Explosion when Axis Flamethrower Trooper's fuel tank blows!
       if ((unit.isFlamer && (fuelTankExplode || Math.random() < 0.45)) && this.onExplosion) {
@@ -591,13 +593,19 @@ export class SoldiersAIManager {
     const hitList = (arr) => {
       for (let i = 0; i < arr.length; i++) {
         const u = arr[i];
-        if (u.dead) continue;
+        if (u.dead || u.vehicle) continue;
         const d = u.position.distanceTo(center);
         if (d <= radius) {
           const falloff = 1 - d / (radius * 1.15);
           const blastDir = u.position.clone().sub(center).setY(0).normalize();
           this._spawnBloodSplatter(u.position.clone().add(new THREE.Vector3(0, 1.1, 0)), 14, blastDir);
-          if (this.damageUnit(u, maxDamage * falloff, false, blastDir, false, true)) kills++;
+          if (this.damageUnit(u, maxDamage * falloff, false, blastDir, false, true)) {
+            kills++;
+            const push = 2 + 6 * falloff;
+            u.deathVelX = blastDir.x * push;
+            u.deathVelZ = blastDir.z * push;
+            u.deathVelY = 2.1 + falloff * 4.3;
+          }
         }
       }
     };
@@ -630,6 +638,59 @@ export class SoldiersAIManager {
   _animateSoldierRig(u, dt, isMoving) {
     if (u.rig) {
       animateWW2Soldier(u.rig, u, dt, isMoving);
+    }
+  }
+
+  _updateCrew(u,height) {
+    const v=u.vehicle;
+    if(v){
+      if(!v.destroyed && !v.playerOccupied && !u.dead){
+        u.position.copy(v.mesh.position);
+        return true;
+      }
+      const p=v.mesh.position;
+      const x=p.x+Math.cos(v.mesh.rotation.y)*(v.dimensions.x*.5+1);
+      const z=p.z-Math.sin(v.mesh.rotation.y)*(v.dimensions.x*.5+1);
+      const exit=this.wasm.resolveEntityMovement(x,height(x,z)+.1,z,.42,1.75);
+      u.position.set(exit.x,height(exit.x,exit.z),exit.z);
+      u.advanceZ=exit.z;
+      u.vehicle=null;
+      v.driver=null;
+      u.group.visible=true;
+      return false;
+    }
+    if(u.dead || u.mannedEmplacement || u.squadIndex===0 || !this.vehicles)return false;
+    for(const ride of this.vehicles.vehicles){
+      if(!ride.escort || ride.playerOccupied || ride.driver || ride.destroyed)continue;
+      if(u.position.distanceToSquared(ride.mesh.position)>9**2)continue;
+      ride.driver=u;
+      u.vehicle=ride;
+      u.group.visible=false;
+      u.position.copy(ride.mesh.position);
+      return true;
+    }
+    return false;
+  }
+
+  _chooseCover(u,target) {
+    if(u.coverSpot?.owner===u) u.coverSpot.owner=null;
+    u.coverSpot=null;
+    if(!target || !this.cover || u.mannedEmplacement || u.isFlamer)return;
+    let score=15*15;
+    for(const c of this.cover){
+      if(c.broken || (c.owner && !c.owner.dead))continue;
+      const d=u.position.distanceToSquared(c.pos);
+      if(d>=score || Math.abs(c.pos.y-u.position.y)>2)continue;
+      if(c.pos.distanceToSquared(target)<36)continue;
+      u.coverSpot=c;
+      score=d;
+    }
+    if(u.coverSpot){
+      u.coverSpot.owner=u;
+      const p=u.coverSpot.pos;
+      const angle=Math.atan2(p.x-target.x,p.z-target.z);
+      u.shelterX=p.x+Math.sin(angle)*1.35;
+      u.shelterZ=p.z+Math.cos(angle)*1.35;
     }
   }
 
@@ -683,6 +744,8 @@ export class SoldiersAIManager {
     const updateFaction = (units, opponents, isEnemySide) => {
       for (let i = 0; i < units.length; i++) {
         const u = units[i];
+        if(u.airborne)continue;
+        if (!isEnemySide && !u.wounded && this._updateCrew(u,getTerrainHeight))continue;
         if (u.spawnGrace > 0) u.spawnGrace = Math.max(0, u.spawnGrace - dt);
         u.timeSinceDamaged = (u.timeSinceDamaged ?? 99) + dt;
         // Allied field-bandage recovery + Officer/Medic Aura (+14 HP/s when within 14m of an alive Allied Officer!)
@@ -713,29 +776,40 @@ export class SoldiersAIManager {
         u.recoilKick = THREE.MathUtils.lerp(u.recoilKick, 0, Math.min(1, dt * 12));
 
         if (u.dead) {
-          if (u.deathFall < 1.52) {
-            u.deathFall = Math.min(1.52, u.deathFall + dt * 4.2);
-            // Kinetic knockback slide & gravity arc as body collapses onto terrain!
-            if (Math.abs(u.deathVelX) > 0.05 || Math.abs(u.deathVelZ) > 0.05 || u.deathVelY !== 0) {
-              const nx = u.position.x + u.deathVelX * dt;
-              const nz = u.position.z + u.deathVelZ * dt;
-              const groundY = getTerrainHeight(nx, nz);
-              u.deathVelY -= 16.5 * dt;
-              let ny = u.position.y + u.deathVelY * dt;
-              if (ny <= groundY) {
-                ny = groundY;
-                u.deathVelY = 0;
-                u.deathVelX *= Math.exp(-dt * 8.5);
-                u.deathVelZ *= Math.exp(-dt * 8.5);
-              }
-              u.position.set(nx, ny, nz);
-            }
-            u.weaponRig.visible = false;
-            if (u.rig) animateWW2Soldier(u.rig, u, dt, false);
+          if (u.settled) continue;
+          const blast = u.deathStyle === 4;
+          u.deathFall = Math.min(1.52, u.deathFall + dt * (blast ? 2.05 : 2.65));
+          const p = u.position;
+          const x = p.x + u.deathVelX * dt, z = p.z + u.deathVelZ * dt;
+          const resolved = this.wasm.resolveEntityMovement(x,p.y+.06,z,.27,.43);
+          if(Math.abs(resolved.x-x)>.001) u.deathVelX *= -.15;
+          if(Math.abs(resolved.z-z)>.001) u.deathVelZ *= -.15;
+          const floor = Math.max(getTerrainHeight(resolved.x,resolved.z),resolved.supportY);
+          const gravity = 11.5;
+          const nextY = p.y + dt * (u.deathVelY - gravity * dt * .5);
+          u.deathVelY -= gravity * dt;
+          const landed = nextY <= floor && u.deathVelY <= 0;
+          if(landed){
+            u.deathVelY = blast && u.deathVelY < -3 ? -u.deathVelY * .15 : 0;
+            const drag = Math.exp(-dt*8);
+            u.deathVelX *= drag;
+            u.deathVelZ *= drag;
           }
+          if(unitTrail(u,landed,p,resolved)){
+            this._spawnGroundBloodDecal(resolved.x,floor,resolved.z,.15+Math.random()*.16);
+          }
+          p.set(resolved.x,Math.max(nextY,floor),resolved.z);
+          if(u.shadow) u.shadow.visible = landed;
+          u.weaponRig.visible = false;
+          if (u.rig) animateWW2Soldier(u.rig, u, dt, false);
+          u.settled = landed && u.deathFall >= 1.52 && u.deathVelY === 0 &&
+            Math.hypot(u.deathVelX,u.deathVelZ) < .06;
+          if(u.settled) this._spawnGroundBloodDecal(p.x,p.y,p.z,u.poolSize);
           continue;
         }
 
+        if(fieldBehaviour(this,u,units,i,dt,playerPos,getTerrainHeight))continue;
+        u.weaponRig.visible=true;
         // Check if a live Frag Grenade is nearby -> AI dives/scatters away!
         const dangerGren = nearestGrenadeFn ? nearestGrenadeFn(u.position) : null;
         if (dangerGren && dangerGren.dist < 8.5 && !u.mannedEmplacement) {
@@ -759,9 +833,14 @@ export class SoldiersAIManager {
         }
 
         // Stagger expensive target scan + smoke LOS check across 4 frames (eliminates 30x per-frame CPU spikes!)
-        const isSenseTick = ((i + this._aiTick) & 3) === 0 || !u.cachedTargetPos || (u.cachedTargetUnit && u.cachedTargetUnit.dead);
+        const isSenseTick = ((i + this._aiTick) & 3) === 0 || !u.cachedTargetPos || (u.cachedTargetUnit && (u.cachedTargetUnit.dead || u.cachedTargetUnit.surrendered || u.cachedTargetUnit.vehicle));
         if (isSenseTick) {
-          this._tryManNearbyEmplacement(u, getTerrainHeight);
+          if(u.mannedEmplacement && !u.mannedEmplacement.playerMounted &&
+              (u.mannedEmplacement.operator!==u || (u.cachedDist>145 && !isEnemySide))){
+            if(u.mannedEmplacement.operator===u)u.mannedEmplacement.operator=null;
+            u.mannedEmplacement=null;
+          }
+          if(isEnemySide || u.cachedDist<110)this._tryManNearbyEmplacement(u, getTerrainHeight);
 
           let targetPos = null;
           let targetUnit = null;
@@ -776,7 +855,7 @@ export class SoldiersAIManager {
           const bias = isEnemySide ? 0.82 : 1.0;
           for (let j = 0; j < opponents.length; j++) {
             const opp = opponents[j];
-            if (opp.dead) continue;
+            if (opp.dead || opp.vehicle || opp.surrendered || opp.airborne) continue;
             const dx = u.position.x - opp.position.x;
             const dz = u.position.z - opp.position.z;
             const d2 = dx * dx + dz * dz;
@@ -803,6 +882,14 @@ export class SoldiersAIManager {
         const targetPos = u.cachedTargetPos;
         const targetUnit = u.cachedTargetUnit;
         const bestDist = u.cachedDist;
+        u.planTime=(u.planTime||0)-dt;
+        if(u.planTime<=0 || u.coverSpot?.broken){
+          u.planTime=2.4+Math.random()*2;
+          const wounded=u.hp<u.maxHp*.48;
+          const wantsCover=bestDist<70 && (wounded || u.role==='sniper' || i%3===0);
+          this._chooseCover(u,wantsCover ? targetPos : null);
+        }
+        const sheltered=u.coverSpot && !u.coverSpot.broken && !u.mannedEmplacement;
         let isMoving = false;
 
         // ==================== INDEPENDENT CALL OF DUTY: WWII ALLIED SQUAD INITIATIVE ====================
@@ -839,15 +926,15 @@ export class SoldiersAIManager {
             : THREE.MathUtils.clamp((objectivePos ? objectivePos.x * 0.3 : 0) + squadLane * 10.5, -55, 55);
 
           const lowHpRetreat = u.hp < u.maxHp * 0.32 && targetPos && bestDist < 22 ? 6.0 : 0;
-          const desiredX = anchorX;
-          const desiredZ = u.advanceZ + lowHpRetreat;
+          const desiredX = sheltered ? u.shelterX : anchorX;
+          const desiredZ = sheltered ? u.shelterZ : u.advanceZ + lowHpRetreat;
           const dx = desiredX - u.position.x;
           const dz = desiredZ - u.position.z;
           const dForm = Math.hypot(dx, dz);
 
           u.crouching = !u.boundMoving && Boolean(targetPos && bestDist < 68);
 
-          if (dForm > 1.8 && (u.boundMoving || dForm > 9.0)) {
+          if (dForm > (sheltered ? .65 : 1.8) && (sheltered || u.boundMoving || dForm > 9.0)) {
             u.crouching = false;
             const spd = Math.min(4.6, 2.5 + dForm * 0.25);
             const res = this.wasm.resolveEntityMovement(
@@ -883,14 +970,30 @@ export class SoldiersAIManager {
             u.strafeTimer -= dt;
             if (u.strafeTimer <= 0) { u.strafeTimer = 1.4 + Math.random() * 2.0; u.strafeDir *= -1; }
 
-            if (!u.crouching) {
+            if(sheltered){
+              const dx=u.shelterX-u.position.x, dz=u.shelterZ-u.position.z;
+              const d=Math.hypot(dx,dz);
+              u.crouching=d<.75 && u.planTime>1;
+              if(d>.65){
+                const step=Math.min(1,dt*3.1/d);
+                const res=this.wasm.resolveEntityMovement(u.position.x+dx*step,u.position.y+.1,u.position.z+dz*step,.42,1.75);
+                u.position.set(res.x,getTerrainHeight(res.x,res.z),res.z);
+                isMoving=true;
+              }
+            }else if (!u.crouching) {
               const spd = u.isFlamer ? 3.6 : u.role === 'smg' ? 3.2 : 2.5;
               const idealDist = u.isFlamer ? 7.5 : u.role === 'sniper' ? 52 : u.hp < u.maxHp * 0.35 ? 34 : 21;
               let mx = 0, mz = 0;
               if (bestDist > idealDist) { mx += Math.sin(yaw) * spd * dt; mz += Math.cos(yaw) * spd * dt; }
               else if (bestDist < idealDist * 0.55) { mx -= Math.sin(yaw) * spd * 0.72 * dt; mz -= Math.cos(yaw) * spd * 0.72 * dt; }
-              mx += Math.cos(yaw) * u.strafeDir * spd * 0.55 * dt;
-              mz -= Math.sin(yaw) * u.strafeDir * spd * 0.55 * dt;
+              const lateral = i%3 && bestDist>22 ? (i%3===1 ? .8 : -.8) : u.strafeDir*.45;
+              mx += Math.cos(yaw)*lateral*spd*dt;
+              mz -= Math.sin(yaw)*lateral*spd*dt;
+              if(u.guardPost && u.position.distanceToSquared(u.guardPost)>45**2){
+                const angle=Math.atan2(u.guardPost.x-u.position.x,u.guardPost.z-u.position.z);
+                mx=Math.sin(angle)*spd*dt;
+                mz=Math.cos(angle)*spd*dt;
+              }
 
               const res = this.wasm.resolveEntityMovement(u.position.x + mx, u.position.y + 0.1, u.position.z + mz, 0.42, 1.75);
               u.position.x = res.x;
@@ -1063,4 +1166,12 @@ export class SoldiersAIManager {
       }
     }
   }
+}
+
+function unitTrail(u,landed,p,next){
+  if(!landed)return false;
+  u.trailDistance+=Math.hypot(next.x-p.x,next.z-p.z);
+  if(u.trailDistance<.32)return false;
+  u.trailDistance=0;
+  return true;
 }

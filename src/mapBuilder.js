@@ -1,3 +1,4 @@
+import {onRoad} from './openFront.js';
 // src/mapBuilder.js
 // Large (320m–450m) Low-Poly Flat-Shaded WWII Map Constructor
 // Uses ALL 39 .glb models from `xarita uchun/` + weapon racks, trenches, river bridge,
@@ -5,7 +6,7 @@
 
 import * as THREE from 'three';
 import { groundShadow } from './combatDetails.js';
-import { approachHeight, buildApproach } from './frontSectors.js';
+import { approachHeight, buildApproach, EXTRA_LENGTH } from './frontSectors.js';
 import { WEAPON_CATALOG } from './weapons.js';
 import { createBunkerSearchlightRig } from './vfx.js';
 
@@ -83,6 +84,7 @@ export class WW2MapBuilder {
     this.approachGround?.geometry.dispose();
     this.approachWalls?.geometry.dispose();
     this.approachWalls?.material.dispose();
+    this.millSails=null;
     this.mapGroup.clear();
     this.interactables.length = 0;
     this.shootingTargets.length = 0;
@@ -98,8 +100,8 @@ export class WW2MapBuilder {
 
   getTerrainHeight(x, z) {
     if (z <= 136 || !this.currentChapter) return this._chapterHeight(x,z);
-    if (z >= 152) return approachHeight(x,z);
-    return THREE.MathUtils.lerp(this._chapterHeight(x,136),approachHeight(x,z),THREE.MathUtils.smoothstep(z,136,152));
+    if (z >= 152) return approachHeight(x,z,this.currentChapter.mapSize/2);
+    return THREE.MathUtils.lerp(this._chapterHeight(x,136),approachHeight(x,z,this.currentChapter.mapSize/2),THREE.MathUtils.smoothstep(z,136,152));
   }
 
   _chapterHeight(x, z) {
@@ -243,7 +245,7 @@ export class WW2MapBuilder {
 
     // 2. Map Perimeter Invisible Bounds so player stays inside the 320m–450m sector
     const wallB = half - 8;
-    const north = half + 420;
+    const north = half + EXTRA_LENGTH;
     this.wasm.addCollider(-half, -10, -half, -wallB, 40, north, { type: 'border' });
     this.wasm.addCollider(wallB, -10, -half, half, 40, north, { type: 'border' });
     this.wasm.addCollider(-half, -10, -half, half, 40, -wallB, { type: 'border' });
@@ -413,7 +415,7 @@ export class WW2MapBuilder {
     const peakCount = 34;
     const peakGeo = new THREE.ConeGeometry(1, 1, 5);
     const peakMat = new THREE.MeshStandardMaterial({
-      color: isSnow ? 0x9aa9b8 : isNight ? 0x263140 : 0x4b5548,
+      color: 0xffffff,
       roughness: 0.96,
       metalness: 0.0,
       flatShading: true,
@@ -426,10 +428,14 @@ export class WW2MapBuilder {
         dummy.position.set(0, -100, 0);
         dummy.scale.setScalar(0.01);
       } else {
-        const dist = half + 88 + rand() * 58;
+        // Project onto the full rectangular perimeter, including the approach.
+        const dx = Math.sin(a), dz = Math.cos(a);
+        const centerZ = EXTRA_LENGTH / 2;
+        const dist = Math.min((half + 128) / Math.abs(dx),
+          (half + centerZ + 128) / Math.abs(dz)) + rand() * 36;
         const h = 34 + rand() * 48;
         const w = 44 + rand() * 46;
-        dummy.position.set(Math.sin(a) * dist, h * 0.36 - 4, Math.cos(a) * dist);
+        dummy.position.set(dx * dist, h * 0.36 - 4, centerZ + dz * dist);
         dummy.rotation.set(0, rand() * Math.PI * 2, (rand() - 0.5) * 0.08);
         dummy.scale.set(w, h, w * (0.75 + rand() * 0.45));
       }
@@ -440,7 +446,7 @@ export class WW2MapBuilder {
     }
     peaks.instanceMatrix.needsUpdate = true;
     if (peaks.instanceColor) peaks.instanceColor.needsUpdate = true;
-    peaks.frustumCulled = false;
+    peaks.name = 'horizonPeaks';
     this.mapGroup.add(peaks);
 
     // 2. Instanced Low-Poly Grass Tufts & Scrub Bushes (1 draw call — crisp ground texture!)
@@ -885,6 +891,13 @@ export class WW2MapBuilder {
   }
 
   updateDynamicProps(dt, player) {
+    if(this.millSails){
+      const {mesh,transform}=this.millSails;
+      transform.rotation.z+=dt*.31;
+      transform.updateMatrix();
+      mesh.setMatrixAt(0,transform.matrix);
+      mesh.instanceMatrix.needsUpdate=true;
+    }
     for (let i = 0; i < this.shootingTargets.length; i++) {
       const t = this.shootingTargets[i];
       if (t.down) {
@@ -1960,7 +1973,7 @@ export class WW2MapBuilder {
       geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
       geo.computeVertexNormals();
       entry.batchGeometry=geo;
-      if(/bunker_main|pillbox_mg|watchtower_wood|ruined_house_eu|train_station_eu/.test(assetKey)){
+      if(/bunker_main|pillbox_mg|watchtower_wood|ruined_house_eu|train_station_eu|aid_tent|signal_post|water_tower/.test(assetKey)){
         entry.parts=architecturalParts(vertices);
       }
     }
@@ -1978,6 +1991,11 @@ export class WW2MapBuilder {
       im.setMatrixAt(i,dummy.matrix);
     });
     this.mapGroup.add(im);
+    if(assetKey==='kit_mill_sails'){
+      this.millSails={mesh:im,transform:dummy};
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      im.frustumCulled=false;
+    }
 
     const isSolid = solidOverride !== null ? solidOverride : Boolean(entry.spec?.solid);
     if (isSolid) {
@@ -1992,6 +2010,18 @@ export class WW2MapBuilder {
         const hx = Math.max(0.28, (dim.x * cos + dim.z * sin) * 0.5 * s * cScale);
         const hz = Math.max(0.28, (dim.x * sin + dim.z * cos) * 0.5 * s * cScale);
         const hy = Math.max(0.45, dim.y * s);
+        if(assetKey==='kit_direction_post'){
+          this.wasm.addCollider(p.x-.1,p.y,p.z-.1,p.x+.1,p.y+2.8,p.z+.1,{type:'prop',materialType:'wood'});
+          continue;
+        }
+        if(assetKey==='kit_village_mill'){
+          for(let tier=0;tier<4;tier++){
+            const r=3.15-tier*.55;
+            this.wasm.addCollider(p.x-r,p.y+tier*2.9,p.z-r,p.x+r,p.y+(tier+1)*2.9,p.z+r,
+              {type:'prop',materialType:'stone'});
+          }
+          continue;
+        }
         if(entry.parts){
           im.getMatrixAt(i,dummy.matrix);
           for(const part of entry.parts){
@@ -2053,13 +2083,18 @@ export class WW2MapBuilder {
       - (this.kitBatches.get('kit_pine_tree_ww2')?.length || 0);
     const pineList = [];
     const snags=[],trucks=[],posts=[],houses=[],forts=[],towers=[],stations=[];
+    const reserved=(x,z)=>onRoad(x,z-half,6) ||
+      [[-78,336,10,20],[-104,222,10,12],[79,330,15,20],[-70,96,20,20],
+       [98,209,13,14],[73,91,14,13],[-102,206,16,10]].some(([cx,d,w,h])=>
+         Math.abs(x-cx)<w && Math.abs(z-half-d)<h);
     const at=(list,x,z,rotY=0,scale=1,sink=.06)=>{
       list.push({x,z,y:this.getTerrainHeight(x,z)-sink,rotY,scale});
     };
     // Frame both checkpoint approaches, leaving the road and the left channel clear.
     for(let i=0;i<106;i++){
       const side=i%2?1:-1, z=half+8+rand()*403;
-      const x=side*(46+rand()*(half-60));
+      let x=side*(46+rand()*(half-60));
+      if(reserved(x,z))x=side*(half-12-rand()*16);
       at(pineList,x,z,rand()*6.28,1+rand()*.86,.19);
       if(i%3===0)at(snags,side*(36+rand()*11),z,rand()*6.28,1.15);
     }
@@ -2126,7 +2161,10 @@ export class WW2MapBuilder {
     }
     for(let z=half+15;z<half+410;z+=21){
       for(const side of [-1,1]){
-        for(let x=44+rand()*12;x<half-12;x+=23)at(rockList,side*x,z+rand()*5,rand()*6,1+rand()*.48,.27);
+        for(let x=44+rand()*12;x<half-12;x+=23){
+          const rz=z+rand()*5,angle=rand()*6,scale=1+rand()*.48;
+          if(!reserved(side*x,rz))at(rockList,side*x,rz,angle,scale,.27);
+        }
       }
     }
     for(let z=-half+18;z<half;z+=23){
@@ -2208,6 +2246,29 @@ export class WW2MapBuilder {
         at(hedgeList,side*7,z-8,rand()*3);
         at(wireList,side*11,z-8);
         if(side===1 && ![half+275,half+110].some(a=>Math.abs(a-z)<9))at(sandbagList,29,z);
+      }
+    }
+    // Radio outposts share the same anchors as the sector objective markers.
+    for(const [stage,offset] of [324,163,23].entries()){
+      const side=(stage+ch.id)%2 ? -1 : 1;
+      const x=13*side,z=half+offset;
+      at(sandbagList,x,z-3);
+      at(sandbagList,x+side*3,z,Math.PI/2);
+      at(crateList,x+side*2,z+2);
+      this.placeProp('map_handheld_radio',x+side*2,z+2,0,{yOffset:.47,solidOverride:false});
+      this.addAmmoResupplyCrate(x-side*3,z+3);
+    }
+    // Small abandoned supply areas break up the long open flanks.
+    for(let z=-half+26;z<half+400;z+=35){
+      for(const side of [-1,1]){
+        const x=side*(51+rand()*(half-80));
+        if(!isClearZone(x,z) || this.getTerrainHeight(x,z)<-.8 || reserved(x,z))continue;
+        at(sandbagList,x,z,0);
+        at(crateList,x+1,z+1);
+        at(crateList,x-.5,z+1,.16);
+        at(hedgeList,x+5,z-3,rand()*3);
+        if(rand()<.55)at(wireList,x-4,z-2);
+        if(rand()<.35)at(barrelList,x-2,z+2);
       }
     }
     this.placeInstancedKit('kit_trench_segment', trenchList, { castShadow: false });

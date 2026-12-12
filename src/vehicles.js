@@ -81,7 +81,7 @@ export class VehicleAndAirManager {
 
     mesh.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(mesh);
-    const isJeep = assetKey.includes('willys') || assetKey.includes('ba64');
+    const isJeep = assetKey.includes('sdkfz222') || assetKey.includes('willys') || assetKey.includes('ba64');
 
     // Auto-generate a short tactical patrol route for active combat tanks/APCs if none provided
     const route = patrolRoute || (combatActive && cloned.spec.drivable ? [
@@ -362,7 +362,7 @@ export class VehicleAndAirManager {
     const steerScale = veh.isJeep
       ? (Math.abs(veh.speed) > 0.2 ? THREE.MathUtils.clamp(0.45 + Math.abs(veh.speed) / 4.5, 0.45, 1.0) : 0.25)
       : (1.0 - 0.24 * Math.abs(veh.speed) / maxSpd);
-    const reverseFlip = veh.isJeep && veh.speed < -0.2 ? -1 : 1;
+    const reverseFlip = veh.speed < -0.2 ? -1 : 1;
     const targetTurn = steer * maxTurn * steerScale * reverseFlip;
     veh.turnVel = THREE.MathUtils.lerp(veh.turnVel, targetTurn, Math.min(1, dt * (veh.isJeep ? 9.0 : 6.2)));
     const oldYaw = veh.mesh.rotation.y;
@@ -635,7 +635,10 @@ export class VehicleAndAirManager {
 
     for (let i = 0; i < this.vehicles.length; i++) {
       const v = this.vehicles[i];
+      // Hide remote heavy GLBs beyond the battlefield haze without suspending simulation.
+      v.mesh.visible = v.playerOccupied || v.mesh.position.distanceToSquared(playerPos) < 330 ** 2;
       if (v.destroyed) {
+        if (!v.mesh.visible) continue;
         if (Math.random() < dt * 4.5) {
           this.wasm.spawnFxParticle(
             v.mesh.position.x + (Math.random() - 0.5) * 1.4, v.mesh.position.y + 1.8, v.mesh.position.z + (Math.random() - 0.5) * 1.4,
@@ -656,6 +659,10 @@ export class VehicleAndAirManager {
       }
 
       if (!v.combatActive) continue;
+      if (v.escort && !v.driver) {
+        v.speed=0;
+        continue;
+      }
 
       const dPlayer = v.mesh.position.distanceTo(playerPos);
       if (dPlayer < nearestTankDist) {
@@ -710,7 +717,7 @@ export class VehicleAndAirManager {
       const oppSoldiers = v.faction === 'axis' ? allies : enemies;
       for (let sIdx = 0; sIdx < oppSoldiers.length; sIdx++) {
         const s = oppSoldiers[sIdx];
-        if (s.dead) continue;
+        if (s.dead || s.vehicle || s.surrendered || s.airborne) continue;
         const d = v.mesh.position.distanceTo(s.position);
         if (d < bestDist) { bestDist = d; targetPos = s.position; }
       }
@@ -722,7 +729,7 @@ export class VehicleAndAirManager {
 
         // Main Cannon Shell + Hull Recoil Rock!
         v.fireTimer -= dt;
-        if (v.fireTimer <= 0) {
+        if (!v.isJeep && v.fireTimer <= 0) {
           v.fireTimer = 5.0 + Math.random() * 3.5;
           v.recoilPitch = -0.065;
           this.audio.playTankCannon(dPlayer);

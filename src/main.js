@@ -1,3 +1,4 @@
+import {BattleDirector} from './battleDirector.js';
 // src/main.js
 // Principal Three.js / WebGL2 + WebAssembly Game Loop for WALERON: WW2 (ZS GAMES)
 // Features: CoD Regenerating Health + Blood Vignette + Heartbeat (NO HP Bar),
@@ -255,7 +256,7 @@ class WaleronWW2Game {
       ...CAMPAIGN_CHAPTERS[0].assets,
       ...CAMPAIGN_CHAPTERS[1].assets,
     ];
-    this.assetManager.startSilentBackgroundPreload(priorityAssets);
+    this.assetManager.startSilentBackgroundPreload(priorityAssets, () => this.state === 'MENU');
 
     this.lastFrameTime = performance.now();
     requestAnimationFrame((t) => this._loop(t));
@@ -336,6 +337,9 @@ class WaleronWW2Game {
   }
 
   async loadAndStartChapter(chapterId) {
+    this.director?.dispose();
+    this.director=null;
+    this.front?.dispose();this.front=null;
     this.menuFX.setActive(false); // 0% CPU overhead during gameplay!
     const ch = CAMPAIGN_CHAPTERS.find((c) => c.id === chapterId) || CAMPAIGN_CHAPTERS[0];
     this.currentChapter = ch;
@@ -354,7 +358,7 @@ class WaleronWW2Game {
 
     try {
       const assets = [...new Set([
-        ...ch.assets,
+        ...ch.assets, 'air_spitfire','map_opel_blitz','veh_sdkfz222','map_freya_radar','map_handheld_radio', 'map_weapon_crate', ch.id%2?'veh_willys_lp':'veh_ba64',
         ...(ch.id === 1 ? [...Object.values(WEAPON_CATALOG).map(w=>w.assetKey),'wpn_bazooka','wpn_panzerfaust']
           : [ch.primaryWeapon,ch.secondaryWeapon,...(ch.extraPrimaries || [])].map(id=>WEAPON_CATALOG[id]?.assetKey)),
         ...WW2_KIT_KEYS,
@@ -399,6 +403,7 @@ class WaleronWW2Game {
       );
 
       this.mission.waypoint.copy(spawnInfo.objectivePos);
+      this.soldiers.cover = this.mapBuilder.cover;
       this.front = new FrontSectors(this, spawnInfo.playerSpawn, spawnInfo.objectivePos);
       this.mission.poligonTargetsHit = 0;
       this.mission.objectiveActionDone = false;
@@ -416,11 +421,7 @@ class WaleronWW2Game {
       this.state = 'PLAYING';
       this._requestPointerLock();
 
-      setTimeout(() => {
-        if (this.state === 'PLAYING' && this.currentChapter.id === ch.id) {
-          this.hud.showRadio(`HQ • ${ch.year}`, this.i18n.pick(ch.radioIntro), 8.0);
-        }
-      }, 350);
+      this.director=new BattleDirector(this);
     } catch (err) {
       console.error('[WALERON] Chapter launch error:', err);
       this.hud.hideLoading();
@@ -429,6 +430,9 @@ class WaleronWW2Game {
   }
 
   returnToMainMenu() {
+    this.director?.dispose();
+    this.director=null;
+    this.front?.dispose();this.front=null;
     this.state = 'MENU';
     this.controlMode = 'FOOT';
     this.activeVehicle = null;
@@ -453,7 +457,7 @@ class WaleronWW2Game {
       const rem = this.soldiers.getAliveEnemyCount() + (ch.requireEnemyVehiclesDestroyed ? this.vehicles.getActiveEnemyVehicles().length : 0);
       if (rem > 0) obj = `${this.i18n.pick(ch.objectiveText)} [${rem}]`;
     }
-    this.hud.updateMissionHeader(header, this.front && this.front.stage < 2 ? this.front.label + " / " + this.soldiers.getAliveEnemyCount() : obj);
+    this.hud.updateMissionHeader(header, this.front?.locked ? this.front.label + " / " + this.soldiers.getAliveEnemyCount() : obj);
   }
 
   _bindInputEvents() {
@@ -476,7 +480,7 @@ class WaleronWW2Game {
     });
 
     document.addEventListener('mousemove', (e) => {
-      if (this.state !== 'PLAYING' || this.player.dead || document.pointerLockElement !== this.canvas) return;
+      if (this.state !== 'PLAYING' || this.director?.shot || this.front?.map?.hidden===false || this.player.dead || document.pointerLockElement !== this.canvas) return;
       const wpn = this.weapons.getActiveWeapon();
       const adsScale = this.weapons.adsFactor > 0.5 ? (wpn?.scoped ? 0.32 : 0.56) : this.weapons.isAds ? 0.58 : 1.0;
       const sens = 0.0021 * this.sensitivity * adsScale;
@@ -489,7 +493,7 @@ class WaleronWW2Game {
     });
 
     document.addEventListener('mousedown', (e) => {
-      if (this.state !== 'PLAYING' || this.player.dead) return;
+      if (this.state !== 'PLAYING' || this.director?.shot || this.front?.map?.hidden===false || this.player.dead) return;
       this.audio.ensureInit();
       if (document.pointerLockElement !== this.canvas) {
         this._requestPointerLock();
@@ -539,6 +543,21 @@ class WaleronWW2Game {
       }
 
       if (this.state !== 'PLAYING') return;
+      if(this.director?.shot){
+        if(code==='Space'&&!e.repeat)this.director.endShot();
+        return;
+      }
+      if(code==='KeyM'&&!e.repeat && this.front.stage!==2){
+        this.weapons.isFiringHeld=false;
+        this.front.map.hidden=!this.front.map.hidden;
+        this.front.draw();
+        return;
+      }
+      if(!this.front.map.hidden&&/^Digit[1-7]$/.test(code)){
+        this.front.select(Number(code.slice(-1))-1,true);
+        this.front.map.hidden=true;
+        return;
+      }
       if (code === 'KeyI' && !e.repeat && !this.player.dead && this.controlMode === 'FOOT') {
         this.weapons.inspectTime = 2;
       }
@@ -647,7 +666,10 @@ class WaleronWW2Game {
   }
 
   _executeMissionInteractable(item) {
-    if (this.front?.stage < 2) return;
+    if (this.front?.locked) {
+      this.hud.showRadio('HQ',this.front.label+' / '+this.soldiers.getAliveEnemyCount(),3);
+      return;
+    }
     if (item.type === 'mission_action') {
       if (this.currentChapter.id === 1 && this.mission.poligonTargetsHit < 5) {
         this.hud.showRadio(
@@ -796,10 +818,17 @@ class WaleronWW2Game {
   }
 
   triggerExplosion(center, radius = 8.5, maxDamage = 160, source = 'frag') {
+    for(const u of this.soldiers.enemies){
+      if(u.dead)continue;
+      const d=u.position.distanceTo(center);
+      if(d<62)u.alert=12;
+      if(d<15&&!u.isBoss)u.fear=3+Math.random()*2;
+    }
     if (maxDamage > 0) {
       for (const cover of this.mapBuilder.cover) {
         if (cover.broken || cover.pos.distanceTo(center)>radius) continue;
         cover.broken=true;
+        if(cover.structure)this.director?.collapse(cover.pos);
         this.wasm.setColliderActive(cover.collider,false);
         if (cover.instance === undefined) cover.mesh.visible=false;
         else {
@@ -887,7 +916,7 @@ class WaleronWW2Game {
     const safeX = this.player.pos.x + Math.sin(this.player.yaw) * 3.5;
     const safeZ = this.player.pos.z + Math.cos(this.player.yaw) * 3.5;
     const res = this.wasm.resolveEntityMovement(safeX, this.player.pos.y + 0.15, safeZ, 0.45, 1.75);
-    if (this.front) { res.z=this.front.entries[this.front.stage]; res.x=0; }
+    if (this.front) { res.z=this.front.entries[this.front.stage]; res.x=this.front.stage===2?0:this.front.spawnX; }
     this.player.pos.set(res.x, this.mapBuilder.getTerrainHeight(res.x, res.z), res.z);
     this.player.velY = 0;
     this.player.pitch = 0;
@@ -908,8 +937,13 @@ class WaleronWW2Game {
   }
 
   _completeChapter() {
+    this.front.map.hidden=true;
+    this.director.startShot('departure');
+  }
+
+  _finishChapter() {
     if (this.state !== 'PLAYING') return;
-    if (this.front?.key) localStorage.removeItem(this.front.key);
+    if (this.front?.key) { localStorage.removeItem(this.front.key); localStorage.removeItem(this.front.phaseKey); }
     const nextId = Math.min(13, this.currentChapter.id + 1);
     this.hud.unlockChapter(nextId);
 
@@ -1002,6 +1036,7 @@ class WaleronWW2Game {
 
     if (t >= 4.6 && this.mission.cinematicStage < 4) {
       this.mission.cinematicStage = 4;
+      localStorage.removeItem(this.front.key);
       this.state = 'ENDED';
       this.hud.updateCountdown(null);
       this._exitPointerLock();
@@ -1123,7 +1158,7 @@ class WaleronWW2Game {
 
   _syncWasmParticlesToInstancedMesh() {
     const { f32, offset, stride, max } = this.wasm.getParticleBuffer();
-    const weatherType = this.currentChapter?.weather || 'ash';
+    const weatherType = this.director?.weather || this.currentChapter?.weather || 'ash';
 
     let drawIdx = 0;
     const cap = Math.min(max, 1200);
@@ -1219,6 +1254,7 @@ class WaleronWW2Game {
     // MODE A: DRIVING WWII TANK OR JEEP (Battlefield Commander Chase Camera + RMB Gunner Optics Zoom!)
     if (this.controlMode === 'VEHICLE' && this.activeVehicle?.destroyed) this._tryInteract();
     if (this.controlMode === 'VEHICLE' && this.activeVehicle) {
+      const hullYaw = this.activeVehicle.mesh.rotation.y;
       this.vehicles.drivePlayerVehicle(
         this.activeVehicle,
         dt,
@@ -1229,6 +1265,8 @@ class WaleronWW2Game {
         (x, z) => this.mapBuilder.getTerrainHeight(x, z),
         (s, d, c) => this.weapons.spawnExternalTracer(s, d, c)
       );
+      // Chase the actual turn (including collision corrections). Preserve free aim in optics.
+      if (!this.weapons.isAds) this.player.yaw += this.activeVehicle.mesh.rotation.y - hullYaw;
       this.player.pos.copy(this.activeVehicle.mesh.position);
       const isJeep = this.activeVehicle.isJeep;
       const gunnerZoom = Boolean(this.weapons.isAds);
@@ -1238,6 +1276,11 @@ class WaleronWW2Game {
         this.camera.updateProjectionMatrix();
       }
       // Smooth third-person chase camera behind & above tank (or forward turret optics on RMB!)
+      const steering = this.keys.KeyA || this.keys.KeyD || this.keys.ArrowLeft || this.keys.ArrowRight;
+      if (!gunnerZoom && steering) {
+        const delta = this.activeVehicle.mesh.rotation.y - this.player.yaw;
+        this.player.yaw += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1-Math.exp(-dt*4));
+      }
       const chaseBack = gunnerZoom ? 0.0 : (isJeep ? 4.8 : 7.4);
       const chaseUp = gunnerZoom
         ? this.activeVehicle.dimensions.y + (isJeep ? 0.35 : 0.45)
@@ -1368,7 +1411,7 @@ class WaleronWW2Game {
 
   _checkMissionObjectives(dt) {
     const ch = this.currentChapter;
-    this.front?.update();
+    this.front?.update(dt);
     const distToWp = this.player.pos.distanceTo(this.mission.waypoint);
 
     if (ch.isFinaleBunker) {
@@ -1433,7 +1476,10 @@ class WaleronWW2Game {
       return;
     }
 
-    if (this.state === 'PLAYING') {
+    if(this.state==='PLAYING' && this.director?.shot){
+      this.director.film(dt);
+    }else if (this.state === 'PLAYING') {
+      this.director?.update(dt);
       const { horizSpeed, sprinting } = this._updatePlayerAndVehicle(dt);
       const p = this.player.pos;
       this.audio.indoors = this.currentChapter.id === 13 && Math.abs(p.x) < 22 && p.z < -29 && p.z > -102 && p.y < 7;

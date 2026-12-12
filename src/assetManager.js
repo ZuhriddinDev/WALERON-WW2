@@ -424,7 +424,7 @@ export class AssetManager {
     await Promise.all(workers);
   }
 
-  startSilentBackgroundPreload(priorityKeys = []) {
+  startSilentBackgroundPreload(priorityKeys = [], canPreload = () => true) {
     if (this._prefetchRunning) return;
     this._prefetchRunning = true;
 
@@ -434,6 +434,7 @@ export class AssetManager {
     let idx = 0;
 
     const step = async () => {
+      if (!canPreload()) return setTimeout(step, 1000);
       while (idx < ordered.length && (this.cache.has(ordered[idx]) || this.inFlight.has(ordered[idx]))) {
         idx++;
       }

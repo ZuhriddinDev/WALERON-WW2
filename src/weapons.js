@@ -229,7 +229,7 @@ export class WeaponSystem {
       m.visible = false;
       m.frustumCulled = false;
       this.scene.add(m);
-      this._tracerPool.push({ mesh: m, active: false });
+      this._tracerPool.push({ mesh:m, line:m, active:false, dir:new THREE.Vector3(), origin:new THREE.Vector3() });
     }
     this._casingPool = [];
     for (let i = 0; i < 24; i++) {
@@ -666,7 +666,12 @@ export class WeaponSystem {
       antiArmor: Boolean(wpn.antiArmor),
     });
 
-    this._spawnTracer(origin.clone().addScaledVector(forward, 0.85), forward, wpn.muzzleVel);
+    // Visual streak starts at the rendered model and converges on the shot line.
+    this._trailStart ??= new THREE.Vector3();
+    this._trailDir ??= new THREE.Vector3();
+    this.muzzleFlashMesh.getWorldPosition(this._trailStart);
+    this._trailDir.copy(origin).addScaledVector(forward,24).sub(this._trailStart).normalize();
+    this._spawnTracer(this._trailStart,this._trailDir,wpn.muzzleVel,0xffd47a);
     this._ejectBrassCasing();
 
     if (wpn.mag === 0 && wpn.reserve > 0) {
@@ -685,14 +690,29 @@ export class WeaponSystem {
     }
     if (!slot) return;
     slot.active = true;
-    const len = Math.min(6.0, Math.max(2.2, speed * 0.012));
+    slot.speed = Math.min(310,speed*.65);
+    slot.dir.copy(dir);
+    slot.origin.copy(start);
+    slot.age = 0;
+    const hit = this.wasm.raycastWorld(start.x,start.y,start.z,dir.x,dir.y,dir.z,65);
+    slot.range = hit?.distance ?? 65;
     const streak = slot.mesh;
     streak.material.color.setHex(color);
-    streak.scale.set(1, 1, len);
-    streak.position.copy(start).addScaledVector(dir, len * 0.5);
-    streak.lookAt(start.x + dir.x * (len + 1), start.y + dir.y * (len + 1), start.z + dir.z * (len + 1));
+    streak.material.opacity = .96;
+    streak.position.copy(start);
+    streak.lookAt(start.x+dir.x,start.y+dir.y,start.z+dir.z);
     streak.visible = true;
-    this.tracers.push({ slot, line: streak, dir: dir.clone(), speed: Math.min(250, speed * 0.56), life: 0.13 });
+    this._drawTrail(slot);
+    this.tracers.push(slot);
+  }
+
+  _drawTrail(tr){
+    const head = Math.min(tr.range, 3 + tr.age*tr.speed);
+    const length = Math.min(head, 4.8);
+    const width = 1.3 + head*.035;
+    tr.line.scale.set(width,width,length);
+    tr.line.position.copy(tr.origin).addScaledVector(tr.dir,head-length*.5);
+    tr.line.material.opacity = Math.max(0,1-tr.age/.22);
   }
 
   spawnExternalTracer(start, dir, color = 0xff9238) {
@@ -749,7 +769,7 @@ export class WeaponSystem {
     }
     for (const t of this.tracers) {
       t.line.visible = false;
-      if (t.slot) t.slot.active = false;
+      t.active = false;
     }
     for (const g of this.grenades) this.scene.remove(g.mesh);
     for (const s of this.smokePuffs) s.mesh.visible=false;
@@ -893,12 +913,14 @@ export class WeaponSystem {
 
     for (let i = this.tracers.length - 1; i >= 0; i--) {
       const tr = this.tracers[i];
-      tr.life -= dt;
-      tr.line.position.addScaledVector(tr.dir, tr.speed * dt);
-      if (tr.life <= 0) {
-        tr.line.visible = false;
-        if (tr.slot) tr.slot.active = false;
-        this.tracers.splice(i, 1);
+      // Show the initial segment even when a slow frame spans the entire shot.
+      if(tr.age > 0 && (tr.age >= .22 || tr.age*tr.speed >= tr.range)){
+        tr.line.visible = tr.active = false;
+        this.tracers[i] = this.tracers[this.tracers.length-1];
+        this.tracers.pop();
+      } else {
+        this._drawTrail(tr);
+        tr.age += dt;
       }
     }
 
