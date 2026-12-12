@@ -7,6 +7,7 @@ import {BattleDirector} from './battleDirector.js';
 
 import {loadParts} from './explore.js';
 import {openDesk} from './desk.js';
+import {report,paper} from './chronicle.js';
 import {lobby} from './online.js';
 import {Cinema} from './cinema.js';
 import {loadLife} from './lifeModels.js';
@@ -479,7 +480,7 @@ class WaleronWW2Game {
       const rem = this.soldiers.getAliveEnemyCount() + (ch.requireEnemyVehiclesDestroyed ? this.vehicles.getActiveEnemyVehicles().length : 0);
       if (rem > 0) obj = `${this.i18n.pick(ch.objectiveText)} [${rem}]`;
     }
-    this.hud.updateMissionHeader(header, this.front && ch.id!==1 && this.mission.bunkerStage!=='ESCAPE' ? this.front.label : obj);
+    this.hud.updateMissionHeader(header, this.front && (ch.id!==1||this.front.locked) && this.mission.bunkerStage!=='ESCAPE' ? this.front.label : obj);
   }
 
   _bindInputEvents() {
@@ -1010,6 +1011,7 @@ class WaleronWW2Game {
     const nextId = Math.min(13, this.currentChapter.id + 1);
     this.link?.leave();
     this.hud.unlockChapter(nextId);
+    report(this);
     this.audio.finale();
 
     this.state = 'ENDED';
@@ -1020,10 +1022,11 @@ class WaleronWW2Game {
     this.hud.showModal({
       title: this.i18n.t('missionComplete'),
       desc: `CH.${String(this.currentChapter.id).padStart(2, '0')} — ${this.i18n.pick(this.currentChapter.title)}`,
-      primaryLabel: this.i18n.t('nextChapterBtn'),
+      primaryLabel: 'Lager • Front xabarlari',
       onPrimary: () => {
         this.hud.hideModal();
-        this.loadAndStartChapter(nextId);
+        this.returnToMainMenu();
+        openDesk(this.hud,'camp',null,nextId);
       },
     });
   }
@@ -1108,6 +1111,7 @@ class WaleronWW2Game {
       this.state = 'ENDED';
       this.hud.updateCountdown(null);
       localStorage.setItem('wal_home','1');
+      report(this);
       localStorage.setItem('wal_survivors',String(this.soldiers.allies.filter(a=>!a.dead).length));
       this._exitPointerLock();
       this.hud.showModal({
@@ -1118,6 +1122,7 @@ class WaleronWW2Game {
           this.hud.hideModal();
           this.returnToMainMenu();
           openDesk(this.hud,'home');
+          paper(document.body,13);
         },
       });
     }
@@ -1729,7 +1734,8 @@ class WaleronWW2Game {
       const shot=document.createElement('canvas');
       shot.width=384;shot.height=246;
       shot.getContext('2d').drawImage(this.renderer.domElement,0,0,384,246);
-      try{localStorage.setItem('wal_photo_'+((this.currentChapter.id-1)%3),shot.toDataURL('image/jpeg',.76));}catch{}
+      director.picture=shot.toDataURL('image/jpeg',.76);
+      try{localStorage.setItem('wal_photo_'+((this.currentChapter.id-1)%3),director.picture);}catch{}
     }
   }
 }

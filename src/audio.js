@@ -411,10 +411,11 @@ export class WW2AudioEngine {
     if(distance<12&&scale>.75)this._tone('sine',3120,2620,2.3,.022,.1);
     if (!this.ensureInit()) return;
     const att = Math.max(0.14, Math.min(1.35, scale / (1 + distance * 0.02)));
-    this._tone('sine', 88, 20, 1.05 * scale, 0.92 * att);
-    this._tone('sawtooth', 124, 24, 0.72 * scale, 0.52 * att);
-    this._noiseBurst(1.35 * scale, 'lowpass', 580, 0.72, 0.95 * att, 0.003);
-    this._noiseBurst(0.45, 'bandpass', 1800, 1.1, 0.42 * att, 0.002);
+    const delay=Math.max(0,distance/343);
+    this._tone('sine', 88, 20, 1.05 * scale, 0.92 * att,delay);
+    this._tone('sawtooth', 124, 24, 0.72 * scale, 0.52 * att,delay);
+    this._noiseBurst(1.35 * scale, 'lowpass', 580, 0.72, 0.95 * att, 0.003,delay);
+    this._noiseBurst(0.45, 'bandpass', 1800, 1.1, 0.42 * att, 0.002,delay);
   }
 
   playSmokeHiss() {

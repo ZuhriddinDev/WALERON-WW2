@@ -378,7 +378,17 @@ export class Explore{
       knee.rotation.x=(g.player.crouching?1.26:0)+Math.max(0,Math.cos(this.phase)*s)*Math.min(1,speed/6);
     }
     this.reach=Math.max(0,(this.reach||0)-dt*2.4);
-    g.weapons.leftArm.rotation.x=Math.sin(this.reach*Math.PI)*.72;
+    this.idle=speed<.15?(this.idle||0)+dt:0;
+    const clock=this.w.d.clock,wet=this.w.d.weather==='rain',cold=this.w.d.weather==='snow';
+    const wipe=wet?Math.sin(Math.min(1,clock%16)*Math.PI):0;
+    const rub=cold&&this.idle>3?.21+.08*Math.sin(clock*17):0;
+    const adjust=this.idle>9?.26*Math.sin(Math.min(1,this.idle%10)*Math.PI):0;
+    g.weapons.leftArm.rotation.x=Math.sin(this.reach*Math.PI)*.72+(g.weapons.isAds?0:wipe*.93+rub+adjust);
+    this.exertion=T.MathUtils.clamp((this.exertion||0)+dt*(speed>6?.24:-.11),0,1);
+    if(this.exertion>.55&&clock>(this.breathAt||0)){
+      g.audio._noiseBurst(.43,'bandpass',630,.6,.046*this.exertion);
+      this.breathAt=clock+1.22;
+    }
     for(const a of this.specks)a.visible=this.w.d.weather!=='ash'||this.prone;
     if(this.vault){
       const v=this.vault;v.t=Math.min(1,v.t+dt*1.85);

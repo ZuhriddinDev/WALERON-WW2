@@ -1,7 +1,9 @@
 import {workspace} from './workspace.js';
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {loadLife,model,types} from './lifeModels.js';
+import {loadLife,loadCity,model,types} from './lifeModels.js';
+import {tour} from './tour.js';
+import {archive} from './chronicle.js';
 
 function chart(hud){
   const paper=document.createElement('canvas');
@@ -23,8 +25,10 @@ function chart(hud){
   c.beginPath();for(const p of pts)c.lineTo(...p);
   c.setLineDash([16,13]);c.strokeStyle='#883921';c.lineWidth=6;c.stroke();
   c.font='bold 34px monospace';c.textAlign='center';
+  const history=archive();
   pts.forEach(([x,y],i)=>{
     c.beginPath();c.arc(x,y,34,0,7);c.fillStyle=hud.unlockAll||i<hud.unlockedMax?'#9b3528':'#343f3d';c.fill();
+    if(history.issues[i+1]){c.fillStyle=i===3&&!localStorage.wal_bridge? '#bc7733':'#345744';c.fill();}
     c.fillStyle='#fff1ce';c.fillText(i+1,x,y+12);
   });
   c.font='bold 32px Georgia';c.fillText('W A L E R O N     /     EUROPE',700,854);
@@ -32,7 +36,8 @@ function chart(hud){
   return {tex,pts};
 }
 
-export async function openDesk(hud,mode=false,link=null){
+export async function openDesk(hud,mode=false,link=null,next=1){
+  const touring=['camp','museum','world','album'].includes(mode);
   const editor=Boolean(mode);
   let studio;
   if(document.querySelector('#operations'))return;
@@ -57,13 +62,20 @@ export async function openDesk(hud,mode=false,link=null){
     for(const item of extras)item.dispose();
     renderer?.dispose();renderer?.forceContextLoss();root.remove();
   }
-  function keys(e){if(e.code==='Escape'){e.stopImmediatePropagation();close();}}
+  function keys(e){if(root.querySelector('dialog[open]'))return;if(e.code==='Escape'){e.stopImmediatePropagation();close();}}
   addEventListener('keydown',keys,true);
   btn('← '+exit,close);
+  const reopen=id=>{close();openDesk(hud,id);};
+  if(!editor){
+    btn('Free World',()=>reopen('world'));
+    btn('Lager',()=>{close();openDesk(hud,'camp',null,Math.min(13,hud.unlockedMax||1));});
+    if(localStorage.wal_home)btn('Muzey',()=>reopen('museum'));
+    if(localStorage.wal_album)btn('15 / Toshkent',()=>reopen('album'));
+  }
   function dossier(i=hud.selectedChapterId){close();hud.selectedChapterId=i;hud.openWarRoom();}
   if(!editor&&localStorage.getItem('wal_home'))btn('14 / Uyga qaytish',()=>{close();openDesk(hud,'home');});
   if(!editor)btn(pick('Boblar','Chapters','Главы'),()=>dossier());
-  try{await loadLife();}catch{note.textContent='GLB / offline';return;}
+  try{await loadLife();if(touring)await loadCity();}catch{note.textContent='GLB / offline';return;}
   if(!root.isConnected)return;
   scene=new T.Scene();
   const camera=new T.PerspectiveCamera(editor?43:46,1,.05,180);
@@ -96,9 +108,13 @@ export async function openDesk(hud,mode=false,link=null){
     mouse.set(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2);
     ray.setFromCamera(mouse,camera);click?.();
   };
-  if(editor){
+  if(touring){
     floor.visible=false;
-    studio=workspace({hud,root,bar,btn,note,view,scene,camera,sun,controls,extras,mode,link});
+    studio=tour({hud,root,bar,btn,note,view,scene,camera,sun,controls,extras,mode,link,renderer,place,block,close,reopen,next});
+    animate=studio.tick;
+  }else if(editor){
+    floor.visible=false;
+    studio=workspace({hud,root,bar,btn,note,view,scene,camera,sun,controls,extras,mode,link,reopen});
     animate=studio.tick;
   }else{
     camera.position.set(0,4.1,4.25);controls.target.set(0,1,-.38);
@@ -181,7 +197,9 @@ export async function openDesk(hud,mode=false,link=null){
     };
   }
   function loop(ms){
-    frame=requestAnimationFrame(loop);if(controls.enabled)controls.update();animate(ms/1000);renderer.render(scene,camera);
+    frame=requestAnimationFrame(loop);if(controls.enabled)controls.update();animate(ms/1000);
+    if(studio?.render)studio.render();else renderer.render(scene,camera);
+    studio?.capture?.();
   }
-  loop(0);
+  frame=requestAnimationFrame(loop);
 }

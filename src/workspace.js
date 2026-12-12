@@ -1,3 +1,4 @@
+import {directorMode} from './directorMode.js';
 import * as T from 'three';
 import {ASSET_MANIFEST} from './assetManifest.js';
 import {types,model} from './lifeModels.js';
@@ -15,7 +16,7 @@ export function validateMap(data,catalog){
   return data;
 }
 
-export function workspace({hud,root,bar,btn,note,view,scene,camera,sun,controls,extras,mode,link}){
+export function workspace({hud,root,bar,btn,note,view,scene,camera,sun,controls,extras,mode,link,reopen}){
   const home=mode==='home',team=mode==='team',game=window.__WALERON_GAME__;
   const editorFov=camera.fov;
   if(team){
@@ -113,6 +114,7 @@ export function workspace({hud,root,bar,btn,note,view,scene,camera,sun,controls,
   bar.style.maxHeight='32vh';bar.style.overflow='auto';
   const status=()=>{note.textContent=(remove?'O‘chirish':tool.value==='Model'?choice.value+' '+Math.round(yaw*180/Math.PI)+'°':tool.value)+'   /   '+list.length+'   ·   '+catalog.length+' model   ·   Avto saqlash';};
   let tool,choice;
+  let film;
   if(!home&&!team){
     const first=bar.lastElementChild;
     choice=select(catalog,()=>{remove=false;tool.value='Model';status();});
@@ -138,6 +140,7 @@ export function workspace({hud,root,bar,btn,note,view,scene,camera,sun,controls,
       };input.click();
     });
     btn('PLAY TEST',()=>play());
+    film=directorMode({bar,btn,view,note,camera,controls,list,hud,slot:()=>slot});
     while(first.nextElementSibling)toolbar.append(first.nextElementSibling);
     bar.append(toolbar);load();status();
     if(link){
@@ -253,6 +256,7 @@ export function workspace({hud,root,bar,btn,note,view,scene,camera,sun,controls,
     rebuild();play();link.attach(scene);
   }
   function finish(){
+    localStorage.wal_album='1';
     document.exitPointerLock?.();hud.audio.finale();
     const end=document.createElement('section');end.style.cssText='position:absolute;inset:0;display:grid;align-content:center;justify-items:center;gap:20px;background:#131611eb;text-align:center;padding:7%;font:italic 22px Georgia';
     const photos=document.createElement('div');end.append(photos);
@@ -263,6 +267,7 @@ export function workspace({hud,root,bar,btn,note,view,scene,camera,sun,controls,
     for(const text of [localStorage.getItem('waleron_memorial')||'','«Biz g‘alaba uchun kurashdik. Ammo hammamiz ham uyga qaytmadik.»','WALERON WW2','A game by ZS GAMES']){
       const line=document.createElement('div');line.textContent=text;end.append(line);
     }
+    const album=document.createElement('button');album.textContent='15 / Toshkent • 1995';album.onclick=()=>reopen('album');end.append(album);
     const back=document.createElement('button');back.textContent='Bosh menyu';back.onclick=()=>bar.firstElementChild.click();end.append(back);root.append(end);
   }
   const dummy=new T.Object3D();
@@ -277,7 +282,7 @@ export function workspace({hud,root,bar,btn,note,view,scene,camera,sun,controls,
       }
       rain.instanceMatrix.needsUpdate=true;
     }
-    if(!playing)return;
+    if(film?.tick(dt)||!playing)return;
     const p=camera.position;
     if(home){
       train.position.set(Math.min(1,clock/7)*54-65,.16,32);
@@ -310,5 +315,5 @@ export function workspace({hud,root,bar,btn,note,view,scene,camera,sun,controls,
       if(Math.floor(clock/3)>stat){stat=Math.floor(clock/3);hud.audio.score(stat,false);}
     }else note.textContent=won?'Vazifa bajarildi!  [P]':data.goal+' • '+(data.goal==='Sayohat'?'WASD':Math.ceil(dist)+' m '+(data.goal==='Qutqarish'?'[H]':''))+'   [P]';
   }
-  return {tick,dispose(){removeEventListener('keydown',key);removeEventListener('keyup',key);if(document.pointerLockElement===view)document.exitPointerLock();link?.leave();}};
+  return {tick,capture:()=>film?.capture(),dispose(){film?.stop();removeEventListener('keydown',key);removeEventListener('keyup',key);if(document.pointerLockElement===view)document.exitPointerLock();link?.leave();}};
 }

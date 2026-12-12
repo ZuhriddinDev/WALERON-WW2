@@ -19,6 +19,7 @@ export class Story{
     this.intel=Array.from({length:12},(_,i)=>localStorage.getItem('waleron_intel_'+(i+1))).some(Boolean);
     if(this.id===13&&!g.front.stage)localStorage.removeItem('wal_broadcast');
     switch(this.id){
+      case 1:w.add('ambulance',-42,68);break;
       case 2:
         this.water=w.batch(new T.BoxGeometry(2.1,.12,2.4),0x544c3f,225);
         for(let i=0;i<225;i++){
@@ -42,6 +43,7 @@ export class Story{
         }
         break;
       case 6:
+        if(g.front.stage>0)break;
         this.lost=[0,1,2].map(i=>{
           const a=g.soldiers.spawnSquadmate({x:-36+i*2,z:56,squadIndex:i+1,getTerrainHeight:w.height});
           a.waiting=true;return a;
@@ -56,6 +58,7 @@ export class Story{
           const wagon=w.add('wagon',0,i*8.4,0,0);
           this.train.add(wagon);
         }
+        w.add('case',0,48);
         this.train.rotation.y=Math.PI/2;
         for(let i=-14;i<=14;i++)w.add('rail',i*10,48,Math.PI/2,.03);
         break;
@@ -117,6 +120,7 @@ export class Story{
     if(this.id===1&&t>9&&!this.once){
       this.once=true;this.cue('Mashg‘ulot to‘xtatildi. Havo xavfi!');
       this.d.event('flight');
+      if(!this.d.rescue)this.d.event('rescue');
       for(let i=0;i<4;i++){
         const x=p.x+18+i*5,z=p.z-27+i*3;
         g.vfx.spawnExplosion(new T.Vector3(x,w.height(x,z),z),6);
@@ -142,7 +146,14 @@ export class Story{
         }
       }
     }
+    if(this.id===4&&!this.once&&Math.abs(p.z)<24&&g.keys.KeyB){
+      mark('bridge');this.once=true;this.cue('Ko‘prik saqlandi. Yo‘l ochiq.');
+    }
+    if(this.id===4&&!this.once&&!this.bridgeTip&&Math.abs(p.z)<24){
+      this.bridgeTip=true;this.cue('[B] Ko‘prikni saqlab qoling');
+    }
     if(this.id===4&&p.z< -32&&!this.once){
+      localStorage.removeItem('wal_bridge');
       this.once=true;this.cue('Ko‘prik quladi. Ortga yo‘l yopildi!');
       const bridge=g.mapBuilder.bridge;
       g.mapBuilder.bridgeDown=true;

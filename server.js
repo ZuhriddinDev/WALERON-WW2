@@ -22,7 +22,7 @@ const server=createServer((req,res)=>{
     createReadStream(file).on('error',()=>res.destroy()).pipe(res);
   });
 });
-const rooms=new Map(),caps={coop:4,sandbox:4,team8:16,team16:32};
+const rooms=new Map(),caps={coop:4,sandbox:4,world:4,team8:16,team16:32};
 const wss=new WebSocketServer({server,path:'/room',maxPayload:96000,verifyClient:({origin,req})=>{
   try{return !origin||new URL(origin).host===req.headers.host;}catch{return false;}
 }});
@@ -45,6 +45,11 @@ wss.on('connection',s=>{
       if(m.t==='create'&&typeof m.mode==='string'&&Object.hasOwn(caps,m.mode)&&rooms.size<64){
         let code;do{code=randomBytes(4).toString('hex').toUpperCase();}while(rooms.has(code));
         r={code,mode:m.mode,chapter:Number.isInteger(m.chapter)&&m.chapter>=1&&m.chapter<=13?m.chapter:1,users:new Set(),score:[0,0],host:s.id};
+        if(r.mode==='world'){
+          const w=m.world;
+          r.map={seed:Number.isInteger(w?.seed)&&w.seed>0&&w.seed<=4294967295?w.seed:parseInt(code,16),
+            towns:Number.isInteger(w?.towns)?w.towns&63:0,bridge:w?.bridge===true,civilians:w?.civilians===true};
+        }
         rooms.set(code,r);
       }else if(m.t==='join'&&typeof m.code==='string')r=rooms.get(m.code);
       if(!r||r.users.size>=caps[r.mode]||r.running&&r.mode==='coop'){
@@ -58,12 +63,16 @@ wss.on('connection',s=>{
       return;
     }
     if(m.t==='start'&&s.id===r.host&&!r.running&&(r.mode!=='coop'||r.users.size>=2)){
-      r.running=true;broadcast(r,{t:'start'});return;
+      r.running=true;broadcast(r,{t:'start',map:r.map});return;
     }
     if(r.mode==='sandbox'&&m.t==='map'&&m.map&&now-(s.edit||0)>60){
       s.edit=now;r.map=m.map;broadcast(r,{t:'map',map:r.map},s);return;
     }
     if(!r.running)return;
+    if(r.mode==='world'&&m.t==='letter'&&Number.isInteger(m.town)&&m.town>=0&&m.town<6){
+      const bit=1<<m.town;
+      if(!(r.map.towns&bit)){r.map.towns|=bit;broadcast(r,{t:'map',map:r.map});}
+    }
     if(m.t==='state'&&coords(m.p)&&now-last>=48){
       last=now;s.p=m.p;broadcast(r,{t:'state',id:s.id,p:s.p,team:s.team},s);
     }

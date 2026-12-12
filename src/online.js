@@ -6,7 +6,7 @@ export function lobby(g){
   if(g.link)return;
   const root=document.createElement('dialog');
   root.style.cssText='background:#18211d;color:#f5db98;border:1px solid #b89852;padding:30px;max-width:90vw';
-  root.innerHTML='<h2>WALERON / ONLINE</h2><p>Bir server • shaxsiy xona</p><select><option value="coop">Co-op 2–4</option><option value="sandbox">Sandbox 2–4</option><option value="team8">Tag 8 × 8</option><option value="team16">Tag 16 × 16</option></select> <select id="chapter"></select><button>Yaratish</button><hr><input maxlength="8" placeholder="Xona kodi"><button>Kirish</button><p role="status"></p><button hidden>Boshlash</button><button>Yopish</button>';
+  root.innerHTML='<h2>WALERON / ONLINE</h2><p>Bir server • shaxsiy xona</p><select><option value="coop">Co-op 2–4</option><option value="sandbox">Sandbox 2–4</option><option value="world">Shared World / Film Studio</option><option value="team8">Tag 8 × 8</option><option value="team16">Tag 16 × 16</option></select> <select id="chapter"></select><button>Yaratish</button><hr><input maxlength="8" placeholder="Xona kodi"><button>Kirish</button><p role="status"></p><button hidden>Boshlash</button><button>Yopish</button>';
   document.body.append(root);
   for(const o of root.querySelectorAll('select,input,button'))o.style.cssText='padding:10px;background:#343e35;color:#fff5ce;border:1px solid #bca467;font:16px system-ui;margin:4px';
   const [create,join,start,cancel]=root.querySelectorAll('button'),msg=root.querySelector('p[role]'),mode=root.querySelector('select');
@@ -25,7 +25,10 @@ export function lobby(g){
       link=null;msg.textContent=reason;start.hidden=true;
     });
   }
-  create.onclick=()=>connect({t:'create',mode:mode.value,chapter:+chapter.value});
+  create.onclick=()=>connect({t:'create',mode:mode.value,chapter:+chapter.value,
+    world:mode.value==='world'?JSON.parse(localStorage.wal_shared_world||'null')||{
+      bridge:!!localStorage.wal_bridge,civilians:!!localStorage.wal_civilians
+    }:undefined});
   join.onclick=()=>connect({t:'join',code:root.querySelector('input').value.trim().toUpperCase()});
   start.onclick=()=>link?.send({t:'start'});
   cancel.onclick=()=>{link?.leave();root.remove();};
@@ -64,7 +67,7 @@ class Party{
           this.started=true;ready();g.link=this;this.map=m.map;
           if(this.mode==='coop'){
             g.loadAndStartChapter(this.chapter).then(()=>this.attach(g.scene));
-          }else openDesk(g.hud,this.mode==='sandbox'?'editor':'team',this).then(()=>this.panel());
+          }else openDesk(g.hud,this.mode==='world'?'world':this.mode==='sandbox'?'editor':'team',this).then(()=>this.panel());
           break;
         case 'state':this.states.set(m.id,m);break;
         case 'voice':new Audio('data:audio/webm;base64,'+m.data).play().catch(()=>{});break;

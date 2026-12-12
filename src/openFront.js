@@ -4,13 +4,13 @@ import {landmarks, EXTRA_LENGTH} from './frontSectors.js';
 // A station delegates to the chapter's existing hold interaction.
 const station=['station'];
 const plans={
-  1:[station],
+  1:[station,['exit',-42,68,'Mashg‘ulot tugadi! Evakuatsiya mashinasiga yetib boring','Reach the evacuation truck','Доберитесь до машины']],
   2:[['hold',-7,53,'Aloqani himoya qiling','Defend the line','Удерживайте линию',55],station],
   3:[['rescue',-39,27,'Aloqachiga yordam bering [H]','Aid the radio operator [H]','Помогите радисту [H]'],['evac',-42,24,'Oilalarni olib chiqing [H]','Evacuate families [H]','Эвакуация семей [H]'],['exit',64,-65,'Aloqachining xabarini sharqqa yetkazing','Deliver the report east','Доставьте донесение на восток']],
   4:[['cross',0,-29,'Ko‘prikdan narigi qirg‘oqqa o‘ting','Cross the bridge','Перейдите мост'],station],
   5:[['armor',0,0,'Zirhli kolonnani to‘xtating','Stop the armored column','Остановите колонну'],station],
-  6:[['watch',0,-78,'Radarni uzoqdan kuzating [RMB]','Observe radar from afar [RMB]','Наблюдайте за радаром [ПКМ]',4],station],
-  7:[station,['escape',76,-23,'Ombordan sharqiy yo‘lga chekining','Escape to the east track','Отходите к восточному пути']],
+  6:[['search',-34,56,'Adashgan guruhni toping [H]','Find the missing squad [H]','Найдите группу [H]'],['watch',0,-78,'Radarni uzoqdan kuzating [RMB]','Observe radar from afar [RMB]','Наблюдайте за радаром [ПКМ]',4],station],
+  7:[['rail',0,48,'Poyezdga chiqing [X] yoki bekatda hujjatni oling [H]','Board [X] or collect papers at the station [H]','Поезд [X] или документы [H]'],station,['escape',76,-23,'Ombordan sharqiy yo‘lga chekining','Escape to the east track','Отходите к восточному пути']],
   8:[['signal',-45,8,'G‘arbiy yonbag‘irdan yordam chaqiring [H]','Call support on the west slope [H]','Вызовите поддержку на западе [H]'],station],
   9:[['signal',48,24,'Uchish yo‘lagidan signal bering [H]','Signal from the runway [H]','Подайте сигнал с полосы [H]'],station,['escape',-72,40,'G‘arbdagi evakuatsiya joyiga boring','Evacuate west','Эвакуация на западе']],
   10:[['evac',-37,-58,'Dengizchilarni qutqaring [H]','Rescue sailors [H]','Спасите моряков [H]'],station,['exit',-76,94,'Portdan chiqib, shimolga qayting','Withdraw from the docks','Покиньте порт']],
@@ -19,6 +19,7 @@ const plans={
   13:[['boss',0,-88,'Shtaynerni toping va yenging','Defeat Shtayner','Победите Штайнера'],station],
 };
 
+import {rescue} from './chronicle.js';
 export class FrontSectors {
   constructor(g,objective){
     this.game=g;
@@ -30,7 +31,11 @@ export class FrontSectors {
     this.height=(x,z)=>g.mapBuilder.getTerrainHeight(x,z);
     this.objective=objective.clone();
     const [,sx]=landmarks[this.id];
-    const saved=Number(localStorage.getItem(this.key));
+    let saved=Number(localStorage.getItem(this.key));
+    if((this.id===6||this.id===7)&&!localStorage.getItem(this.key+'_v3')){
+      if(saved===1){saved++;localStorage.setItem(this.key,String(saved));}
+      localStorage.setItem(this.key+'_v3','1');
+    }
     this.stage=Number.isInteger(saved)&&this.plan[saved]?saved:0;
     const [x,z]=(localStorage.getItem(this.phaseKey)||'').split(',').map(Number);
     const start=this.stage&&Math.abs(x)<this.half-8&&z>8-this.half&&z<this.half+EXTRA_LENGTH-8
@@ -110,6 +115,7 @@ export class FrontSectors {
       g._completeChapter();
       return;
     }
+    if(this.id===1&&this.stage===0)g.director.event('flight');
     this.stage++;
     localStorage.setItem(this.phaseKey,[g.player.pos.x,g.player.pos.z].join(','));
     localStorage.setItem(this.key,String(this.stage));
@@ -179,6 +185,17 @@ export class FrontSectors {
     const wp=g.mission.waypoint;
     const d=p.distanceTo(this.target);
     switch(this.kind){
+      case 'search':{
+        const story=g.director.world.story;
+        if(!story.lost||d<9&&g.keys.KeyH){
+          story.lost?.forEach(a=>a.waiting=false);
+          story.lost=null;this.advance();
+        }
+        break;
+      }
+      case 'rail':
+        if(g.director.world.explore.ride?.kind==='coach'||d<6&&g.keys.KeyH)this.advance();
+        break;
       case 'hold':
         if(d<=24){
           if(this.waves===0||this.waves===1&&this.remaining<=34||this.waves===2&&this.remaining<=14){
@@ -214,6 +231,7 @@ export class FrontSectors {
         else this.title=g.i18n.pick({UZ:'Askar hujjatlarini oling [H]',EN:'Recover papers [H]',RU:'Заберите документы [H]'});
         if(p.distanceTo(wp)<5&&g.keys.KeyH){
           if(this.patient&&!this.patient.dead){
+            rescue(g,this.patient);
             this.patient.wounded=false;
             this.patient.advanceZ=p.z;
           }

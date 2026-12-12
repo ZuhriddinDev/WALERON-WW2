@@ -1,4 +1,5 @@
 import {LivingWorld} from './livingWorld.js';
+import {reunion,rescue} from './chronicle.js';
 import * as THREE from 'three';
 
 export class BattleDirector {
@@ -217,6 +218,9 @@ export class BattleDirector {
     const g=this.g;
     this.clock+=dt;
     this.world.update(dt);
+    if(!this.reunited)reunion(this);
+    if(this.reunited)for(const u of g.soldiers.allies)u.serviceId??=this.nextServiceId++;
+    if(this.clock>10&&this.greeting){this.radio(...this.greeting);this.greeting=null;}
     if(this.clock>=this.replyAt){
       this.radio('FUNK 02','Qabul qildim. Aloqada qoling.');
       this.replyAt=undefined;
@@ -236,6 +240,7 @@ export class BattleDirector {
       this.note.textContent='✚  [H]  '+Math.ceil(d)+' m   '+['↑','↗','→','↘','↓','↙','←','↖'][(Math.round(a*4/Math.PI)%8+8)%8];
       if(u.dead||d<4&&g.keys.KeyH){
         if(!u.dead){
+          rescue(g,u);
           u.wounded=false;u.hp=u.maxHp;u.advanceZ=u.position.z;
           g.player.hp=Math.min(100,g.player.hp+25);
           this.radio('HQ','Askar safga qaytdi.');
