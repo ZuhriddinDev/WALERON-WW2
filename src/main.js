@@ -28,6 +28,7 @@ import { VehicleAndAirManager } from './vehicles.js';
 import { SoldiersAIManager } from './soldiersAI.js';
 import { WW2MapBuilder } from './mapBuilder.js';
 import { MainMenuFX } from './menuFX.js';
+import {loadAtmosphere} from './atmospherePack.js';
 import { WW2VfxPool, createStormySkyDome } from './vfx.js';
 
 class WaleronWW2Game {
@@ -384,7 +385,7 @@ class WaleronWW2Game {
         ...WW2_KIT_KEYS, ...CHAPTER_MODELS[ch.id],
         'map_jerrycan', 'map_old_ammo_case', 'veh_m4_sherman', 'map_m1919_browning',
       ])];
-      await Promise.all([loadLife(),loadParts()]);
+      await Promise.all([loadLife(),loadParts(),loadAtmosphere()]);
       await this.assetManager.loadBatch(assets, (pct) => {
         this.hud.updateLoadingProgress(pct);
       });
@@ -860,6 +861,7 @@ class WaleronWW2Game {
     }
     if (maxDamage > 0) {
       this.director?.world.explore.blast(center,radius);
+      this.director?.world.atmosphere.burst(center,radius);
       for (const cover of this.mapBuilder.cover) {
         if (cover.broken || cover.pos.distanceTo(center)>radius) continue;
         cover.broken=true;
@@ -1297,8 +1299,9 @@ class WaleronWW2Game {
     this.hud.updateBloodVignette(this.player.hp / 100, pulse);
 
     this.player.shake = Math.max(0, this.player.shake - dt * 1.4);
-    const shakeX = (Math.random() - 0.5) * this.player.shake;
-    const shakeY = (Math.random() - 0.5) * this.player.shake;
+    const fx=this.cameraFX??1;
+    const shakeX = (Math.random() - 0.5) * this.player.shake*fx;
+    const shakeY = (Math.random() - 0.5) * this.player.shake*fx;
 
     if (this.player.invulnTimer > 0) this.player.invulnTimer = Math.max(0, this.player.invulnTimer - dt);
 
@@ -1501,7 +1504,7 @@ class WaleronWW2Game {
     const eyeTarget = this.director.world.explore.prone?.48:this.player.crouching ? 1.08 : 1.68;
     this._currentEye = THREE.MathUtils.lerp(this._currentEye ?? 1.68, eyeTarget, Math.min(1, dt * 12));
 
-    this.yawObject.position.set(this.player.pos.x + shakeX, this.player.pos.y + this._currentEye + shakeY, this.player.pos.z);
+    this.yawObject.position.set(this.player.pos.x + shakeX, this.player.pos.y + this._currentEye + shakeY + (this.player.grounded&&!this.weapons.isAds?.016*fx*Math.sin(this.director.world.explore.phase):0), this.player.pos.z);
     this.yawObject.rotation.y = this.player.yaw;
     this.pitchObject.rotation.x = this.player.pitch+sway;
 
@@ -1546,12 +1549,13 @@ class WaleronWW2Game {
 
   _loop(now) {
     requestAnimationFrame((t) => this._loop(t));
-    const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrameTime) / 1000));
+    const frameTime=Math.max(.001,(now-this.lastFrameTime)/1000);
+    const dt = Math.min(.05,frameTime);
     this.lastFrameTime = now;
     if(this.cinema.active){this.cinema.draw(dt);return;}
 
     this.fpsFrames++;
-    this.fpsAccum += dt;
+    this.fpsAccum += frameTime;
     if (this.fpsAccum >= 0.5) {
       this.currentFps = Math.round(this.fpsFrames / this.fpsAccum);
       this.fpsFrames = 0;

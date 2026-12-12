@@ -118,6 +118,14 @@ export class TacticalHUD {
       this.audio.ensureInit();
       openDesk(this);
     });
+    for(const mode of ['world','museum'])document.getElementById('btn-'+mode).onclick=()=>{
+      this.audio.ensureInit();
+      if(mode==='museum'&&!localStorage.wal_home){
+        this.showModal({title:'WALERON • MUZEY',desc:'Muzey 13-bob tugagach ochiladi.',primaryLabel:'OK',onPrimary:()=>this.hideModal()});
+        return;
+      }
+      openDesk(this,mode);
+    };
     document.getElementById('btn-sandbox').addEventListener('click',()=>{
       this.audio.ensureInit();openDesk(this,true);
     });
@@ -297,6 +305,11 @@ export class TacticalHUD {
           <button class="qual-btn ${this.shadows ? 'active' : ''}" id="btn-shadows-toggle">${this.shadows ? t('onLabel') : t('offLabel')}</button>
         </div>
         <div class="setting-row">
+          <span>Kamera FX</span>
+          <select id="film-level" class="qual-btn"><option value="1">100%</option><option value="0.4">40%</option><option value="0">OFF</option></select>
+          <label><input type="checkbox" id="film-mono"> 1945 • B/W</label>
+        </div>
+        <div class="setting-row">
           <span>${t('fovLabel')}</span>
           <div style="display:flex; align-items:center; gap:12px;">
             <input type="range" class="ww2-slider" id="rng-fov" min="60" max="100" step="1" value="${this.fov}" />
@@ -390,6 +403,12 @@ export class TacticalHUD {
     });
 
     const shBtn = document.getElementById('btn-shadows-toggle');
+    const fx=document.getElementById('film-level'),mono=document.getElementById('film-mono');
+    if(fx){
+      fx.value=localStorage.wal_fx??'1';mono.checked=localStorage.wal_mono==='1';
+      fx.onchange=()=>localStorage.wal_fx=fx.value;
+      mono.onchange=()=>localStorage.wal_mono=mono.checked?'1':'0';
+    }
     if (shBtn) {
       shBtn.addEventListener('click', () => {
         this.shadows = !this.shadows;

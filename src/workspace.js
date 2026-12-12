@@ -1,3 +1,4 @@
+import {catalog1940,geometry,paint as surface} from './atmospherePack.js';
 import {directorMode} from './directorMode.js';
 import * as T from 'three';
 import {ASSET_MANIFEST} from './assetManifest.js';
@@ -32,6 +33,7 @@ export function workspace({hud,root,bar,btn,note,view,scene,camera,sun,controls,
       seen.add(s.path);catalog.push(k);
     }
   }
+  catalog.push(...catalog1940);
   const empty=()=>({version:2,items:[],heights:Array(6561).fill(0),paint:Array(6561).fill(0),time:'Kun',weather:'Ochiq',goal:'Yetib borish'});
   let data=empty(),yaw=0,remove=false,preview=false,playing=false,slot=0,stat=0;
   const history=[],list=[],keys={},ray=new T.Raycaster(),mouse=new T.Vector2();
@@ -64,7 +66,8 @@ export function workspace({hud,root,bar,btn,note,view,scene,camera,sun,controls,
       const bar=new T.Mesh(markerGeo,name==='Start'?blue:red);bar.position.y=1;put(bar);
     }else if(name==='NPC'){
       entry.rig=createWW2Soldier('allied','rifleman');put(entry.rig.root);
-    }else if(types.includes(name))put(model(name));
+     }else if(catalog1940.includes(name))put(new T.Mesh(geometry(name),surface));
+    else if(types.includes(name))put(model(name));
     else game.assetManager.loadAsset(name).then(()=>put(game.assetManager.cloneAsset(name)?.object));
   }
   function rebuild(){

@@ -1,3 +1,4 @@
+import {FieldAtmosphere} from './fieldAtmosphere.js';
 import {Explore} from './explore.js';
 import * as T from 'three';
 import {model} from './lifeModels.js';
@@ -33,6 +34,7 @@ export class LivingWorld{
     this.wind=new T.Vector2();
     this.story=new Story(this);
     this.scenery();this.explore=new Explore(this);
+    this.atmosphere=new FieldAtmosphere(this);
   }
 
   keep(item){this.owned.push(item);return item;}
@@ -238,9 +240,10 @@ export class LivingWorld{
     if(!this.story.underground)this.activity(t,p);
     this.story.update(t,p,dt);
     this.explore.update(dt);
+    this.atmosphere.update(t,p,dt);
   }
   dispose(){
-    this.explore.dispose();this.story.dispose();this.g.vfx.wind=null;
+    this.atmosphere.dispose();this.explore.dispose();this.story.dispose();this.g.vfx.wind=null;
     for(const c of this.chunks)for(const m of c.active)m.dispose();
     for(const o of this.owned)o.dispose();
   }

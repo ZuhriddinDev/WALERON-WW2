@@ -1,3 +1,4 @@
+import {ridge} from './atmospherePack.js';
 // src/mapBuilder.js
 // Large (320m–450m) Low-Poly Flat-Shaded WWII Map Constructor
 // Uses ALL 39 .glb models from `xarita uchun/` + weapon racks, trenches, river bridge,
@@ -102,6 +103,12 @@ export class WW2MapBuilder {
 
   getTerrainHeight(x,z){
     let h=this.baseHeight(x,z);
+    if(Math.abs(x)<3&&z<132&&this.currentChapter?.theme!=='trenches'&&
+       !(this.currentChapter?.id===4&&Math.abs(z)<30)){
+      const lane=Math.abs(x-.43*Math.sin(z*.082));
+      const rut=Math.max(0,1-Math.abs(lane-1.33)/.39);
+      h-=rut*(this.currentChapter?.weather==='rain'?.128:.085);
+    }
     if(!this.dynamicHoles?.length)return h;
     let depth=0;
     for(const a of this.dynamicHoles){
@@ -301,7 +308,8 @@ export class WW2MapBuilder {
   _buildLowPolyTerrain(chapter, rand) {
     const size = chapter.mapSize;
     const segs = Math.round(size / (chapter.theme === 'trenches' ? 0.95 : 2.6));
-    const geo = new THREE.PlaneGeometry(size, size, segs, segs);
+    const cutRoad=chapter.theme!=='trenches';
+    const geo = new THREE.PlaneGeometry(size, size, cutRoad?segs+10:segs, segs);
     geo.rotateX(-Math.PI / 2);
 
     const pos = geo.attributes.position;
@@ -326,6 +334,14 @@ export class WW2MapBuilder {
 
     const c = new THREE.Color();
     for (let i = 0; i < pos.count; i++) {
+      if(cutRoad){
+        const col=i%(segs+11),mid=Math.floor((segs+10)/2);
+        const offset=col-mid;
+        const lane=[0,.92,1.12,1.33,1.54,1.74,2.31];
+        const vx=Math.abs(offset)<=6?Math.sign(offset)*lane[Math.abs(offset)]+.43*Math.sin(pos.getZ(i)*.082)
+          :(col-(offset>0?10:0))*size/segs-size/2;
+        pos.setX(i,vx);
+      }
       const vx = pos.getX(i);
       const vz = pos.getZ(i);
       const vy = this.getTerrainHeight(vx, vz);
@@ -427,44 +443,7 @@ export class WW2MapBuilder {
     const dummy = new THREE.Object3D();
     const col = new THREE.Color();
 
-    // 1. Distant Low-Poly Mountain / Ridge Silhouette Ring (1 draw call — eliminates flat empty horizon!)
-    const peakCount = 34;
-    const peakGeo = new THREE.ConeGeometry(1, 1, 5);
-    const peakMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.96,
-      metalness: 0.0,
-      flatShading: true,
-    });
-    const peaks = new THREE.InstancedMesh(peakGeo, peakMat, peakCount);
-    for (let i = 0; i < peakCount; i++) {
-      const a = (i / peakCount) * Math.PI * 2 + (rand() - 0.5) * 0.08;
-      // Leave harbor sea open on north edge of Dockyard chapter
-      if (chapter.theme === 'dockyard' && Math.cos(a) < -0.35) {
-        dummy.position.set(0, -100, 0);
-        dummy.scale.setScalar(0.01);
-      } else {
-        // Project onto the full rectangular perimeter, including the approach.
-        const dx = Math.sin(a), dz = Math.cos(a);
-        const centerZ = EXTRA_LENGTH / 2;
-        const dist = Math.min((half + 128) / Math.abs(dx),
-          (half + centerZ + 128) / Math.abs(dz)) + rand() * 36;
-        const h = 34 + rand() * 48;
-        const w = 44 + rand() * 46;
-        dummy.position.set(dx * dist, h * 0.36 - 4, centerZ + dz * dist);
-        dummy.rotation.set(0, rand() * Math.PI * 2, (rand() - 0.5) * 0.08);
-        dummy.scale.set(w, h, w * (0.75 + rand() * 0.45));
-      }
-      dummy.updateMatrix();
-      peaks.setMatrixAt(i, dummy.matrix);
-      col.setHex(isSnow ? 0xaab7c4 : isNight ? 0x273242 : 0x4c5649).multiplyScalar(0.86 + rand() * 0.28);
-      peaks.setColorAt(i, col);
-    }
-    peaks.instanceMatrix.needsUpdate = true;
-    if (peaks.instanceColor) peaks.instanceColor.needsUpdate = true;
-    peaks.name = 'horizonPeaks';
-    this.mapGroup.add(peaks);
-
+    ridge(this.mapGroup,half,EXTRA_LENGTH,isSnow,isNight,chapter.theme==='dockyard');
     // 2. Instanced Low-Poly Grass Tufts & Scrub Bushes (1 draw call — crisp ground texture!)
     const grassCount = 240;
     const grassGeo = new THREE.ConeGeometry(0.32, 0.72, 4);

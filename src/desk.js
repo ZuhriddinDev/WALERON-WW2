@@ -1,3 +1,4 @@
+import {loadAtmosphere} from './atmospherePack.js';
 import {workspace} from './workspace.js';
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -75,7 +76,7 @@ export async function openDesk(hud,mode=false,link=null,next=1){
   function dossier(i=hud.selectedChapterId){close();hud.selectedChapterId=i;hud.openWarRoom();}
   if(!editor&&localStorage.getItem('wal_home'))btn('14 / Uyga qaytish',()=>{close();openDesk(hud,'home');});
   if(!editor)btn(pick('Boblar','Chapters','Главы'),()=>dossier());
-  try{await loadLife();if(touring)await loadCity();}catch{note.textContent='GLB / offline';return;}
+  try{await loadLife();if(touring)await loadCity();else if(editor)await loadAtmosphere();}catch{note.textContent='GLB / offline';return;}
   if(!root.isConnected)return;
   scene=new T.Scene();
   const camera=new T.PerspectiveCamera(editor?43:46,1,.05,180);

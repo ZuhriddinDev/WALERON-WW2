@@ -165,7 +165,7 @@ function getSearchlightBeamMaterial(colorHex = 0xdbe9ff) {
     blending: THREE.AdditiveBlending,
     uniforms: {
       uColor: { value: new THREE.Color(colorHex) },
-      uOpacity: { value: 0.24 },
+      uOpacity: { value: 0.075 },
     },
     vertexShader: `
       varying vec2 vUv;
@@ -207,8 +207,8 @@ export function createBunkerSearchlightRig(x, y, z, colorHex = 0xdceaff) {
   });
   const lensMat = new THREE.MeshBasicMaterial({ color: 0xf4f8ff });
   const beamMat = getSearchlightBeamMaterial(colorHex);
-  const beamLen = 68;
-  const beamGeo = new THREE.ConeGeometry(8.5, beamLen, 10, 1, true);
+  const beamLen = 49;
+  const beamGeo = new THREE.ConeGeometry(4.7, beamLen, 10, 1, true);
   // Shift cone so tip sits at pivot origin (0,0,0) and widens upward along +Y
   beamGeo.translate(0, -beamLen * 0.5, 0);
   beamGeo.rotateX(Math.PI);
