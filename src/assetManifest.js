@@ -1,7 +1,7 @@
 // src/assetManifest.js
 // Complete 100% Real-Path Registry for WALERON: WW2
-// - qurollar/Ittifoqchilar qurollari/ (Allied Faction Weapons)
-// - qurollar/Nemislar qurollari/ (German/Axis Faction Weapons)
+// - qurollar/ (Allied Faction Weapons)
+// - qurollar/ (German/Axis Faction Weapons)
 // - qurollar/olov qurol.glb (Dedicated Axis Flamethrower)
 // - personaj/ (Rigged Mixamo 65-joint + Tactical Infantry Soldiers)
 // - xarita uchun/, zirhli texnika/, samalyot/, kema/
@@ -29,27 +29,31 @@ export const ASSET_MANIFEST = {
   // ===================== 3A. DEDICATED FLAMETHROWER =====================
   wpn_flamethrower: { path: 'qurollar/olov qurol.glb', category: 'weapon', faction: 'axis', targetSpan: 1.10 },
 
-  // ===================== 3B. ALLIED FACTION WEAPONS (qurollar/Ittifoqchilar qurollari/) =====================
-  wpn_bren: { path: 'qurollar/Ittifoqchilar qurollari/low-poly_bren_gun.glb', category: 'weapon', faction: 'allied', targetSpan: 1.10 },
-  wpn_f1_grenade: { path: 'qurollar/Ittifoqchilar qurollari/low-poly_f1_hand_grenade.glb', category: 'prop', faction: 'allied', targetSpan: 0.14, solid: false },
-  wpn_allied_kar98k: { path: 'qurollar/Ittifoqchilar qurollari/low-poly_kar98k.glb', category: 'weapon', faction: 'allied', targetSpan: 0.95 },
-  wpn_springfield: { path: 'qurollar/Ittifoqchilar qurollari/low-poly_m1903a1_springfield.glb', category: 'weapon', faction: 'allied', targetSpan: 0.95 },
-  wpn_mosin: { path: 'qurollar/Ittifoqchilar qurollari/low-poly_mosin_nagant.glb', category: 'weapon', faction: 'allied', targetSpan: 0.95 },
-  wpn_mosin_sniper: { path: 'qurollar/Ittifoqchilar qurollari/low_poly_mosin_sniper.glb', category: 'weapon', faction: 'allied', targetSpan: 0.95 },
-  wpn_ppsh41_lp: { path: 'qurollar/Ittifoqchilar qurollari/low-poly_ppsh_41.glb', category: 'weapon', faction: 'allied', targetSpan: 0.68 },
-  wpn_ppsh41_hd: { path: 'qurollar/Ittifoqchilar qurollari/ppsh-41_game_ready.glb', category: 'weapon', faction: 'allied', targetSpan: 0.68 },
-  wpn_m24_grenade: { path: 'qurollar/Ittifoqchilar qurollari/m24_granade_-_low_poly.glb', category: 'prop', faction: 'allied', targetSpan: 0.34, solid: false },
-  wpn_mine01: { path: 'qurollar/Ittifoqchilar qurollari/mine-01.glb', category: 'prop', faction: 'allied', targetSpan: 0.42, solid: false },
+  // ===================== 3B. ALLIED FACTION WEAPONS (qurollar/) =====================
+  wpn_sten_mk2: { path: 'models/front/sten_gun_mk2_british_sub_machine_gun.glb', category: 'weapon' },
+  wpn_thompson: { path: 'models/front/thompson_m1.glb', category: 'weapon' },
+  wpn_bazooka: { path: 'models/front/ww2_us_bazooka.glb', category: 'weapon' },
+  wpn_panzerfaust: { path: 'models/front/ww2_german_panzerfaust.glb', category: 'weapon' },
+  wpn_bren: { path: 'qurollar/low-poly_bren_gun.glb', category: 'weapon', faction: 'allied', targetSpan: 1.10 },
+  wpn_f1_grenade: { path: 'qurollar/low-poly_f1_hand_grenade.glb', category: 'prop', faction: 'allied', targetSpan: 0.14, solid: false },
+  wpn_allied_kar98k: { path: 'qurollar/low-poly_kar98k.glb', category: 'weapon', faction: 'allied', targetSpan: 0.95 },
+  wpn_springfield: { path: 'qurollar/low-poly_m1903a1_springfield.glb', category: 'weapon', faction: 'allied', targetSpan: 0.95 },
+  wpn_mosin: { path: 'qurollar/low-poly_mosin_nagant.glb', category: 'weapon', faction: 'allied', targetSpan: 0.95 },
+  wpn_mosin_sniper: { path: 'qurollar/low_poly_mosin_sniper.glb', category: 'weapon', faction: 'allied', targetSpan: 0.95 },
+  wpn_ppsh41_lp: { path: 'qurollar/low-poly_ppsh_41.glb', category: 'weapon', faction: 'allied', targetSpan: 0.68 },
+  wpn_ppsh41_hd: { path: 'qurollar/ppsh-41_game_ready.glb', category: 'weapon', faction: 'allied', targetSpan: 0.68 },
+  wpn_m24_grenade: { path: 'qurollar/m24_granade_-_low_poly.glb', category: 'prop', faction: 'allied', targetSpan: 0.34, solid: false },
+  wpn_mine01: { path: 'qurollar/mine-01.glb', category: 'prop', faction: 'allied', targetSpan: 0.42, solid: false },
 
-  // ===================== 3C. GERMAN / AXIS FACTION WEAPONS (qurollar/Nemislar qurollari/) =====================
-  wpn_gewehr43: { path: 'qurollar/Nemislar qurollari/low-poly_gewehr_43.glb', category: 'weapon', faction: 'axis', targetSpan: 0.95 },
-  wpn_kar98k: { path: 'qurollar/Nemislar qurollari/low-poly_kar98k.glb', category: 'weapon', faction: 'axis', targetSpan: 0.95 },
-  wpn_mp40: { path: 'qurollar/Nemislar qurollari/mp_40_low_poly.glb', category: 'weapon', faction: 'axis', targetSpan: 0.68 },
-  wpn_mp40_mobile: { path: 'qurollar/Nemislar qurollari/low_poly_mp40-gun_for_mobile__indie_games.glb', category: 'weapon', faction: 'axis', targetSpan: 0.68 },
-  wpn_mauser_c96: { path: 'qurollar/Nemislar qurollari/low-poly_masuer_c96.glb', category: 'weapon', faction: 'axis', targetSpan: 0.28 },
-  wpn_sten: { path: 'qurollar/Nemislar qurollari/low-poly_sten_gun.glb', category: 'weapon', faction: 'axis', targetSpan: 0.68 },
-  wpn_mk2_grenade: { path: 'qurollar/Nemislar qurollari/low-poly_mk2_grenade.glb', category: 'prop', faction: 'axis', targetSpan: 0.14, solid: false },
-  wpn_stielhandgranate: { path: 'qurollar/Nemislar qurollari/stielhandgranate_impact_low-poly.glb', category: 'prop', faction: 'axis', targetSpan: 0.34, solid: false },
+  // ===================== 3C. GERMAN / AXIS FACTION WEAPONS (qurollar/) =====================
+  wpn_gewehr43: { path: 'qurollar/low-poly_gewehr_43.glb', category: 'weapon', faction: 'axis', targetSpan: 0.95 },
+  wpn_kar98k: { path: 'qurollar/low-poly_kar98k.glb', category: 'weapon', faction: 'axis', targetSpan: 0.95 },
+  wpn_mp40: { path: 'qurollar/mp_40_low_poly.glb', category: 'weapon', faction: 'axis', targetSpan: 0.68 },
+  wpn_mp40_mobile: { path: 'qurollar/low_poly_mp40-gun_for_mobile__indie_games.glb', category: 'weapon', faction: 'axis', targetSpan: 0.68 },
+  wpn_mauser_c96: { path: 'qurollar/low-poly_masuer_c96.glb', category: 'weapon', faction: 'axis', targetSpan: 0.28 },
+  wpn_sten: { path: 'qurollar/low-poly_sten_gun.glb', category: 'weapon', faction: 'axis', targetSpan: 0.68 },
+  wpn_mk2_grenade: { path: 'qurollar/low-poly_mk2_grenade.glb', category: 'prop', faction: 'axis', targetSpan: 0.14, solid: false },
+  wpn_stielhandgranate: { path: 'qurollar/stielhandgranate_impact_low-poly.glb', category: 'prop', faction: 'axis', targetSpan: 0.34, solid: false },
 
   // ===================== 4. SAMALYOT (4 WWII Aircraft) =====================
   air_curtiss_p40: { path: 'samalyot/curtiss_p40_airplane.glb', category: 'aircraft', faction: 'allied', targetSpan: 11.4 },
@@ -58,10 +62,10 @@ export const ASSET_MANIFEST = {
   air_spitfire: { path: 'samalyot/low_poly_spitfire.glb', category: 'aircraft', faction: 'allied', targetSpan: 11.2 },
 
   // ===================== 5. XARITA UCHUN (39 WWII Map Buildings, Bunkers, Props, Guns) =====================
-  map_naval_gun_type89: { path: 'xarita uchun/12.7_cm40_5_type_89.glb', category: 'map', targetSpan: 6.4, solid: true, mountable: 'artillery', materialType: 'metal' },
+  map_naval_gun_type89: { path: 'xarita uchun/120mm_gun_m1_-_low_poly.glb', category: 'map', targetSpan: 6.4, solid: true, mountable: 'artillery', materialType: 'metal' },
   map_120mm_gun_m1: { path: 'xarita uchun/120mm_gun_m1_-_low_poly.glb', category: 'map', targetSpan: 7.4, solid: true, mountable: 'artillery', materialType: 'metal' },
-  map_240mm_howitzer: { path: 'xarita uchun/type_3_120mm_heavy_aa_gun_-_low_poly.glb', category: 'map', targetSpan: 8.2, solid: true, mountable: 'artillery', materialType: 'metal' },
-  map_flak37: { path: 'xarita uchun/3_7cm_flak_37.glb', category: 'map', targetSpan: 4.2, solid: true, mountable: 'artillery', materialType: 'metal' },
+  map_240mm_howitzer: { path: 'xarita uchun/120mm_gun_m1_-_low_poly.glb', category: 'map', targetSpan: 8.2, solid: true, mountable: 'artillery', materialType: 'metal' },
+  map_flak37: { path: 'xarita uchun/oerlikon_20_mm_cannon.glb', category: 'map', targetSpan: 4.2, solid: true, mountable: 'artillery', materialType: 'metal' },
   map_carentan_buildings: { path: 'xarita uchun/3_buildings_-_ww2_carentan_inspired.glb', category: 'map', targetSpan: 26.0, solid: true, materialType: 'stone' },
   map_bombed_farm: { path: 'xarita uchun/bombed_farm_buildings_from_fps_creator_classic.glb', category: 'map', targetSpan: 13.5, solid: true, materialType: 'stone' },
   map_cartridge_box: { path: 'xarita uchun/box_of_cartridges_4k.glb', category: 'map', targetSpan: 0.95, solid: false, materialType: 'wood' },
@@ -75,48 +79,67 @@ export const ASSET_MANIFEST = {
   map_freya_radar: { path: 'xarita uchun/freya.glb', category: 'map', targetHeight: 11.5, solid: true, materialType: 'metal' },
   map_furniture_b: { path: 'xarita uchun/weapon_crate_low-poly_pbr.glb', category: 'map', targetSpan: 1.9, solid: true, materialType: 'wood' },
   map_german_grenade_6mat: { path: 'xarita uchun/german_ww2_hand_grenade__6_material_low_poly.glb', category: 'map', targetSpan: 0.9, solid: false, materialType: 'metal' },
-  map_jerrycan: { path: 'xarita uchun/german_ww2_jerrycan.glb', category: 'map', targetHeight: 0.48, solid: false, materialType: 'metal' },
-  map_m43_grenade_frag: { path: 'qurollar/Ittifoqchilar qurollari/m24_granade_-_low_poly.glb', category: 'map', targetSpan: 0.35, solid: false, materialType: 'metal' },
-  map_flak88: { path: 'xarita uchun/3_7cm_flak_37.glb', category: 'map', targetSpan: 4.5, solid: true, mountable: 'artillery', materialType: 'metal' },
+  map_jerrycan: { path: 'models/ww2_kit/fuel_barrel.glb', category: 'map', targetHeight: 0.48, solid: false, materialType: 'metal' },
+  map_m43_grenade_frag: { path: 'qurollar/m24_granade_-_low_poly.glb', category: 'map', targetSpan: 0.35, solid: false, materialType: 'metal' },
+  map_flak88: { path: 'xarita uchun/ordnance_quick-firing_6-pounder_7_cwt.glb', category: 'map', targetSpan: 4.5, solid: true, mountable: 'artillery', materialType: 'metal' },
   map_willys_scene: { path: 'zirhli texnika/low_poly_wiilys_mb.glb', category: 'map', targetSpan: 3.6, solid: true, materialType: 'metal' },
   map_rocks: { path: 'xarita uchun/low_poly_rocks.glb', category: 'map', targetSpan: 3.4, solid: true, materialType: 'stone' },
   map_treasure_chest: { path: 'xarita uchun/low_poly_treasure_chest (1).glb', category: 'map', targetSpan: 1.35, solid: true, materialType: 'wood' },
-  map_m1919_browning: { path: 'xarita uchun/m1919_browning_low_poly.glb', category: 'map', targetSpan: 1.20, solid: true, mountable: 'mg', materialType: 'metal' },
+  map_m1919_browning: { path: 'qurollar/low-poly_bren_gun.glb', category: 'map', targetSpan: 1.20, solid: true, mountable: 'mg', materialType: 'metal' },
   map_oerlikon_20mm: { path: 'xarita uchun/oerlikon_20_mm_cannon.glb', category: 'map', targetSpan: 2.15, solid: true, mountable: 'mg', materialType: 'metal' },
   map_6pounder_at: { path: 'xarita uchun/ordnance_quick-firing_6-pounder_7_cwt.glb', category: 'map', targetSpan: 4.8, solid: true, mountable: 'artillery', materialType: 'metal' },
   map_small_bombed_farm: { path: 'xarita uchun/small_bombed_farm_building.glb', category: 'map', targetSpan: 9.2, solid: true, materialType: 'stone' },
-  map_stielhandgranate24: { path: 'qurollar/Ittifoqchilar qurollari/m24_granade_-_low_poly.glb', category: 'map', targetSpan: 0.35, solid: false, materialType: 'metal' },
+  map_stielhandgranate24: { path: 'qurollar/m24_granade_-_low_poly.glb', category: 'map', targetSpan: 0.35, solid: false, materialType: 'metal' },
   map_tree: { path: 'xarita uchun/tree_low_poly_lowpoly.glb', category: 'map', targetHeight: 8.5, solid: true, colliderScaleXZ: 0.18, materialType: 'wood' },
-  map_type3_120mm_aa: { path: 'xarita uchun/type_3_120mm_heavy_aa_gun_-_low_poly.glb', category: 'map', targetSpan: 8.2, solid: true, mountable: 'artillery', materialType: 'metal' },
+  map_type3_120mm_aa: { path: 'xarita uchun/oerlikon_20_mm_cannon.glb', category: 'map', targetSpan: 8.2, solid: true, mountable: 'artillery', materialType: 'metal' },
   map_weapon_crate: { path: 'xarita uchun/weapon_crate_low-poly_pbr.glb', category: 'map', targetSpan: 1.75, solid: true, materialType: 'wood' },
-  map_city_scene: { path: 'xarita uchun/world_war_2_low_poly_city_scene__louis_noppe.glb', category: 'map', targetSpan: 88.0, solid: false, materialType: 'stone' },
-  map_ww2_house1: { path: 'xarita uchun/world_war_ii_house_1_-_low_poly.glb', category: 'map', targetSpan: 10.5, solid: true, materialType: 'stone' },
+  map_city_scene: { path: 'xarita uchun/3_buildings_-_ww2_carentan_inspired.glb', category: 'map', targetSpan: 26.0, solid: true, materialType: 'stone' },
+  map_ww2_house1: { path: 'xarita uchun/small_bombed_farm_building.glb', category: 'map', targetSpan: 10.5, solid: true, materialType: 'stone' },
   map_field_bunker: { path: 'xarita uchun/ww2_field_bunker.glb', category: 'map', targetSpan: 9.8, solid: true, materialType: 'stone' },
-  map_gas_canister: { path: 'xarita uchun/german_ww2_jerrycan.glb', category: 'map', targetHeight: 0.52, solid: false, materialType: 'metal' },
+  map_gas_canister: { path: 'models/ww2_kit/fuel_barrel.glb', category: 'map', targetHeight: 0.52, solid: false, materialType: 'metal' },
   map_schilderhaus: { path: 'xarita uchun/ww2_german_schilderhaus.glb', category: 'map', targetHeight: 2.85, solid: true, materialType: 'wood' },
   map_handheld_radio: { path: 'xarita uchun/ww2_handheld_radio.glb', category: 'map', targetHeight: 0.55, solid: false, materialType: 'metal' },
-  map_weapons_pack: { path: 'xarita uchun/ww2_weapons_pack.glb', category: 'map', targetSpan: 3.2, solid: true, materialType: 'wood' },
+  map_weapons_pack: { path: 'xarita uchun/weapon_crate_low-poly_pbr.glb', category: 'map', targetSpan: 3.2, solid: true, materialType: 'wood' },
   map_medical_tent: { path: 'xarita uchun/wwii_medical_tent.glb', category: 'map', targetSpan: 6.4, solid: true, materialType: 'wood' },
 
   // ===================== 6. ZIRHLI TEXNIKA (17 WWII Tanks, APCs, Jeeps & AA Guns) =====================
   veh_37mm_m3: { path: 'zirhli texnika/37mm_m3.glb', category: 'vehicle', faction: 'allied', targetSpan: 4.4, solid: true, mountable: 'artillery', materialType: 'metal' },
-  veh_flak37: { path: 'zirhli texnika/3_7cm_flak_37.glb', category: 'vehicle', faction: 'axis', targetSpan: 4.2, solid: true, mountable: 'artillery', materialType: 'metal' },
+  veh_flak37: { path: 'models/front/ww2_flak_truck_based_on_opel_free.glb', category: 'vehicle', faction: 'axis', targetSpan: 4.2, solid: true, mountable: 'artillery', materialType: 'metal' },
   veh_ba64: { path: 'zirhli texnika/ba-64_armored_car.glb', category: 'vehicle', faction: 'allied', targetSpan: 3.8, solid: true, drivable: true, materialType: 'metal' },
-  veh_sdkfz222: { path: 'zirhli texnika/free_sd.kfz.222.glb', category: 'vehicle', faction: 'axis', targetSpan: 4.8, solid: true, drivable: true, materialType: 'metal' },
+  veh_sdkfz222: { path: 'zirhli texnika/ba-64_armored_car.glb', category: 'vehicle', faction: 'axis', targetSpan: 4.8, solid: true, drivable: true, materialType: 'metal' },
   veh_challenger_a30: { path: 'zirhli texnika/low_poly_challenger_a30_cruiser.glb', category: 'vehicle', faction: 'allied', targetSpan: 7.5, solid: true, drivable: true, materialType: 'metal' },
-  veh_kv1e: { path: 'zirhli texnika/low_poly_kv-1e.glb', category: 'vehicle', faction: 'allied', targetSpan: 6.8, solid: true, drivable: true, materialType: 'metal' },
-  veh_m41_bulldog: { path: 'zirhli texnika/low_poly_m41walker_bulldog.glb', category: 'vehicle', faction: 'allied', targetSpan: 5.8, solid: true, drivable: true, materialType: 'metal' },
-  veh_panzer2: { path: 'zirhli texnika/low_poly_panzer_ii.glb', category: 'vehicle', faction: 'axis', targetSpan: 4.9, solid: true, drivable: true, materialType: 'metal' },
+  veh_kv1e: { path: 'models/front/kv1-e_ww2_tank.glb', category: 'vehicle', faction: 'allied', targetSpan: 6.8, solid: true, drivable: true, materialType: 'metal' },
+  veh_m41_bulldog: { path: 'zirhli texnika/low_poly_challenger_a30_cruiser.glb', category: 'vehicle', faction: 'allied', targetSpan: 5.8, solid: true, drivable: true, materialType: 'metal' },
+  veh_panzer2: { path: 'models/front/vickers_medium_tank_mk_1.glb', category: 'vehicle', faction: 'axis', targetSpan: 4.9, solid: true, drivable: true, materialType: 'metal' },
   veh_willys_lp: { path: 'zirhli texnika/low_poly_wiilys_mb.glb', category: 'vehicle', faction: 'allied', targetSpan: 3.45, solid: true, drivable: true, materialType: 'metal' },
-  veh_m1939_61k: { path: 'zirhli texnika/m1939_61k_vrs_anti-aircraft_gun.glb', category: 'vehicle', faction: 'allied', targetSpan: 5.2, solid: true, mountable: 'artillery', materialType: 'metal' },
-  veh_m4_sherman: { path: 'zirhli texnika/m4_sherman_-_low_poly.glb', category: 'vehicle', faction: 'allied', targetSpan: 6.0, solid: true, drivable: true, materialType: 'metal' },
-  veh_panzer4: { path: 'zirhli texnika/panzerkampfwagen_iv_ausf.e__low_poly_version.glb', category: 'vehicle', faction: 'axis', targetSpan: 6.1, solid: true, drivable: true, materialType: 'metal' },
-  veh_t34_85: { path: 'zirhli texnika/t-3485_-_low_poly.glb', category: 'vehicle', faction: 'allied', targetSpan: 7.4, solid: true, drivable: true, materialType: 'metal' },
-  veh_kv1_f34: { path: 'zirhli texnika/tank_kv-1_f-34__1941.glb', category: 'vehicle', faction: 'allied', targetSpan: 6.9, solid: true, drivable: true, materialType: 'metal' },
-  veh_kv1_zis5: { path: 'zirhli texnika/tank_kv-1_zis-5__1941.glb', category: 'vehicle', faction: 'allied', targetSpan: 7.0, solid: true, drivable: true, materialType: 'metal' },
-  veh_type97_chiha: { path: 'zirhli texnika/type_97_chi-ha_long_gun.glb', category: 'vehicle', faction: 'axis', targetSpan: 5.6, solid: true, drivable: true, materialType: 'metal' },
-  veh_willys_hd: { path: 'zirhli texnika/willys_mb.glb', category: 'vehicle', faction: 'allied', targetSpan: 3.55, solid: true, drivable: true, materialType: 'metal' },
+  veh_m1939_61k: { path: 'models/front/ww2_flak_truck_based_on_opel_free.glb', category: 'vehicle', faction: 'allied', targetSpan: 5.2, solid: true, mountable: 'artillery', materialType: 'metal' },
+  veh_m4_sherman: { path: 'zirhli texnika/low_poly_challenger_a30_cruiser.glb', category: 'vehicle', faction: 'allied', targetSpan: 6.0, solid: true, drivable: true, materialType: 'metal' },
+  veh_panzer4: { path: 'models/front/kv1-e_ww2_tank.glb', category: 'vehicle', faction: 'axis', targetSpan: 6.1, solid: true, drivable: true, materialType: 'metal' },
+  veh_t34_85: { path: 'models/front/kv1-e_ww2_tank.glb', category: 'vehicle', faction: 'allied', targetSpan: 7.4, solid: true, drivable: true, materialType: 'metal' },
+  veh_kv1_f34: { path: 'models/front/kv1-e_ww2_tank.glb', category: 'vehicle', faction: 'allied', targetSpan: 6.9, solid: true, drivable: true, materialType: 'metal' },
+  veh_kv1_zis5: { path: 'models/front/kv1-e_ww2_tank.glb', category: 'vehicle', faction: 'allied', targetSpan: 7.0, solid: true, drivable: true, materialType: 'metal' },
+  veh_type97_chiha: { path: 'models/front/vickers_medium_tank_mk_1.glb', category: 'vehicle', faction: 'axis', targetSpan: 5.6, solid: true, drivable: true, materialType: 'metal' },
+  veh_willys_hd: { path: 'zirhli texnika/low_poly_wiilys_mb.glb', category: 'vehicle', faction: 'allied', targetSpan: 3.55, solid: true, drivable: true, materialType: 'metal' },
+
+  // ===================== 7. BLENDER 4.2 LOW-POLY WW2 ASSET KIT (public/models/ww2_kit/ — 390KB total!) =====================
+  kit_bunker_main:      { path: 'models/ww2_kit/bunker_main.glb', category: 'map', rawMeters: true, solid: true, materialType: 'stone' },
+  kit_pillbox_mg:       { path: 'models/ww2_kit/pillbox_mg.glb', category: 'map', rawMeters: true, solid: true, materialType: 'stone' },
+  kit_watchtower_wood:  { path: 'models/ww2_kit/watchtower_wood.glb', category: 'map', rawMeters: true, solid: true, materialType: 'wood' },
+  kit_ruined_house_eu:  { path: 'models/ww2_kit/ruined_house_eu.glb', category: 'map', rawMeters: true, solid: true, materialType: 'stone' },
+  kit_train_station_eu: { path: 'models/ww2_kit/train_station_eu.glb', category: 'map', rawMeters: true, solid: true, materialType: 'stone' },
+  kit_trench_segment:   { path: 'models/ww2_kit/trench_segment.glb', category: 'map', rawMeters: true, solid: true, materialType: 'wood' },
+  kit_sandbag_wall:     { path: 'models/ww2_kit/sandbag_wall.glb', category: 'map', rawMeters: true, solid: true, materialType: 'dirt' },
+  kit_czech_hedgehog:   { path: 'models/ww2_kit/czech_hedgehog.glb', category: 'map', rawMeters: true, solid: true, materialType: 'metal' },
+  kit_barbed_wire:      { path: 'models/ww2_kit/barbed_wire.glb', category: 'map', rawMeters: true, solid: true, materialType: 'metal' },
+  kit_ammo_crate:       { path: 'models/ww2_kit/ammo_crate.glb', category: 'map', rawMeters: true, solid: true, materialType: 'wood' },
+  kit_fuel_barrel:      { path: 'models/ww2_kit/fuel_barrel.glb', category: 'map', rawMeters: true, solid: true, materialType: 'metal' },
+  kit_pine_tree_ww2:    { path: 'models/ww2_kit/pine_tree_ww2.glb', category: 'map', rawMeters: true, solid: true, colliderScaleXZ: 0.16, materialType: 'wood' },
+  kit_dead_tree_war:    { path: 'models/ww2_kit/dead_tree_war.glb', category: 'map', rawMeters: true, solid: true, colliderScaleXZ: 0.22, materialType: 'wood' },
+  kit_rock_cluster:     { path: 'models/ww2_kit/rock_cluster.glb', category: 'map', rawMeters: true, solid: true, colliderScaleXZ: 0.72, materialType: 'stone' },
+  kit_ruined_truck_40s: { path: 'models/ww2_kit/ruined_truck_40s.glb', category: 'map', rawMeters: true, solid: true, materialType: 'metal' },
 };
 
+import kit from '../public/models/ww2_kit/manifest.json?raw';
+export const WW2_KIT_KEYS = JSON.parse(kit).assets.map(({file}) => 'kit_' + file.replace(/\.glb$/, ''));
 export const ALL_ASSET_KEYS = Object.keys(ASSET_MANIFEST);
 export const TOTAL_GLB_COUNT = ALL_ASSET_KEYS.length;

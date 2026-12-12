@@ -143,6 +143,7 @@ function stylizeLowPolyMaterial(mat, maxTexDim = 512, isWeapon = false, meshName
 export class AssetManager {
   constructor() {
     this.cache = new Map();
+    this.vehicleSources = new Map();
     this.inFlight = new Map();
     this.failedKeys = new Set();
     this.maxTextureDim = 512;
@@ -223,7 +224,24 @@ export class AssetManager {
         this.failedKeys.add(key);
         finish(this._createProceduralFallback(key, spec));
       };
-      const timer = setTimeout(failFallback, 14000);
+      const timer = setTimeout(failFallback, 60000);
+
+      // Several campaign roles now share one vehicle. Decode once and share buffers.
+      if (spec.category === 'vehicle') {
+        if (!this.vehicleSources.has(url)) {
+          this.vehicleSources.set(url, this.gltfLoader.loadAsync(url));
+        }
+        this.vehicleSources.get(url).then(source => {
+          if (!settled) finish(this._normalizeLoadedGLTF(key, spec, {
+            scene: source.scene.clone(true), animations: source.animations
+          }));
+        }).catch(err => {
+          this.vehicleSources.delete(url);
+          console.warn('Vehicle load failed', key, err);
+          failFallback();
+        });
+        return;
+      }
 
       try {
         this.gltfLoader.load(
@@ -300,8 +318,8 @@ export class AssetManager {
     pivotRoot.add(aligned);
     pivotRoot.updateMatrixWorld(true);
 
-    // Weapon GLBs already use meters and a centered, -Z-forward coordinate system.
-    const authoredMeters = isWeapon || spec.path.startsWith('qurollar/');
+    // Weapon & Blender ww2_kit GLBs already use exact real-world meters and a centered, -Z-forward coordinate system.
+    const authoredMeters = isWeapon || spec.path.startsWith('qurollar/') || Boolean(spec.rawMeters);
     const bounds = new THREE.Box3().setFromObject(aligned, authoredMeters);
     const normSize = bounds.getSize(new THREE.Vector3());
     if (!authoredMeters) {

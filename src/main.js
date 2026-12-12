@@ -10,11 +10,12 @@ import {FrontSectors} from './frontSectors.js';
 import { FieldEffects } from './fieldEffects.js';
 import { WasmPhysicsEngine } from './wasmEngine.js';
 import { AssetManager } from './assetManager.js';
+import { WW2_KIT_KEYS } from './assetManifest.js';
 import { I18nManager } from './i18n.js';
 import { WW2AudioEngine } from './audio.js';
 import { CAMPAIGN_CHAPTERS } from './campaign13.js';
 import { TacticalHUD } from './hud.js';
-import { WeaponSystem } from './weapons.js';
+import { WeaponSystem, WEAPON_CATALOG } from './weapons.js';
 import { VehicleAndAirManager } from './vehicles.js';
 import { SoldiersAIManager } from './soldiersAI.js';
 import { WW2MapBuilder } from './mapBuilder.js';
@@ -352,7 +353,13 @@ class WaleronWW2Game {
     this.hud.showLoading(chTitle, this.i18n.pick(ch.briefing));
 
     try {
-      const assets = [...new Set([...ch.assets,'map_jerrycan','map_old_ammo_case','veh_m4_sherman','map_m1919_browning'])];
+      const assets = [...new Set([
+        ...ch.assets,
+        ...(ch.id === 1 ? [...Object.values(WEAPON_CATALOG).map(w=>w.assetKey),'wpn_bazooka','wpn_panzerfaust']
+          : [ch.primaryWeapon,ch.secondaryWeapon,...(ch.extraPrimaries || [])].map(id=>WEAPON_CATALOG[id]?.assetKey)),
+        ...WW2_KIT_KEYS,
+        'map_jerrycan', 'map_old_ammo_case', 'veh_m4_sherman', 'map_m1919_browning',
+      ])];
       await this.assetManager.loadBatch(assets, (pct) => {
         this.hud.updateLoadingProgress(pct);
       });
@@ -361,6 +368,7 @@ class WaleronWW2Game {
       this._clearExplosionsAndDebris();
       this._applyChapterAtmosphere(ch);
 
+      this.mapBuilder.emitTracer=(start,dir)=>this.weapons.spawnExternalTracer(start,dir);
       const spawnInfo = this.mapBuilder.buildChapter(ch);
 
       this.player.pos.copy(spawnInfo.playerSpawn);
@@ -837,6 +845,10 @@ class WaleronWW2Game {
   _igniteProp(prop) {
     if (!prop.mesh.visible) return;
     prop.mesh.visible = false;
+    if(prop.batch){
+      prop.batch.setMatrixAt(prop.instance,new THREE.Matrix4().makeScale(0,0,0));
+      prop.batch.instanceMatrix.needsUpdate=true;
+    }
     this.wasm.setColliderActive(prop.collider, false);
     this.triggerExplosion(prop.mesh.position.clone(), 8, 230, 'fuel');
   }
@@ -1442,7 +1454,7 @@ class WaleronWW2Game {
       this.wasm.step(dt, windX, 0.6, this.player.pos.x, this.player.pos.z, 44);
       this._processWasmProjectiles();
 
-      this.mapBuilder.updateDynamicProps(dt);
+      this.mapBuilder.updateDynamicProps(dt,this.player.pos);
       this.vehicles.update(
         dt,
         this.player.pos,
@@ -1532,7 +1544,7 @@ class WaleronWW2Game {
       this._checkMissionObjectives(dt);
     } else if (this.state === 'CINEMATIC') {
       this.wasm.step(dt, 1.2, 0.5, this.yawObject.position.x, this.yawObject.position.z, 44);
-      this.mapBuilder.updateDynamicProps(dt);
+      this.mapBuilder.updateDynamicProps(dt,this.player.pos);
       this._updateBunkerCinematic(dt);
     }
 

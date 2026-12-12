@@ -9,6 +9,33 @@ import { approachHeight, buildApproach } from './frontSectors.js';
 import { WEAPON_CATALOG } from './weapons.js';
 import { createBunkerSearchlightRig } from './vfx.js';
 
+// Reconnect split flat-shaded faces by position. Each isolated architectural
+// part gets its own bounds, so doors, windows and tower legs stay open.
+function architecturalParts(vertices) {
+  const parent=[], indices=new Map(), points=[];
+  const root=i=>parent[i]===i ? i : (parent[i]=root(parent[i]));
+  let anchor;
+  for(let i=0;i<vertices.length;i+=3){
+    const p=new THREE.Vector3().fromArray(vertices,i);
+    const key=p.toArray().join(',');
+    if(!indices.has(key)){
+      indices.set(key,points.length);
+      parent.push(points.length);
+      points.push(p);
+    }
+    const id=indices.get(key);
+    if(i%9===0)anchor=id;
+    else parent[root(id)]=root(anchor);
+  }
+  const parts=new Map();
+  points.forEach((p,i)=>{
+    const id=root(i);
+    if(!parts.has(id))parts.set(id,new THREE.Box3());
+    parts.get(id).expandByPoint(p);
+  });
+  return [...parts.values()];
+}
+
 function pseudoRand(seed) {
   let s = seed % 2147483647;
   if (s <= 0) s += 2147483646;
@@ -52,6 +79,10 @@ export class WW2MapBuilder {
       this.terrainMesh.material.dispose();
       this.terrainMesh = null;
     }
+    this.mapGroup.traverse(o => { if(o.isInstancedMesh) o.dispose(); });
+    this.approachGround?.geometry.dispose();
+    this.approachWalls?.geometry.dispose();
+    this.approachWalls?.material.dispose();
     this.mapGroup.clear();
     this.interactables.length = 0;
     this.shootingTargets.length = 0;
@@ -219,8 +250,13 @@ export class WW2MapBuilder {
     this.wasm.addCollider(-half, -10, north - 8, half, 40, north, { type: 'border' });
 
     // 3. Build Chapter-Specific Architecture, GLB Landmarks, Bunkers, Vehicles & Objectives
+    this.kitBatches = new Map();
     const result = this._populateChapterWorld(chapter, rand);
     buildApproach(this, chapter);
+    // 4. Dense BattleBit / Synty POLYGON War Blender ww2_kit Integration (100% InstancedMesh + Hero Landmarks!)
+    this._populateWW2KitBattlefield(chapter, pseudoRand(chapter.id * 9137));
+    for (const [key,batch] of this.kitBatches) this.placeInstancedKit(key,batch);
+    this.kitBatches.clear();
     if (chapter.id > 1 && this.finalWave.length) {
       const post = this.finalWave[0];
       this.placeProp('map_jerrycan', post.x + 2.4, post.z + 0.8, 0.28);
@@ -481,6 +517,14 @@ export class WW2MapBuilder {
   }
 
   placeProp(assetKey, x, z, rotY = 0, { yOffset = 0, scaleMult = 1.0, solidOverride = null, meta = null } = {}) {
+    if (assetKey === 'map_tree') assetKey = 'kit_pine_tree_ww2';
+    if (assetKey === 'map_rocks') assetKey = 'kit_rock_cluster';
+    if (assetKey.startsWith('kit_')) {
+      if (!this.kitBatches.has(assetKey)) this.kitBatches.set(assetKey,[]);
+      const placement={x,z,y:this.getTerrainHeight(x,z)+yOffset-.1,rotY,scale:scaleMult};
+      this.kitBatches.get(assetKey).push(placement);
+      return placement;
+    }
     const cloned = this.assetManager.cloneAsset(assetKey);
     if (!cloned) return null;
 
@@ -840,7 +884,7 @@ export class WW2MapBuilder {
     return true;
   }
 
-  updateDynamicProps(dt) {
+  updateDynamicProps(dt, player) {
     for (let i = 0; i < this.shootingTargets.length; i++) {
       const t = this.shootingTargets[i];
       if (t.down) {
@@ -853,6 +897,17 @@ export class WW2MapBuilder {
       }
     }
 
+    // Occasional crossfire behind the active front, using the existing tracer pool.
+    if(player && this.emitTracer && Math.random()<dt*1.65){
+      const side=Math.random()<.5?-1:1;
+      const z=player.z-65-Math.random()*45;
+      if(z>-this.currentChapter.mapSize/2+12){
+        this.tracerOrigin ??= new THREE.Vector3();
+        this.tracerDirection ??= new THREE.Vector3();
+        this.emitTracer(this.tracerOrigin.set(side*16,4+Math.random()*5,z),
+          this.tracerDirection.set(-side,-.04,.1).normalize());
+      }
+    }
     // Animate volumetric sweeping bunker searchlights across the stormy sky
     for (let i = 0; i < this.searchlights.length; i++) {
       const sl = this.searchlights[i];
@@ -871,6 +926,7 @@ export class WW2MapBuilder {
     for (let i = 0; i < this.fireColumns.length; i++) {
       if (Math.random() < dt * 4.5) {
         const fc = this.fireColumns[i];
+        if (player && fc.distanceToSquared(player)>165**2) continue;
         if (this.vfx) {
           this.vfx.spawnFirePitPuff(fc);
         } else {
@@ -1128,28 +1184,6 @@ export class WW2MapBuilder {
     this.mapGroup.add(rocks);
   }
 
-  _scatterPerimeterForestAndRocks(chapter, rand, treeCount = 46, rockCount = 24) {
-    const half = chapter.mapSize * 0.44;
-    if (this.assetManager.isLoaded('map_tree')) {
-      for (let i = 0; i < treeCount; i++) {
-        const ang = (i / treeCount) * Math.PI * 2 + rand() * 0.2;
-        const dist = 55 + rand() * (half - 55);
-        const tx = Math.cos(ang) * dist;
-        const tz = Math.sin(ang) * dist;
-        if (Math.abs(tx) < 16) continue; // Keep central road/sightline clear
-        this.placeProp('map_tree', tx, tz, rand() * Math.PI * 2, { scaleMult: 0.85 + rand() * 0.45 });
-      }
-    }
-    if (this.assetManager.isLoaded('map_rocks')) {
-      for (let i = 0; i < rockCount; i++) {
-        const rx = (rand() * 2 - 1) * (half - 18);
-        const rz = (rand() * 2 - 1) * (half - 18);
-        if (Math.hypot(rx, rz - 110) < 18) continue;
-        this.placeProp('map_rocks', rx, rz, rand() * Math.PI * 2, { scaleMult: 0.8 + rand() * 0.6 });
-      }
-    }
-  }
-
   _populateChapterWorld(ch, rand) {
     const playerSpawn = new THREE.Vector3(0, 0, 118);
     let objectivePos = new THREE.Vector3(0, 0, -108);
@@ -1159,7 +1193,13 @@ export class WW2MapBuilder {
       playerSpawn.set(0, 0, 95);
       objectivePos.set(0, 0, -108);
 
-      // Armory Weapon Showcase Racks — ALL 17 .GLB Firearms available to test!
+      // Display-only models on the two equipment cases.
+      for(const [side,key] of [[-1,'wpn_bazooka'],[1,'wpn_panzerfaust']]){
+        const x=side*17;
+        const h=this.assetManager.cache.get('map_weapons_pack')?.dimensions.y || .8;
+        this.placeProp(key,x,67,Math.PI/2-side*.4,{yOffset:h+.13,solidOverride:false});
+      }
+      // Armory weapon showcase racks
       const allWeaponIds = Object.keys(WEAPON_CATALOG);
       allWeaponIds.forEach((wid, idx) => {
         const row = Math.floor(idx / 6);
@@ -1215,7 +1255,6 @@ export class WW2MapBuilder {
       // Deployment Gate Archway & Warm Beacon Lanterns
       this.addWarmLantern(-5, 3.2, -106);
       this.addWarmLantern(5, 3.2, -106);
-      this._scatterPerimeterForestAndRocks(ch, rand, 44, 18);
     }
 
     // ==================== CHAPTER 02: MUDDY TRENCHES ====================
@@ -1245,7 +1284,6 @@ export class WW2MapBuilder {
       this.addBattlefieldFire(-18, 28);
       this.addBattlefieldFire(24, -64);
       this.vehicles.spawnAirChoreography(ch.airEvent || 'none', ['air_p40_warhawk', 'air_he111'], ch.mapSize);
-      this._scatterPerimeterForestAndRocks(ch, rand, 38, 24);
     }
 
     // ==================== CHAPTER 03: SNOWSTORM RUINED CITY ====================
@@ -1334,7 +1372,6 @@ export class WW2MapBuilder {
       this.vehicles.spawnVehicle({ assetKey: 'veh_flak37', x: 18, z: -88, rotY: 0, faction: 'axis', combatActive: true, hp: 220, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
 
       this.vehicles.spawnAirChoreography(ch.airEvent || 'none', ['air_curtiss_p40', 'air_p40_warhawk'], ch.mapSize);
-      this._scatterPerimeterForestAndRocks(ch, rand, 40, 22);
     }
 
     // ==================== CHAPTER 05: ARMORED TANK AMBUSH ====================
@@ -1368,7 +1405,6 @@ export class WW2MapBuilder {
       this.addBattlefieldFire(-6, 40);
       this.addBattlefieldFire(22, -35);
       this.vehicles.spawnAirChoreography(ch.airEvent || 'none', ['air_p40_warhawk', 'air_he111'], ch.mapSize);
-      this._scatterPerimeterForestAndRocks(ch, rand, 32, 34);
     }
 
     // ==================== CHAPTER 06: MOONLIT FOREST OUTPOST (FREYA RADAR) ====================
@@ -1488,7 +1524,6 @@ export class WW2MapBuilder {
       this.addBattlefieldFire(-10, -20);
       this.addBattlefieldFire(14, -72);
       this.vehicles.spawnAirChoreography(ch.airEvent || 'none', ['air_spitfire', 'air_p40_warhawk'], ch.mapSize);
-      this._scatterPerimeterForestAndRocks(ch, rand, 36, 36);
     }
 
     // ==================== CHAPTER 09: FORWARD AIRFIELD RAID ====================
@@ -1610,7 +1645,6 @@ export class WW2MapBuilder {
 
       this.addBattlefieldFire(0, -18);
       this.vehicles.spawnAirChoreography(ch.airEvent || 'none', ['air_p40_warhawk'], ch.mapSize);
-      this._scatterPerimeterForestAndRocks(ch, rand, 46, 24);
     }
 
     // ==================== CHAPTER 12: OUTER FORTRESS BREACH ====================
@@ -1652,7 +1686,6 @@ export class WW2MapBuilder {
       this.addBattlefieldFire(-18, -10);
       this.addBattlefieldFire(20, -55);
       this.vehicles.spawnAirChoreography(ch.airEvent || 'none', ['air_spitfire', 'air_curtiss_p40'], ch.mapSize);
-      this._scatterPerimeterForestAndRocks(ch, rand, 24, 34);
     }
 
     // ==================== CHAPTER 13: FINALE — GENERAL SHTAYNER'S BUNKER COMPLEX ====================
@@ -1684,7 +1717,6 @@ export class WW2MapBuilder {
       // BUILD WALKABLE REINFORCED CONCRETE BUNKER COMPLEX (z = -28 to z = -102, x = -22 to +22)
       this._buildShtaynerBunkerComplex();
       this.vehicles.spawnAirChoreography(ch.airEvent || 'none', ['air_spitfire', 'air_p40_warhawk'], ch.mapSize);
-      this._scatterPerimeterForestAndRocks(ch, rand, 28, 28);
     }
 
     this._addFrontlineFortifications(ch, rand);
@@ -1898,5 +1930,342 @@ export class WW2MapBuilder {
       radius: 4.2,
       beaconMesh: coreBeacon,
     });
+  }
+
+  // ==================== BLENDER 4.2 WW2_KIT INSTANCEDMESH & BATTLEFIELD INTEGRATOR ====================
+  // Renders hundreds of Low-Poly pine trees, sandbags, hedgehogs, barbed wire, trenches, rocks & crates
+  // in minimal draw calls (1 InstancedMesh per material primitive) with accurate WASM AABB collisions!
+  placeInstancedKit(assetKey, placements, { solidOverride = null, colliderScaleXZ = null, castShadow = true } = {}) {
+    if (!placements || placements.length === 0) return;
+    const entry = this.assetManager.cache?.get(assetKey);
+    if (!entry || !entry.root) return;
+
+    const count = placements.length;
+    // All kit primitives are flat solid colours. Bake their transforms and colours once.
+    if (!entry.batchGeometry) {
+      entry.root.updateMatrixWorld(true);
+      const vertices=[], colors=[];
+      entry.root.traverse(part=>{
+        if(!part.isMesh) return;
+        const geo=part.geometry, pos=geo.attributes.position;
+        const vertex=new THREE.Vector3(), tint=part.material.color;
+        for(let i=0;i<(geo.index?.count ?? pos.count);i++){
+          vertex.fromBufferAttribute(pos,geo.index ? geo.index.getX(i) : i).applyMatrix4(part.matrixWorld);
+          vertices.push(vertex.x,vertex.y,vertex.z);
+          colors.push(tint.r,tint.g,tint.b);
+        }
+      });
+      const geo=new THREE.BufferGeometry();
+      geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+      geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+      geo.computeVertexNormals();
+      entry.batchGeometry=geo;
+      if(/bunker_main|pillbox_mg|watchtower_wood|ruined_house_eu|train_station_eu/.test(assetKey)){
+        entry.parts=architecturalParts(vertices);
+      }
+    }
+    this.kitMaterial ??= new THREE.MeshStandardMaterial({vertexColors:true,roughness:.93,flatShading:true});
+    const im=new THREE.InstancedMesh(entry.batchGeometry,this.kitMaterial,count);
+    im.name=assetKey;
+    im.castShadow=castShadow && count<100;
+    im.receiveShadow=true;
+    const dummy=new THREE.Object3D();
+    placements.forEach((p,i)=>{
+      dummy.position.set(p.x,p.y,p.z);
+      dummy.rotation.y=p.rotY || 0;
+      dummy.scale.setScalar(p.scale || 1);
+      dummy.updateMatrix();
+      im.setMatrixAt(i,dummy.matrix);
+    });
+    this.mapGroup.add(im);
+
+    const isSolid = solidOverride !== null ? solidOverride : Boolean(entry.spec?.solid);
+    if (isSolid) {
+      const dim = entry.dimensions || { x: 1.5, y: 1.5, z: 1.5 };
+      const cScale = colliderScaleXZ ?? entry.spec?.colliderScaleXZ ?? 0.97;
+      const matType = entry.spec?.materialType || 'stone';
+      for (let i = 0; i < count; i++) {
+        const p = placements[i];
+        const s = p.scale || 1.0;
+        const cos = Math.abs(Math.cos(p.rotY || 0));
+        const sin = Math.abs(Math.sin(p.rotY || 0));
+        const hx = Math.max(0.28, (dim.x * cos + dim.z * sin) * 0.5 * s * cScale);
+        const hz = Math.max(0.28, (dim.x * sin + dim.z * cos) * 0.5 * s * cScale);
+        const hy = Math.max(0.45, dim.y * s);
+        if(entry.parts){
+          im.getMatrixAt(i,dummy.matrix);
+          for(const part of entry.parts){
+            const {min,max}=part.clone().applyMatrix4(dummy.matrix);
+            this.wasm.addCollider(min.x,min.y,min.z,max.x,max.y,max.z,
+              {type:'kit_prop',key:assetKey,materialType:matType});
+          }
+          continue;
+        }
+        if (assetKey === 'kit_trench_segment') {
+          // Short wall sections follow bends without closing the channel.
+          const slices=p.rotY ? 4 : 1;
+          for(let j=0;j<slices;j++) for(const sign of [-1,1]){
+            const offset=(j+.5)*8/slices-4;
+            const x=p.x+Math.sin(p.rotY)*sign*1.51+Math.cos(p.rotY)*offset;
+            const z=p.z+Math.cos(p.rotY)*sign*1.51-Math.sin(p.rotY)*offset;
+            const w=4*cos/slices+.59*sin, d=4*sin/slices+.59*cos;
+            this.wasm.addCollider(x-w,p.y-.1,z-d,x+w,p.y+(sign<0?1.76:1.42),z+d,
+              {type:'kit_prop',key:assetKey,materialType:'wood'});
+          }
+          continue;
+        }
+        const pos=new THREE.Vector3(p.x,p.y+hy*.5,p.z);
+        const meta={type:'kit_prop',key:assetKey,materialType:matType};
+        const collider=this.wasm.addCollider(p.x-hx,p.y,p.z-hz,p.x+hx,p.y+hy,p.z+hz,meta);
+        if(assetKey==='kit_ammo_crate' || assetKey==='kit_sandbag_wall'){
+          this.cover.push({mesh:im,instance:i,collider,pos});
+        }
+        if(assetKey==='kit_fuel_barrel'){
+          Object.assign(meta,{type:'explosive',mesh:{position:pos,visible:true},batch:im,instance:i,collider});
+          this.explosives.push(meta);
+        }
+      }
+    }
+  }
+
+  _populateWW2KitBattlefield(ch, rand) {
+    const half = ch.mapSize * 0.5;
+    const isPoligon = ch.id === 1;
+    const isCity = ch.theme === 'snow_city' || ch.theme === 'frozen_village';
+    const isDock = ch.theme === 'dockyard';
+    const isBridge = ch.theme === 'river_bridge';
+    const isBunker = ch.theme === 'shtayner_bunker';
+    const isAirfield = ch.theme === 'airfield';
+    const isForest = ch.theme === 'moonlit_forest' || ch.theme === 'trenches' || ch.theme === 'artillery_hill';
+
+    const isClearZone = (x, z, roadHalfW = 9.0) => {
+      if (Math.abs(x) < roadHalfW && z > -135 && z < 150) return false;
+      if (isDock && z < -62) return false;
+      if (isBridge && Math.abs(z) < 30) return false;
+      if (isAirfield && Math.abs(x) < 22 && Math.abs(z) < 145) return false;
+      if (isBunker && Math.abs(x) < 32 && z < -20 && z > -115) return false;
+      if (isPoligon && Math.abs(x) < 34 && z > -95 && z < 115) return false;
+      return true;
+    };
+
+    // 1. DENSE LOW-POLY PINE FORESTS & CHARRED WAR TREES (150–230 trees via InstancedMesh = 3 draw calls!)
+    const pineCount = (isForest ? 250 : isCity || isDock ? 186 : 226)
+      - (this.kitBatches.get('kit_pine_tree_ww2')?.length || 0);
+    const pineList = [];
+    const snags=[],trucks=[],posts=[],houses=[],forts=[],towers=[],stations=[];
+    const at=(list,x,z,rotY=0,scale=1,sink=.06)=>{
+      list.push({x,z,y:this.getTerrainHeight(x,z)-sink,rotY,scale});
+    };
+    // Frame both checkpoint approaches, leaving the road and the left channel clear.
+    for(let i=0;i<106;i++){
+      const side=i%2?1:-1, z=half+8+rand()*403;
+      const x=side*(46+rand()*(half-60));
+      at(pineList,x,z,rand()*6.28,1+rand()*.86,.19);
+      if(i%3===0)at(snags,side*(36+rand()*11),z,rand()*6.28,1.15);
+    }
+    for(const line of [half+245,half+80]){
+      at(forts,29,line+30,Math.PI);
+      const sl=createBunkerSearchlightRig(26.8,this.getTerrainHeight(29,line+30)+5.2,line+31.6);
+      this.mapGroup.add(sl.rig);
+      this.searchlights.push(sl);
+      at(posts,-37,line+11,Math.PI);
+      at(towers,-16,line+37,Math.PI);
+      if([7,10].includes(ch.id))at(stations,-45,line+65,Math.PI);
+      else if([3,4,9,11,12,13].includes(ch.id))at(houses,-39,line+63,Math.PI);
+      for(const side of [-1,1]){
+        const z=line+(side<0?96:123), x=side*10;
+        at(trucks,x,z,side*.32);
+        this.fireColumns.push(new THREE.Vector3(x,this.getTerrainHeight(x,z)+1.2,z));
+      }
+    }
+    for(const [key,list] of Object.entries({bunker_main:forts,pillbox_mg:posts,watchtower_wood:towers,
+      ruined_house_eu:houses,train_station_eu:stations,ruined_truck_40s:trucks,dead_tree_war:snags})){
+      this.placeInstancedKit('kit_'+key,list);
+    }
+    for (let i = 0; i < pineCount * 2 && pineList.length < pineCount; i++) {
+      const onRim = i < pineCount * 0.65;
+      let tx, tz;
+      if (onRim) {
+        const ang = rand() * Math.PI * 2;
+        const rad = half * (0.64 + rand() * 0.30);
+        tx = Math.sin(ang) * rad;
+        tz = Math.cos(ang) * rad;
+      } else {
+        tx = (rand() - 0.5) * (ch.mapSize - 26);
+        tz = (rand() - 0.5) * (ch.mapSize - 26);
+      }
+      if (!isClearZone(tx, tz, 14.0)) continue;
+      const ty = this.getTerrainHeight(tx, tz);
+      if (ty < -0.9) continue;
+      pineList.push({ x: tx, y: ty - 0.12, z: tz, rotY: rand() * Math.PI * 2, scale: 0.85 + rand() * 0.65 });
+    }
+    this.placeInstancedKit('kit_pine_tree_ww2', pineList, { castShadow: false });
+
+    const deadCount = isPoligon ? 12 : 42;
+    const deadList = [];
+    for (let i = 0; i < deadCount * 2 && deadList.length < deadCount; i++) {
+      const tx = (rand() - 0.5) * (ch.mapSize - 34);
+      const tz = (rand() - 0.5) * (ch.mapSize - 34);
+      if (!isClearZone(tx, tz, 11.0)) continue;
+      const ty = this.getTerrainHeight(tx, tz);
+      if (ty < -0.8) continue;
+      deadList.push({ x: tx, y: ty - 0.10, z: tz, rotY: rand() * Math.PI * 2, scale: 0.85 + rand() * 0.55 });
+    }
+    this.placeInstancedKit('kit_dead_tree_war', deadList, { castShadow: false });
+
+    // 2. FACETED ROCK CLUSTERS ACROSS FLANKS & RIDGES (InstancedMesh)
+    const rockCount = isPoligon ? 24 : 58;
+    const rockList = [];
+    for (let i = 0; i < rockCount * 2 && rockList.length < rockCount; i++) {
+      const rx = (rand() - 0.5) * (ch.mapSize - 28);
+      const rz = (rand() - 0.5) * (ch.mapSize - 28);
+      if (!isClearZone(rx, rz, 10.5)) continue;
+      const ry = this.getTerrainHeight(rx, rz);
+      if (ry < -0.9) continue;
+      rockList.push({ x: rx, y: ry - 0.14, z: rz, rotY: rand() * Math.PI * 2, scale: 0.75 + rand() * 0.85 });
+    }
+    for(let z=half+15;z<half+410;z+=21){
+      for(const side of [-1,1]){
+        for(let x=44+rand()*12;x<half-12;x+=23)at(rockList,side*x,z+rand()*5,rand()*6,1+rand()*.48,.27);
+      }
+    }
+    for(let z=-half+18;z<half;z+=23){
+      for(const side of [-1,1]) for(let dx=54;dx<half-12;dx+=23){
+        const x=side*(dx+rand()*6);
+        if(isClearZone(x,z) && this.getTerrainHeight(x,z)>-.8)at(rockList,x,z,rand()*6,1+rand()*.5,.19);
+      }
+    }
+    this.placeInstancedKit('kit_rock_cluster', rockList, { castShadow: false });
+
+    // 3. MODULAR TRENCH SEGMENTS, SANDBAG WALLS, CZECH HEDGEHOGS, BARBED WIRE, CRATES & BARRELS (Every 15–25m!)
+    const trenchList = [];
+    const sandbagList = [];
+    const hedgeList = [];
+    const wireList = [];
+    const crateList = [];
+    const barrelList = [];
+
+    if (!isPoligon) {
+      // Modular trench defensive lines across midfield & flank corridors
+      const trenchBands = [-86, -44, -6, 38, 82];
+      for (const bz of trenchBands) {
+        if (isDock && bz < -64) continue;
+        if (isBridge && Math.abs(bz) < 30) continue;
+        if (isBunker && bz < -24) continue;
+        for (const side of [-1, 1]) {
+          for (let k = 0; k < 2; k++) {
+            const tx = side * (16 + k * 9.5 + (rand() - 0.5) * 2.5);
+            const tz = bz + (rand() - 0.5) * 4.0;
+            const ty = this.getTerrainHeight(tx, tz);
+            if (ty < -0.6) continue;
+            trenchList.push({ x: tx, y: ty - 0.12, z: tz, rotY: 0, scale: 1.0 });
+          }
+        }
+      }
+    }
+
+    // Tactical cover every 18–24m along combat lanes & approach
+    const zStart = 112;
+    const zEnd = isDock ? -58 : -118;
+    for (let z = zStart; z >= zEnd; z -= 20) {
+      if (isBridge && Math.abs(z) < 28) continue;
+      if (isBunker && z < -26) continue;
+      for (const side of [-1, 1]) {
+        const sx = side * (10.5 + (Math.abs(z) % 18) * 0.55 + rand() * 5.0);
+        const sy = this.getTerrainHeight(sx, z);
+        if (sy < -0.8) continue;
+        const rot = (rand() - 0.5) * 0.55;
+        sandbagList.push({ x: sx, y: sy - 0.04, z, rotY: rot, scale: 1.0 });
+        if (rand() < 0.65) {
+          crateList.push({ x: sx + side * 1.8, y: this.getTerrainHeight(sx + side * 1.8, z + 1.2), z: z + 1.2, rotY: rand() * 3.14, scale: 1.0 });
+        }
+        if (rand() < 0.50) {
+          barrelList.push({ x: sx - side * 1.9, y: this.getTerrainHeight(sx - side * 1.9, z + 0.8), z: z + 0.8, rotY: rand() * 3.14, scale: 1.0 });
+        }
+        // Czech hedgehogs & barbed wire along tank road shoulders and flanks
+        const hx = side * (8.2 + rand() * 8.0);
+        const hz = z - 8 + (rand() - 0.5) * 4;
+        const hy = this.getTerrainHeight(hx, hz);
+        if (hy > -0.7 && (!isPoligon || Math.abs(hx) > 22)) {
+          hedgeList.push({ x: hx, y: hy - 0.03, z: hz, rotY: rand() * Math.PI, scale: 1.0 });
+          wireList.push({ x: hx + side * 3.4, y: this.getTerrainHeight(hx + side * 3.4, hz), z: hz, rotY: (rand() - 0.5) * 0.35, scale: 1.0 });
+        }
+      }
+    }
+
+    for(let z=half+8;z<half+410;z+=8){
+      if([half+245,half+80].some(line=>Math.abs(z-line)<11))continue;
+      const x=-24+3*Math.sin(z*.08);
+      at(trenchList,x,z,Math.PI/2+Math.atan(.24*Math.cos(z*.08)),1,.09);
+    }
+    for(let z=half+398;z>115;z-=20){
+      if([half+245,half+80,120].some(line=>Math.abs(z-line)<7))continue;
+      for(const side of [-1,1]){
+        const x=side*(8+rand()*5);
+        at(sandbagList,x,z,side*.12);
+        at(crateList,x+side*1.2,z+1);
+        if(rand()<.58)at(barrelList,x-side*1.5,z+1);
+        at(hedgeList,side*7,z-8,rand()*3);
+        at(wireList,side*11,z-8);
+        if(side===1 && ![half+275,half+110].some(a=>Math.abs(a-z)<9))at(sandbagList,29,z);
+      }
+    }
+    this.placeInstancedKit('kit_trench_segment', trenchList, { castShadow: false });
+    this.placeInstancedKit('kit_sandbag_wall', sandbagList);
+    this.placeInstancedKit('kit_czech_hedgehog', hedgeList);
+    this.placeInstancedKit('kit_barbed_wire', wireList);
+    this.placeInstancedKit('kit_ammo_crate', crateList);
+    this.placeInstancedKit('kit_fuel_barrel', barrelList);
+
+    // 4. HERO WW2_KIT LANDMARKS PER CHAPTER THEME (Hilltop Bunker + Searchlight, Pillboxes, Towers, Ruins, Station, Wrecked Trucks!)
+    const placeBunkerWithSearchlight = (bx, bz, rotY = 0) => {
+      const bObj = this.placeProp('kit_bunker_main', bx, bz, rotY);
+      if (bObj) {
+        const by = this.getTerrainHeight(bx, bz);
+        const sl = createBunkerSearchlightRig(bx + 2.2 * Math.cos(rotY), by + 5.45, bz - 1.4 * Math.sin(rotY), 0xe6f0ff);
+        this.mapGroup.add(sl.rig);
+        this.searchlights.push(sl);
+      }
+    };
+
+    if ([2, 4, 5, 8, 12, 13].includes(ch.id)) {
+      // Hero hillside concrete bunker with sweeping volumetric searchlight (matches the Main Menu Banner!)
+      placeBunkerWithSearchlight(26, -78, -0.35);
+      if (ch.id === 8 || ch.id === 12 || ch.id === 13) {
+        placeBunkerWithSearchlight(-28, -68, 0.38);
+      }
+    }
+
+    if ([2, 4, 5, 8, 10, 12, 13].includes(ch.id)) {
+      this.placeProp('kit_pillbox_mg', -22, -48, 0.25);
+      this.placeProp('kit_pillbox_mg', 24, -36, -0.28);
+      if (!isDock) this.placeProp('kit_pillbox_mg', -18, 22, 0.18);
+    }
+
+    if ([1, 6, 7, 9, 10, 12].includes(ch.id)) {
+      this.placeProp('kit_watchtower_wood', -38, 44, 0.45);
+      this.placeProp('kit_watchtower_wood', 38, -24, -0.45);
+    }
+
+    if ([3, 4, 11, 12].includes(ch.id)) {
+      this.placeProp('kit_ruined_house_eu', -26, -18, 0.15);
+      this.placeProp('kit_ruined_house_eu', 28, 14, -0.22);
+      this.placeProp('kit_ruined_house_eu', -24, 52, 0.32);
+      this.placeProp('kit_ruined_house_eu', 26, -62, -0.18);
+    }
+
+    if (ch.id === 7 || ch.id === 10) {
+      this.placeProp('kit_train_station_eu', -26, -22, Math.PI * 0.5);
+    }
+
+    if ([3, 4, 5, 7, 9, 10, 11, 12].includes(ch.id)) {
+      // Bombed 1940s military trucks with rising Low-Poly fire & dark smoke plumes for instant cover & atmosphere!
+      const truckSpots = [[-11.5, 28, 0.52], [12.5, -24, -0.68]];
+      for (const [tx, tz, trot] of truckSpots) {
+        if (isBridge && Math.abs(tz) < 28) continue;
+        this.placeProp('kit_ruined_truck_40s', tx, tz, trot);
+        this.addBattlefieldFire(tx, tz);
+      }
+    }
   }
 }

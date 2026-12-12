@@ -1,0 +1,217 @@
+{
+  "kit": "WALERON: WW2 — Low-Poly Flat-Shaded 3D Asset Kit",
+  "style": "BattleBit Remastered / Synty POLYGON War (flat-shaded, matte Principled BSDF roughness 0.85-0.95, real-world meters, origin bottom-center 0,0,0, front -Z, up +Y)",
+  "generated_with": "Blender 4.2.23 LTS via Blender MCP",
+  "base_url": "/models/ww2_kit/",
+  "assets": [
+    {
+      "file": "bunker_main.glb",
+      "category": "landmark",
+      "instanced_recommended": false,
+      "triangles": 952,
+      "width_m": 10.96,
+      "height_m": 5.68,
+      "depth_m": 9.44,
+      "chapters": [2, 4, 8, 12, 13],
+      "description": "Enterable German concrete bunker with horizontal firing slits, rear open steel blast door, rooftop sandbag parapet, and searchlight projector."
+    },
+    {
+      "file": "pillbox_mg.glb",
+      "category": "landmark",
+      "instanced_recommended": false,
+      "triangles": 404,
+      "width_m": 6.1,
+      "height_m": 3.09,
+      "depth_m": 6.16,
+      "chapters": [2, 4, 5, 8, 10, 12, 13],
+      "description": "Octagonal concrete machine-gun DOT pillbox with recessed firing slit, rear entrance, and front sandbag collar."
+    },
+    {
+      "file": "watchtower_wood.glb",
+      "category": "landmark",
+      "instanced_recommended": false,
+      "triangles": 552,
+      "width_m": 3.91,
+      "height_m": 7.72,
+      "depth_m": 4.2,
+      "chapters": [1, 6, 7, 9, 10, 12],
+      "description": "Wooden guard watchtower with X-bracing, elevated deck, waist parapet, pitched roof, and angled rung ladder."
+    },
+    {
+      "file": "ruined_house_eu.glb",
+      "category": "landmark",
+      "instanced_recommended": false,
+      "triangles": 532,
+      "width_m": 9.78,
+      "height_m": 9.28,
+      "depth_m": 7.98,
+      "chapters": [3, 4, 11, 12],
+      "description": "Half-destroyed 2-story European brick & plaster house with open doorway, window cutouts, partial 2nd floor, exposed rafters, and collapsed rubble corner."
+    },
+    {
+      "file": "train_station_eu.glb",
+      "category": "landmark",
+      "instanced_recommended": false,
+      "triangles": 1060,
+      "width_m": 20.0,
+      "height_m": 4.9,
+      "depth_m": 8.0,
+      "chapters": [7, 10],
+      "description": "European railway station platform with steel canopy columns, brick ticket kiosk, gravel ballast with steel rails & wooden sleepers, and a 1940s wooden freight boxcar."
+    },
+    {
+      "file": "trench_segment.glb",
+      "category": "landmark",
+      "instanced_recommended": true,
+      "triangles": 564,
+      "width_m": 8.0,
+      "height_m": 1.8,
+      "depth_m": 4.25,
+      "chapters": [2, 5, 8, 11, 12],
+      "description": "Modular 8m WW2 trench segment with wooden duckboards, timber revetment walls, firing step, earth berms, and sandbag parapet."
+    },
+    {
+      "file": "sandbag_wall.glb",
+      "category": "tactical_prop",
+      "instanced_recommended": true,
+      "triangles": 360,
+      "width_m": 3.68,
+      "height_m": 0.97,
+      "depth_m": 0.58,
+      "chapters": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+      "description": "Curved 4-row stacked sandbag infantry cover wall."
+    },
+    {
+      "file": "czech_hedgehog.glb",
+      "category": "tactical_prop",
+      "instanced_recommended": true,
+      "triangles": 84,
+      "width_m": 1.5,
+      "height_m": 1.37,
+      "depth_m": 1.43,
+      "chapters": [2, 3, 4, 5, 8, 10, 12, 13],
+      "description": "Riveted steel I-beam anti-tank Czech hedgehog obstacle."
+    },
+    {
+      "file": "barbed_wire.glb",
+      "category": "tactical_prop",
+      "instanced_recommended": true,
+      "triangles": 288,
+      "width_m": 3.1,
+      "height_m": 1.12,
+      "depth_m": 0.78,
+      "chapters": [1, 2, 4, 6, 8, 9, 12, 13],
+      "description": "Wooden X-frame cheval-de-frise with coiled rusted steel barbed wire."
+    },
+    {
+      "file": "ammo_crate.glb",
+      "category": "tactical_prop",
+      "instanced_recommended": true,
+      "triangles": 96,
+      "width_m": 1.18,
+      "height_m": 0.5,
+      "depth_m": 0.62,
+      "chapters": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+      "description": "Olive military wooden ammunition crate with dark wood battens and steel latches/handles."
+    },
+    {
+      "file": "fuel_barrel.glb",
+      "category": "tactical_prop",
+      "instanced_recommended": true,
+      "triangles": 200,
+      "width_m": 0.61,
+      "height_m": 0.96,
+      "depth_m": 0.64,
+      "chapters": [1, 3, 7, 9, 10, 12, 13],
+      "description": "Ribbed 200L red-steel explosive military fuel barrel."
+    },
+    {
+      "file": "pine_tree_ww2.glb",
+      "category": "nature",
+      "instanced_recommended": true,
+      "triangles": 100,
+      "width_m": 3.98,
+      "height_m": 7.95,
+      "depth_m": 4.6,
+      "chapters": [1, 2, 4, 5, 6, 8, 11],
+      "description": "4-tier faceted BattleBit-style European pine tree."
+    },
+    {
+      "file": "dead_tree_war.glb",
+      "category": "nature",
+      "instanced_recommended": true,
+      "triangles": 148,
+      "width_m": 2.07,
+      "height_m": 5.95,
+      "depth_m": 1.75,
+      "chapters": [2, 3, 5, 8, 11, 12],
+      "description": "Charred artillery-blasted dead tree trunk with splintered branches."
+    },
+    {
+      "file": "rock_cluster.glb",
+      "category": "nature",
+      "instanced_recommended": true,
+      "triangles": 80,
+      "width_m": 3.28,
+      "height_m": 1.51,
+      "depth_m": 2.39,
+      "chapters": [1, 2, 4, 5, 6, 8, 11, 12],
+      "description": "Faceted Low-Poly boulder cluster for natural infantry cover."
+    },
+    {
+      "file": "ruined_truck_40s.glb",
+      "category": "tactical_prop",
+      "instanced_recommended": false,
+      "triangles": 556,
+      "width_m": 2.99,
+      "height_m": 2.84,
+      "depth_m": 5.93,
+      "chapters": [3, 4, 5, 7, 9, 10, 11, 12],
+      "description": "Bombed-out 1940s military cargo truck with blown hood, bent canvas hoops, tilted chassis, and detached front wheel for tactical cover."
+    }
+  ],
+  "existing_asset_audit": {
+    "total_audited": 39,
+    "threshold_tris": 6000,
+    "optimized_count": 6,
+    "backup_dir": "public/models/ww2_kit/_backups/",
+    "optimized_models": [
+      {
+        "file": "zirhli texnika/m1939_61k_vrs_anti-aircraft_gun.glb",
+        "before_tris": 10090,
+        "after_tris": 4822,
+        "backup": "public/models/ww2_kit/_backups/m1939_61k_vrs_anti-aircraft_gun.glb"
+      },
+      {
+        "file": "qurollar/Nemislar qurollari/low_poly_mp40-gun_for_mobile__indie_games.glb",
+        "before_tris": 8910,
+        "after_tris": 4394,
+        "backup": "public/models/ww2_kit/_backups/low_poly_mp40-gun_for_mobile__indie_games.glb"
+      },
+      {
+        "file": "qurollar/Ittifoqchilar qurollari/ppsh-41_game_ready.glb",
+        "before_tris": 7534,
+        "after_tris": 4299,
+        "backup": "public/models/ww2_kit/_backups/ppsh-41_game_ready.glb"
+      },
+      {
+        "file": "qurollar/olov qurol.glb",
+        "before_tris": 7016,
+        "after_tris": 4291,
+        "backup": "public/models/ww2_kit/_backups/olov qurol.glb"
+      },
+      {
+        "file": "zirhli texnika/low_poly_challenger_a30_cruiser.glb",
+        "before_tris": 8699,
+        "after_tris": 6896,
+        "backup": "public/models/ww2_kit/_backups/low_poly_challenger_a30_cruiser.glb"
+      },
+      {
+        "file": "zirhli texnika/37mm_m3.glb",
+        "before_tris": 6139,
+        "after_tris": 4270,
+        "backup": "public/models/ww2_kit/_backups/37mm_m3.glb"
+      }
+    ]
+  }
+}

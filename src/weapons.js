@@ -82,6 +82,18 @@ export const WEAPON_CATALOG = {
     recoilPitch: 0.014, recoilYaw: 0.008, recoilKick: 0.034, hipSpread: 0.022, adsSpread: 0.0045, adsFov: 54,
     vmOffset: [0.21, -0.21, -0.44], adsOffset: [0.0, -0.132, -0.34],
   },
+  thompson: {
+    id: 'thompson', name: 'THOMPSON M1', faction: 'allied', assetKey: 'wpn_thompson', weaponClass: 'smg',
+    auto: true, rpm: 620, damage: 28, muzzleVel: 390, magSize: 32, reserveMax: 192, reloadTime: 1.75,
+    recoilPitch: 0.014, recoilYaw: 0.008, recoilKick: 0.034, hipSpread: 0.023, adsSpread: 0.0048, adsFov: 54,
+    vmOffset: [0.21, -0.21, -0.44], adsOffset: [0.0, -0.132, -0.34],
+  },
+  sten_mk2: {
+    id: 'sten_mk2', name: 'STEN MK II UK', faction: 'allied', assetKey: 'wpn_sten_mk2', weaponClass: 'smg',
+    auto: true, rpm: 620, damage: 28, muzzleVel: 390, magSize: 32, reserveMax: 192, reloadTime: 1.75,
+    recoilPitch: 0.014, recoilYaw: 0.008, recoilKick: 0.034, hipSpread: 0.023, adsSpread: 0.0048, adsFov: 54,
+    vmOffset: [0.21, -0.21, -0.44], adsOffset: [0.0, -0.132, -0.34],
+  },
   sten: {
     id: 'sten', name: 'STEN MK II', faction: 'axis', assetKey: 'wpn_sten', weaponClass: 'smg',
     auto: true, rpm: 620, damage: 28, muzzleVel: 390, magSize: 32, reserveMax: 192, reloadTime: 1.75,
@@ -365,6 +377,8 @@ export class WeaponSystem {
   }
 
   equipLoadout(slot1Id = 'ppsh41', slot2Id = 'mauser_c96', extraArsenal = [], frags = 3, smokes = 2) {
+    this.semiLatch = this.isFiringHeld = this.isAds = false;
+    this.fireCooldown = this.adsFactor = this.recoilTilt = this.dynamicSpread = 0;
     this.unlockedArsenal = [...new Set([slot1Id, slot2Id, ...extraArsenal, "mg42"])];
     this.arsenalCursor = 0;
     this.slot1State = this._makeWeaponState(slot1Id);

@@ -21,7 +21,7 @@ function copyGlbFoldersPlugin() {
         const src = path.resolve(rootDir, folder);
         const dest = path.resolve(outDir, folder);
         if (fs.existsSync(src)) {
-          fs.cpSync(src, dest, { recursive: true, force: true });
+          fs.cpSync(src, dest, { recursive: true, force: true, filter: file => !fs.existsSync(path.join(rootDir, "public/models/front", path.basename(file))) });
         }
       }
     },

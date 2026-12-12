@@ -22,7 +22,7 @@ export const CAMPAIGN_CHAPTERS = [
     exposure: 1.22,
     primaryWeapon: 'gewehr43',
     secondaryWeapon: 'mauser_c96',
-    extraPrimaries: ['mp40', 'kar98k', 'ppsh41_hd'],
+    extraPrimaries: ['thompson', 'sten_mk2', 'mp40', 'kar98k', 'ppsh41_hd'],
     title: {
       UZ: 'HARBIY POLIGON (O‘QUV BAZASI)',
       RU: 'ВОЕННЫЙ ПОЛИГОН (УЧЕБНЫЙ ЛАГЕРЬ)',
@@ -141,7 +141,7 @@ export const CAMPAIGN_CHAPTERS = [
     exposure: 1.25,
     primaryWeapon: 'ppsh41_hd',
     secondaryWeapon: 'mauser_c96',
-    extraPrimaries: ['kar98k_zf4', 'mp40'],
+    extraPrimaries: ['thompson', 'kar98k_zf4', 'mp40'],
     title: {
       UZ: 'QOR BO‘RONIDAGI VAYRONA SHAHAR',
       RU: 'РАЗРУШЕННЫЙ ГОРОД В МЕТЕЛЬ',
@@ -198,7 +198,7 @@ export const CAMPAIGN_CHAPTERS = [
     exposure: 1.22,
     primaryWeapon: 'ppsh41_hd',
     secondaryWeapon: 'mauser_c96',
-    extraPrimaries: ['bren', 'springfield'],
+    extraPrimaries: ['thompson', 'bren', 'springfield'],
     title: {
       UZ: 'STRATEGIK DARYO KO‘PRIGI',
       RU: 'СТРАТЕГИЧЕСКИЙ МОСТ ЧЕРЕЗ РЕКУ',
@@ -313,7 +313,7 @@ export const CAMPAIGN_CHAPTERS = [
     exposure: 1.32,
     primaryWeapon: 'sten',
     secondaryWeapon: 'mauser_c96',
-    extraPrimaries: ['kar98k_zf4', 'mosin'],
+    extraPrimaries: ['sten_mk2', 'kar98k_zf4', 'mosin'],
     title: {
       UZ: 'OYDIN TUNGI O‘RMON POSTI',
       RU: 'НОЧНОЙ ЛЕСНОЙ АВАНПОСТ',
@@ -541,7 +541,7 @@ export const CAMPAIGN_CHAPTERS = [
     exposure: 1.24,
     primaryWeapon: 'bren',
     secondaryWeapon: 'mauser_c96',
-    extraPrimaries: ['kar98k_zf4', 'sten'],
+    extraPrimaries: ['sten_mk2', 'kar98k_zf4', 'sten'],
     title: {
       UZ: 'HARBIY DENGIZ PORTI VA DOKLAR',
       RU: 'ВОЕННО-МОРСКОЙ ПОРТ И ДОКИ',
@@ -656,7 +656,7 @@ export const CAMPAIGN_CHAPTERS = [
     exposure: 1.23,
     primaryWeapon: 'ppsh41_hd',
     secondaryWeapon: 'mauser_c96',
-    extraPrimaries: ['mosin_sniper', 'kar98k_zf4'],
+    extraPrimaries: ['thompson', 'mosin_sniper', 'kar98k_zf4'],
     title: {
       UZ: 'TASHQI QAL’A MUDOFAASINI YORIB O‘TISH',
       RU: 'ПРОРЫВ ВНЕШНЕГО ПОЯСА ЦИТАДЕЛИ',
@@ -713,7 +713,7 @@ export const CAMPAIGN_CHAPTERS = [
     exposure: 1.28,
     primaryWeapon: 'sten',
     secondaryWeapon: 'mauser_c96',
-    extraPrimaries: ['ppsh41_hd', 'gewehr43', 'bren'],
+    extraPrimaries: ['sten_mk2', 'ppsh41_hd', 'gewehr43', 'bren'],
     title: {
       UZ: 'FINAL: GENERAL SHTAYNER BUNKERI',
       RU: 'ФИНАЛ: БУНКЕР ГЕНЕРАЛА ШТАЙНЕРА',

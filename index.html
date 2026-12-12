@@ -518,6 +518,11 @@
       transition: width 0.05s linear;
     }
     .touch-notice {display:none}
+    @media (max-width: 940px), (max-height: 560px) {
+      .hud-top-left, .hud-bottom-right { zoom: .62; }
+      .hud-top-center { zoom: .74; top: 52px; }
+      #radio-box { zoom: .76; top: 112px; width: min(320px, 45vw); right: 14px; }
+    }
     @media (pointer:coarse) and (hover:none) {
       .touch-notice {display:block;position:fixed;bottom:12px;left:5%;width:90%;box-sizing:border-box;z-index:9999;background:#20271e;color:#eee6d0;border-left:3px solid #beaa77;padding:14px;font:15px/1.4 sans-serif}
       .touch-notice button {float:right;background:transparent;border:0;color:inherit;font-size:20px}

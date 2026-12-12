@@ -5,3 +5,13 @@ dist/
 *.log
 .DS_Store
 Thumbs.db
+
+/public/models/ww2_kit/_backups/
+/.local-models/
+/zirhli texnika/kv1-e_ww2_tank.glb
+/qurollar/sten_gun_mk2_british_sub_machine_gun.glb
+/qurollar/thompson_m1.glb
+/zirhli texnika/vickers_medium_tank_mk_1.glb
+/zirhli texnika/ww2_flak_truck_based_on_opel_free.glb
+/qurollar/ww2_german_panzerfaust.glb
+/qurollar/ww2_us_bazooka.glb

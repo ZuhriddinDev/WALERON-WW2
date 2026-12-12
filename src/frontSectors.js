@@ -11,15 +11,26 @@ export function approachHeight(x,z) {
   const left = x + 24 - 3*Math.sin(z*0.08);
   const trench = 1-THREE.MathUtils.smoothstep(Math.abs(left),2,5);
   const ridge = Math.exp(-((x-29)**2)/95);
-  return -2.3*trench + ridge*(5.6+1.2*Math.sin(z*0.047)) + 0.24*Math.sin(z*0.08)*Math.min(1,Math.abs(x)/15);
+  const outer = THREE.MathUtils.smoothstep(Math.abs(x),40,110);
+  const hills = outer*(4 + 5*Math.sin(x*.046+z*.023) + 3*Math.cos(z*.069-x*.027));
+  const plateau = 1-THREE.MathUtils.smoothstep(Math.abs(x-29),6,14);
+  const crest = THREE.MathUtils.lerp(ridge,1,plateau);
+  return hills - 2.3*trench + crest*(5.6+0.65*Math.sin(z*0.038)) +
+    0.24*Math.sin(z*.08)*Math.min(1,Math.abs(x)/15);
 }
 
 export function buildApproach(map,ch) {
   const half=ch.mapSize/2;
-  const geometry=new THREE.PlaneGeometry(ch.mapSize,EXTRA_LENGTH,Math.ceil(ch.mapSize/2.2),190);
+  const geometry=new THREE.PlaneGeometry(ch.mapSize,EXTRA_LENGTH,Math.ceil(ch.mapSize/2),210);
   geometry.rotateX(-Math.PI/2);
   geometry.translate(0,0,half+EXTRA_LENGTH/2);
   const p=geometry.attributes.position;
+  // Concentrate samples on the timber-lined channel without subdividing the whole valley.
+  for(let i=0;i<p.count;i++){
+    const dx=p.getX(i)+24;
+    const edge=half+24*Math.sign(dx);
+    p.setX(i,-24+Math.sign(dx)*(Math.abs(dx)<24 ? Math.abs(dx)*.5 : 12+(Math.abs(dx)-24)*(edge-12)/(edge-24)));
+  }
   for(let i=0;i<p.count;i++)p.setY(i,approachHeight(p.getX(i),p.getZ(i)));
   const faces=geometry.toNonIndexed(), verts=faces.attributes.position;
   const colors=new Float32Array(verts.count*3), tint=new THREE.Color();
@@ -32,6 +43,7 @@ export function buildApproach(map,ch) {
   faces.setAttribute('color',new THREE.BufferAttribute(colors,3));
   faces.computeVertexNormals();
   const ground=new THREE.Mesh(faces,map.terrainMesh.material);
+  map.approachGround=ground;
   ground.receiveShadow=true;
   map.mapGroup.add(ground);
   const box=new THREE.BoxGeometry(1,1,1), batch=[], transform=new THREE.Object3D();
@@ -66,6 +78,7 @@ export function buildApproach(map,ch) {
     masonry.setMatrixAt(i,b.matrix); masonry.setColorAt(i,tint.setHex(b.color));
     if(b.breakable)map.cover.push({mesh:masonry,instance:i,collider:b.index,pos:b.pos});
   });
+  map.approachWalls=masonry;
   masonry.castShadow=masonry.receiveShadow=true; map.mapGroup.add(masonry);
 }
 
