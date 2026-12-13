@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {arenas,roles,layout} from './arenaRules.js';
-import {geometry,paint,prop} from './atmospherePack.js';
+import {loadLife} from './lifeModels.js';
+import {geometry,paint,prop,loadAtmosphere} from './atmospherePack.js';
 import {film} from './film.js';
 import {stamp,refresh,sky} from './frontSky.js';
 import {noise} from './atlas.js';
@@ -28,7 +29,7 @@ export function battle({hud,root,btn,note,view,scene,camera,controls,extras,link
   for(let j=0;j<8;j++){
     const angle=j*Math.PI/4,x=Math.cos(angle)*map.size*.91,z=Math.sin(angle)*map.size*.91;
     sites.push([x,0,z,large?2:1]);
-    prop('ruin_'+(j*3),scene,x*1.7,0,z*1.7,angle,j%3,1);
+
   }
   const wind=sky(scene,sites);
   extras.push(wind);
@@ -46,17 +47,24 @@ export function battle({hud,root,btn,note,view,scene,camera,controls,extras,link
   grain.setAttribute('color',new T.BufferAttribute(rgb,3));
   const land=new T.Mesh(grain,new T.MeshStandardMaterial({vertexColors:true,flatShading:true}));
   scene.add(land);extras.push(grain,land.material);
+  // Input and simulation start immediately. Decorative meshes stream in later.
+  const shells=map.obstacles.map(([x,z,w,d])=>block(x,1.3,z,w*2,2.6,d*2,0x746956));
+  for(const sign of [-1,1]){
+    block(sign*map.size,1,0,1,2,map.size*2,0x594c3b);
+    block(0,1,sign*map.size,map.size*2,2,1,0x594c3b);
+  }
+  loadLife().then(()=>{
+    if(root.isConnected)for(const sign of [-1,1])place('flag',0,0,sign*(map.size-3));
+  }).catch(()=>{});
+  loadAtmosphere().then(()=>{
+    if(!root.isConnected)return;
+    sites.forEach(([x,,z],j)=>prop('ruin_'+(j*3),scene,x*1.7,0,z*1.7,j*Math.PI/4,j%3,1));
   const debris=new T.InstancedMesh(geometry('ground_3'),paint,450);
   for(let i=0;i<450;i++){
     const s=.32+noise(i,11);
     stamp(debris,i,(noise(i,13)-.5)*map.size*2,.01,(noise(i,7)-.5)*map.size*2,s,.54,s,i);
   }
   scene.add(debris);refresh(debris);extras.push(debris);
-  for(const sign of [-1,1]){
-    block(sign*map.size,1,0,1,2,map.size*2,0x594c3b);
-    block(0,1,sign*map.size,map.size*2,2,1,0x594c3b);
-    place('flag',0,0,sign*(map.size-3));
-  }
   for(let i=0;i<map.obstacles.length;i++){
     const [x,z,w,d]=map.obstacles[i];
     const key=[['rail_0','wreck_3','ruin_6','rail_10'][i%4],'ruin_'+i%25,
@@ -64,6 +72,7 @@ export function battle({hud,root,btn,note,view,scene,camera,controls,extras,link
       i%3?'ruin_'+i%25:'farm_'+(i%6*5)][link.index];
     const o=prop(key,scene,x,0,z,0,0,1),size=o.geometry.boundingBox.getSize(new T.Vector3());
     o.scale.set(w*2/size.x,large?1.38:Math.max(1,2.25/size.y),d*2/size.z);
+    shells[i].visible=false;
     const shadow=block(x,.009,z,w*2+.93,.017,d*2+.85,0x37362d);
     shadow.material.transparent=true;shadow.material.opacity=.46;
   }
@@ -75,6 +84,7 @@ export function battle({hud,root,btn,note,view,scene,camera,controls,extras,link
     stamp(trees,i,i<72?x:i<108?z:-z,0,i<72?(i<36?z:-z):x,s,s,s,i);
   }
   scene.add(trees);extras.push(trees);refresh(trees);
+  }).catch(err=>console.warn('Arena details unavailable',err));
   function batch(geo,count,color){
     const o=new T.InstancedMesh(geo,new T.MeshStandardMaterial({color,flatShading:true}),count);
     o.frustumCulled=false;scene.add(o);extras.push(o,o.geometry,o.material);return o;

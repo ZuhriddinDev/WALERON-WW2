@@ -58,7 +58,7 @@ export async function openDesk(hud,mode=false,link=null,next=1){
   let renderer,scene,controls,frame,resize;
   const extras=[];
   function close(){
-    record?.stop();studio?.dispose();
+    record?.stop();studio?.dispose();link?.leave();
     cancelAnimationFrame(frame);
     removeEventListener('keydown',keys,true);if(resize)removeEventListener('resize',resize);
     controls?.dispose();
@@ -74,7 +74,11 @@ export async function openDesk(hud,mode=false,link=null,next=1){
   }
   function dossier(i=hud.selectedChapterId){close();hud.selectedChapterId=i;hud.openWarRoom();}
   if(!editor)btn(pick('Boblar','Chapters','Главы'),()=>dossier());
-  try{await loadLife();if(touring)await loadCity();else if(editor)await loadAtmosphere();}catch{note.textContent='GLB / offline';return;}
+  if(mode!=='battle'){
+    note.textContent='Xarita yuklanmoqda…';
+    try{await Promise.all([loadLife(),touring?loadCity():editor?loadAtmosphere():null]);}
+    catch{note.textContent='Xarita yuklanmadi. Orqaga qayting va ulanishni tekshiring.';return;}
+  }
   if(!root.isConnected)return;
   scene=new T.Scene();
   const camera=new T.PerspectiveCamera(editor?43:46,1,.05,180);

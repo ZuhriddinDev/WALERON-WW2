@@ -269,7 +269,7 @@ class WaleronWW2Game {
       ...CAMPAIGN_CHAPTERS[0].assets,
       ...CAMPAIGN_CHAPTERS[1].assets,
     ];
-    this.assetManager.startSilentBackgroundPreload(priorityAssets, () => this.state === 'MENU');
+    this.assetManager.startSilentBackgroundPreload(priorityAssets, () => this.state === 'MENU'&&!this.link&&!document.querySelector('dialog.network,#operations'));
 
     this.lastFrameTime = performance.now();
     requestAnimationFrame((t) => this._loop(t));
