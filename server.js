@@ -3,6 +3,7 @@ import {randomBytes} from 'node:crypto';
 import {createReadStream,stat} from 'node:fs';
 import {resolve,extname,sep} from 'node:path';
 import {WebSocketServer} from 'ws';
+import {Match} from './match.js';
 
 const root=resolve('dist');
 const types={'.js':'text/javascript','.css':'text/css','.html':'text/html; charset=utf-8','.wasm':'application/wasm','.glb':'model/gltf-binary','.json':'application/json','.jpg':'image/jpeg','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml','.mp3':'audio/mpeg'};
@@ -22,7 +23,7 @@ const server=createServer((req,res)=>{
     createReadStream(file).on('error',()=>res.destroy()).pipe(res);
   });
 });
-const rooms=new Map(),caps={coop:4,sandbox:4,world:4,team8:16,team16:32};
+const rooms=new Map(),caps={coop:4,sandbox:4,world:4,team8:16,team16:32,arena:20,front:120};
 const wss=new WebSocketServer({server,path:'/room',maxPayload:96000,verifyClient:({origin,req})=>{
   try{return !origin||new URL(origin).host===req.headers.host;}catch{return false;}
 }});
@@ -50,25 +51,43 @@ wss.on('connection',s=>{
           r.map={seed:Number.isInteger(w?.seed)&&w.seed>0&&w.seed<=4294967295?w.seed:parseInt(code,16),
             towns:Number.isInteger(w?.towns)?w.towns&63:0,bridge:w?.bridge===true,civilians:w?.civilians===true};
         }
+        if(['arena','front'].includes(r.mode)){
+          r.index=r.mode==='front'?4:Number.isInteger(m.index)&&m.index>=0&&m.index<4?m.index:0;
+          r.timed=m.timed===true;
+        }
         rooms.set(code,r);
       }else if(m.t==='join'&&typeof m.code==='string')r=rooms.get(m.code);
-      if(!r||r.users.size>=caps[r.mode]||r.running&&r.mode==='coop'){
+      if(!r||r.match?.result||r.users.size>=caps[r.mode]||r.running&&r.mode==='coop'){
         r=null;return s.close(1008,'Room unavailable');
       }
       s.team=[...r.users].filter(u=>u.team===0).length>r.users.size/2?1:0;
+      if(r.index!=null){
+        if(m.team===1||m.team===0)s.team=m.team;
+        if([...r.users].filter(u=>u.team===s.team).length>=caps[r.mode]/2)s.team=1-s.team;
+        if(r.match)r.match.join(s,now);
+      }
       r.users.add(s);
       send(s,{t:'joined',id:s.id,host:r.host,code:r.code,team:s.team,mode:r.mode,chapter:r.chapter});
       roster(r);
-      if(r.running)send(s,{t:'start',map:r.map});
+      if(r.running)send(s,{t:'start',map:r.map,index:r.index,unit:s.unit?.i});
       return;
     }
     if(m.t==='start'&&s.id===r.host&&!r.running&&(r.mode!=='coop'||r.users.size>=2)){
-      r.running=true;broadcast(r,{t:'start',map:r.map});return;
+      r.running=true;
+      if(r.index!=null){
+        r.match=new Match(r.index,r.timed,now);
+        for(const u of r.users){r.match.join(u,now);send(u,{t:'start',unit:u.unit.i,index:r.index});}
+      }else broadcast(r,{t:'start',map:r.map});
+      return;
     }
     if(r.mode==='sandbox'&&m.t==='map'&&m.map&&now-(s.edit||0)>60){
       s.edit=now;r.map=m.map;broadcast(r,{t:'map',map:r.map},s);return;
     }
     if(!r.running)return;
+    if(r.match&&m.t!=='voice'){
+      if(m.t==='input')r.match.input(s,m,now);
+      return;
+    }
     if(r.mode==='world'&&m.t==='letter'&&Number.isInteger(m.town)&&m.town>=0&&m.town<6){
       const bit=1<<m.town;
       if(!(r.map.towns&bit)){r.map.towns|=bit;broadcast(r,{t:'map',map:r.map});}
@@ -98,9 +117,19 @@ wss.on('connection',s=>{
   });
   s.on('close',()=>{
     if(!r)return;r.users.delete(s);
+    if(s.unit){s.unit.owner=null;s.unit.next=0;}
     if(s.id===r.host){rooms.delete(r.code);for(const u of r.users)u.close(1000,'Host left');}
     else roster(r);
   });
 });
 setInterval(()=>{for(const s of wss.clients){if(!s.live)s.terminate();else{s.live=false;s.ping();}}},30000).unref();
+setInterval(()=>{
+  const now=Date.now();
+  for(const r of rooms.values()){
+    if(!r.match||r.match.result)continue;
+    r.match.step(now,.1);
+    const packet=JSON.stringify(r.match.frame(now));
+    for(const u of r.users)if(u.readyState===1&&u.bufferedAmount<64000)u.send(packet);
+  }
+},100).unref();
 server.listen(Number(process.env.PORT||8080),'0.0.0.0',()=>console.log('WALERON',server.address().port));

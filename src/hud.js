@@ -118,14 +118,6 @@ export class TacticalHUD {
       this.audio.ensureInit();
       openDesk(this);
     });
-    for(const mode of ['world','museum'])document.getElementById('btn-'+mode).onclick=()=>{
-      this.audio.ensureInit();
-      if(mode==='museum'&&!localStorage.wal_home){
-        this.showModal({title:'WALERON • MUZEY',desc:'Muzey 13-bob tugagach ochiladi.',primaryLabel:'OK',onPrimary:()=>this.hideModal()});
-        return;
-      }
-      openDesk(this,mode);
-    };
     document.getElementById('btn-sandbox').addEventListener('click',()=>{
       this.audio.ensureInit();openDesk(this,true);
     });

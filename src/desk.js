@@ -1,4 +1,6 @@
+import {film} from './film.js';
 import {loadAtmosphere} from './atmospherePack.js';
+import {battle} from './battle.js';
 import {workspace} from './workspace.js';
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -40,7 +42,7 @@ function chart(hud){
 export async function openDesk(hud,mode=false,link=null,next=1){
   const touring=['camp','museum','world','album'].includes(mode);
   const editor=Boolean(mode);
-  let studio;
+  let studio,record;
   if(document.querySelector('#operations'))return;
   const root=document.createElement('div');
   root.id='operations';
@@ -56,14 +58,14 @@ export async function openDesk(hud,mode=false,link=null,next=1){
   let renderer,scene,controls,frame,resize;
   const extras=[];
   function close(){
-    studio?.dispose();
+    record?.stop();studio?.dispose();
     cancelAnimationFrame(frame);
     removeEventListener('keydown',keys,true);if(resize)removeEventListener('resize',resize);
     controls?.dispose();
     for(const item of extras)item.dispose();
     renderer?.dispose();renderer?.forceContextLoss();root.remove();
   }
-  function keys(e){if(root.querySelector('dialog[open]'))return;if(e.code==='Escape'){e.stopImmediatePropagation();close();}}
+  function keys(e){if(e.code==='F8'&&record&&!e.repeat){e.preventDefault();record.toggle();return;}if(root.querySelector('dialog[open]'))return;if(e.code==='Escape'){e.stopImmediatePropagation();close();}}
   addEventListener('keydown',keys,true);
   btn('← '+exit,close);
   const reopen=id=>{close();openDesk(hud,id);};
@@ -84,6 +86,7 @@ export async function openDesk(hud,mode=false,link=null,next=1){
   renderer.setPixelRatio(Math.min(1.4,devicePixelRatio));
   const view=renderer.domElement;
   root.append(view);
+  if(['home','album'].includes(mode)){record=film(view,root,hud.audio);btn('Film Studio • F8',record.toggle);}
   resize=()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);};
   resize();addEventListener('resize',resize);
   controls=new OrbitControls(camera,view);
@@ -109,7 +112,11 @@ export async function openDesk(hud,mode=false,link=null,next=1){
     mouse.set(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2);
     ray.setFromCamera(mouse,camera);click?.();
   };
-  if(touring){
+  if(mode==='battle'){
+    floor.visible=false;
+    studio=battle({hud,root,bar,btn,note,view,scene,camera,controls,extras,link,block,place});
+    animate=studio.tick;
+  }else if(touring){
     floor.visible=false;
     studio=tour({hud,root,bar,btn,note,view,scene,camera,sun,controls,extras,mode,link,renderer,place,block,close,reopen,next});
     animate=studio.tick;

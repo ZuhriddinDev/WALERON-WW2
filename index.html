@@ -221,15 +221,7 @@
       filter: drop-shadow(0 6px 24px rgba(0,0,0,0.92));
     }
 
-    #front-cover ~ .menu-fx-layer { display:none; }
-    #main-menu:has(#front-cover)::before {content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,#0d1316d9,transparent 64%),linear-gradient(0deg,#13131680,transparent 40%);}
-    .nav-stack { display:flex; flex-direction:column; gap:clamp(3px,.75vh,10px); max-width:340px; }
-    @media(max-height:860px){
-      #main-menu{padding:2vh 5vw;overflow:auto}
-      #main-menu .hero-center{margin:1vh 0;gap:1.7vh}
-      #main-menu .main-logo{font-size:clamp(25px,7.2vh,60px)}
-      #main-menu .mil-btn{padding:1.08vh 18px;font-size:clamp(11px,1.9vh,16px)}
-    }
+    .nav-stack { display: flex; flex-direction: column; gap: 10px; max-width: 340px; }
     .mil-btn {
       position: relative; overflow: hidden; text-align: left; padding: 15px 22px;
       background: rgba(14, 18, 13, 0.86); border: 1px solid rgba(255,255,255,0.20);
@@ -595,10 +587,8 @@
 
       <div class="nav-stack">
         <button class="mil-btn primary" id="btn-campaign">KAMPANIYA</button>
-        <button class="mil-btn" id="btn-world">FREE WORLD</button>
         <button class="mil-btn" id="btn-sandbox">SANDBOX</button>
         <button class="mil-btn" id="btn-online">MULTIPLAYER</button>
-        <button class="mil-btn" id="btn-museum">MUZEY</button>
         <button class="mil-btn" id="btn-settings">SOZLAMALAR</button>
         <button class="mil-btn" id="btn-controls">BOSHQARUV</button>
       </div>

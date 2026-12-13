@@ -1,3 +1,4 @@
+import {arenas} from './arenaRules.js';
 import * as T from 'three';
 import {openDesk} from './desk.js';
 import {createWW2Soldier} from './soldierRig.js';
@@ -6,13 +7,29 @@ export function lobby(g){
   if(g.link)return;
   const root=document.createElement('dialog');
   root.style.cssText='background:#18211d;color:#f5db98;border:1px solid #b89852;padding:30px;max-width:90vw';
-  root.innerHTML='<h2>WALERON / ONLINE</h2><p>Bir server • shaxsiy xona</p><select><option value="coop">Co-op 2–4</option><option value="sandbox">Sandbox 2–4</option><option value="world">Shared World / Film Studio</option><option value="team8">Tag 8 × 8</option><option value="team16">Tag 16 × 16</option></select> <select id="chapter"></select><button>Yaratish</button><hr><input maxlength="8" placeholder="Xona kodi"><button>Kirish</button><p role="status"></p><button hidden>Boshlash</button><button>Yopish</button>';
+  root.innerHTML=`<h2>WALERON / ONLINE</h2>
+    <div><select id="section"><option value="friends">01 / DO‘STLAR</option><option value="battle">02 / ONLINE SHOOTER</option></select>
+    <select id="mode"></select></div>
+    <select id="chapter"></select><select id="arena"></select>
+    <select id="limit"><option>60 ochko</option><option>10 daqiqa</option></select>
+    <select id="side"><option value="-1">Avtomatik</option><option value="0">Ittifoqchilar</option><option value="1">Nemislar</option></select>
+    <button>Yaratish</button><hr><input maxlength="8" placeholder="Xona kodi"><button>Kirish</button><p role="status"></p><button hidden>Boshlash</button><button>Yopish</button>`;
   document.body.append(root);
   for(const o of root.querySelectorAll('select,input,button'))o.style.cssText='padding:10px;background:#343e35;color:#fff5ce;border:1px solid #bca467;font:16px system-ui;margin:4px';
-  const [create,join,start,cancel]=root.querySelectorAll('button'),msg=root.querySelector('p[role]'),mode=root.querySelector('select');
+  const [create,join,start,cancel]=root.querySelectorAll('button'),msg=root.querySelector('p[role]'),mode=root.querySelector('#mode');
   const chapter=root.querySelector('#chapter');
   for(let i=1;i<=13;i++)chapter.add(new Option('CH. '+i,i));
-  mode.onchange=()=>chapter.hidden=mode.value!=='coop';
+  const section=root.querySelector('#section'),arena=root.querySelector('#arena'),side=root.querySelector('#side'),limit=root.querySelector('#limit');
+  arenas.slice(0,4).forEach((name,i)=>arena.add(new Option(name,i)));
+  mode.onchange=()=>{
+    chapter.hidden=mode.value!=='coop';arena.hidden=mode.value!=='arena';
+    side.hidden=limit.hidden=section.value==='friends';
+  };
+  section.onchange=()=>{
+    mode.replaceChildren();
+    for(const [value,title] of section.value==='friends'?[['coop','Kampaniya • 2–4'],['sandbox','Sandbox'],['world','Shared World']]:[['arena','10 vs 10'],['front','60 vs 60 • Katta front']])mode.add(new Option(title,value));
+    mode.onchange();
+  };section.onchange();
   root.showModal();
   let link;
   function connect(packet){
@@ -25,11 +42,11 @@ export function lobby(g){
       link=null;msg.textContent=reason;start.hidden=true;
     });
   }
-  create.onclick=()=>connect({t:'create',mode:mode.value,chapter:+chapter.value,
+  create.onclick=()=>connect({t:'create',mode:mode.value,chapter:+chapter.value,index:+arena.value,team:+side.value,timed:limit.selectedIndex===1,
     world:mode.value==='world'?JSON.parse(localStorage.wal_shared_world||'null')||{
       bridge:!!localStorage.wal_bridge,civilians:!!localStorage.wal_civilians
     }:undefined});
-  join.onclick=()=>connect({t:'join',code:root.querySelector('input').value.trim().toUpperCase()});
+  join.onclick=()=>connect({t:'join',team:+side.value,code:root.querySelector('input').value.trim().toUpperCase()});
   start.onclick=()=>link?.send({t:'start'});
   cancel.onclick=()=>{link?.leave();root.remove();};
   root.oncancel=cancel.onclick;
@@ -64,11 +81,13 @@ class Party{
           }
           update();break;
         case 'start':
-          this.started=true;ready();g.link=this;this.map=m.map;
+          this.started=true;ready();g.link=this;this.map=m.map;this.index=m.index;this.unit=m.unit;
           if(this.mode==='coop'){
             g.loadAndStartChapter(this.chapter).then(()=>this.attach(g.scene));
-          }else openDesk(g.hud,this.mode==='world'?'world':this.mode==='sandbox'?'editor':'team',this).then(()=>this.panel());
+          }else if(m.unit!=null)openDesk(g.hud,'battle',this).then(()=>{if(!this.closed)this.panel();});
+          else openDesk(g.hud,this.mode==='world'?'world':this.mode==='sandbox'?'editor':'team',this).then(()=>this.panel());
           break;
+        case 'frame':this.frame=m;break;
         case 'state':this.states.set(m.id,m);break;
         case 'voice':new Audio('data:audio/webm;base64,'+m.data).play().catch(()=>{});break;
         case 'map':this.map=m.map;this.onMap?.(m.map);break;

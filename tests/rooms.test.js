@@ -12,6 +12,25 @@ before(async()=>{
 });
 after(()=>server?.kill());
 
+for(const [mode,count] of [['arena',20],['front',120]]){
+  test(mode+' real sockets replace bots, late join, side selection and full capacity',async t=>{
+    const host=await connect(t,{t:'create',mode,team:1,index:2,timed:true});
+    host.send({t:'start'});
+    const started=await host.read('start');
+    assert.equal(started.index,mode==='arena'?2:4);
+    assert.equal(started.unit%2,1);
+    const initial=await host.read('frame');
+    assert.equal(initial.units.length,count);
+    assert.equal(initial.units.filter(u=>u[5]).length,1);
+    const guests=await Promise.all(Array.from({length:count-1},()=>connect(t,{t:'join',code:host.code,team:0})));
+    const ids=await Promise.all(guests.map(g=>g.read('start').then(m=>m.unit)));
+    assert.equal(new Set([started.unit,...ids]).size,count);
+    const full=await guests.at(-1).read('frame');
+    assert.equal(full.units.filter(u=>u[5]).length,count);
+    assert.ok(full.seconds>0);
+  });
+}
+
 test('invalid room mode is refused without terminating the server',async()=>{
   const socket=new WebSocket(url);
   await once(socket,'open');

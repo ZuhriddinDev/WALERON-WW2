@@ -4,7 +4,6 @@
 // - Tactical metallic hover tick on menu buttons
 // - Auto-starts/stops subtle WWII wartime wind & distant artillery ambience (0% CPU in gameplay!)
 
-import {menuScene} from './frontSky.js';
 export class MainMenuFX {
   constructor(audio) {
     this.audio = audio;
@@ -28,7 +27,6 @@ export class MainMenuFX {
     }
 
     this._bindMenuInteractions();
-    menuScene(audio).then(render=>this.drawWorld=render).catch(e=>console.warn('Cover',e));
   }
 
   _resize() {
@@ -166,7 +164,6 @@ export class MainMenuFX {
     }
     const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
     this.lastTime = now;
-    this.drawWorld?.(now/1000);
 
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.width, this.height);

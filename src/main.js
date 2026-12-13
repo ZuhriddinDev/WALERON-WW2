@@ -27,6 +27,7 @@ import { WeaponSystem, WEAPON_CATALOG } from './weapons.js';
 import { VehicleAndAirManager } from './vehicles.js';
 import { SoldiersAIManager } from './soldiersAI.js';
 import { WW2MapBuilder } from './mapBuilder.js';
+import {film} from './film.js';
 import { MainMenuFX } from './menuFX.js';
 import {loadAtmosphere} from './atmospherePack.js';
 import { WW2VfxPool, createStormySkyDome } from './vfx.js';
@@ -251,7 +252,7 @@ class WaleronWW2Game {
 
     this._initParticleInstancedMesh();
     this.field = new FieldEffects(this);
-    this.cinema=new Cinema(this);
+    this.cinema=new Cinema(this);this.studio=film(this.canvas,document.body,this.audio);
     document.getElementById('btn-online').onclick=()=>lobby(this);
     this._bindInputEvents();
     this.applyGraphicsQuality(this.hud.quality, this.hud.shadows);
@@ -356,7 +357,7 @@ class WaleronWW2Game {
   }
 
   async loadAndStartChapter(chapterId) {
-    this.cinema.clear();
+    this.studio.stop();this.cinema.clear();
     this.director?.dispose();
     this.director=null;
     this.front?.dispose();this.front=null;
@@ -383,7 +384,7 @@ class WaleronWW2Game {
         'map_oerlikon_20mm','map_120mm_gun_m1','map_6pounder_at','map_flak37','veh_37mm_m3',
         ...Object.values(WEAPON_CATALOG).map(w=>w.assetKey),
         ...WW2_KIT_KEYS, ...CHAPTER_MODELS[ch.id],
-        'map_jerrycan', 'map_old_ammo_case', 'veh_m4_sherman', 'map_m1919_browning',
+        'wpn_mine01','map_jerrycan', 'map_old_ammo_case', 'veh_m4_sherman', 'map_m1919_browning',
       ])];
       await Promise.all([loadLife(),loadParts(),loadAtmosphere()]);
       await this.assetManager.loadBatch(assets, (pct) => {
@@ -452,7 +453,7 @@ class WaleronWW2Game {
   }
 
   returnToMainMenu() {
-    this.link?.leave();this.cinema.clear();
+    this.studio.stop();this.link?.leave();this.cinema.clear();
     this.director?.dispose();
     this.director=null;
     this.front?.dispose();this.front=null;
@@ -551,6 +552,9 @@ class WaleronWW2Game {
     window.addEventListener('keydown', (e) => {
       const code = e.code;
       if(this.cinema.active)return;
+      if(code==='F8'&&!e.repeat&&['PLAYING','CINEMATIC'].includes(this.state)){
+        e.preventDefault();this.studio.toggle();return;
+      }
       if(this.state==='PLAYING'&&!e.repeat&&['F6','F7'].includes(code)&&!this.link){
         e.preventDefault();this.cinema.open(code==='F7');return;
       }
@@ -1013,7 +1017,7 @@ class WaleronWW2Game {
     const nextId = Math.min(13, this.currentChapter.id + 1);
     this.link?.leave();
     this.hud.unlockChapter(nextId);
-    report(this);
+    this.studio.stop();report(this);
     this.audio.finale();
 
     this.state = 'ENDED';
@@ -1113,7 +1117,7 @@ class WaleronWW2Game {
       this.state = 'ENDED';
       this.hud.updateCountdown(null);
       localStorage.setItem('wal_home','1');
-      report(this);
+      this.studio.stop();report(this);
       localStorage.setItem('wal_survivors',String(this.soldiers.allies.filter(a=>!a.dead).length));
       this._exitPointerLock();
       this.hud.showModal({

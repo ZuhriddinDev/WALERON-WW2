@@ -198,7 +198,16 @@ export class LivingWorld{
   activity(t,p){
     const g=this.g,d=this.d;
     if(t>=this.nextSky){
-      this.nextSky=t+45;
+      this.nextSky=t+62;
+      const drop=g.front.point(p.x+5,p.z-21);
+      const crate=model('case'),canopy=model('chute');
+      this.root.add(crate,canopy);
+      d.radio('HQ','Havo yordami • Ta’minot qutisi parashyutda tushmoqda.');
+      d.tasks.push({obj:canopy,duration:12,step:r=>{
+        crate.position.copy(drop);crate.position.y+=(1-r)*29;
+        canopy.position.copy(crate.position);canopy.position.y+=2.3;
+        if(r===1)g.mapBuilder.interactables.push({type:'ammo_supply',pos:drop,mesh:crate,radius:3.5});
+      }});
       const z=T.MathUtils.clamp(p.z-85,-130,130),x=p.x;
       for(const i of [0,1]){
         const obj=d.model('air_spitfire');
@@ -239,6 +248,13 @@ export class LivingWorld{
     this.climate(t,dt,p);this.stream(t,p);
     if(!this.story.underground)this.activity(t,p);
     this.story.update(t,p,dt);
+    for(const item of this.g.mapBuilder.mines){
+      if(!item.visible)continue;
+      const unit=this.g.vehicles.vehicles.find(v=>!v.destroyed&&v.drivable&&v.mesh.position.distanceToSquared(item.position)<6);
+      if(!unit)continue;
+      item.visible=false;
+      this.g.triggerExplosion(item.position.clone(),6,145,'field_event');
+    }
     this.explore.update(dt);
     this.atmosphere.update(t,p,dt);
   }

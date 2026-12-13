@@ -870,7 +870,7 @@ export class SoldiersAIManager {
           continue;
         }
 
-        if(fieldBehaviour(this,u,units,i,dt,playerPos,getTerrainHeight))continue;
+        if(!u.mannedEmplacement&&fieldBehaviour(this,u,units,i,dt,playerPos,getTerrainHeight))continue;
         u.weaponRig.visible=true;
         // Check if a live Frag Grenade is nearby -> AI dives/scatters away!
         const dangerGren = nearestGrenadeFn ? nearestGrenadeFn(u.position) : null;
@@ -898,7 +898,7 @@ export class SoldiersAIManager {
         const isSenseTick = ((i + this._aiTick) & 3) === 0 || !u.cachedTargetPos || (u.cachedTargetUnit && (u.cachedTargetUnit.dead || u.cachedTargetUnit.surrendered || u.cachedTargetUnit.vehicle));
         if (isSenseTick) {
           if(u.mannedEmplacement && !u.mannedEmplacement.playerMounted &&
-              (u.mannedEmplacement.operator!==u || (u.cachedDist>175 && !isEnemySide && !u.mannedEmplacement.fieldPost && !u.mannedEmplacement.vehicle))){
+              (u.mannedEmplacement.operator!==u || (u.mannedEmplacement.mountType!=='artillery' && u.cachedDist>175 && !isEnemySide && !u.mannedEmplacement.fieldPost && !u.mannedEmplacement.vehicle))){
             if(u.mannedEmplacement.operator===u)u.mannedEmplacement.operator=null;
             u.mannedEmplacement=null;
           }
@@ -1018,7 +1018,8 @@ export class SoldiersAIManager {
           }
         }
 
-        const detectRange = u.isFlamer ? 75 : (u.classDef.range || 85) + 30;
+        const battery=u.mannedEmplacement?.mountType==='artillery';
+        const detectRange = battery?220:u.mannedEmplacement?140:u.isFlamer ? 75 : (u.classDef.range || 85) + 30;
         if (targetPos && bestDist < detectRange && !u.cachedSmokeBlocked) {
           const eyeAx = u.position.x, eyeAy = u.position.y + (u.crouching ? 1.15 : 1.52), eyeAz = u.position.z;
           const eyeBx = targetPos.x, eyeBy = targetPos.y + 1.32, eyeBz = targetPos.z;
@@ -1092,15 +1093,15 @@ export class SoldiersAIManager {
             u.mgCoolTimer -= dt;
           } else {
             u.shootCooldown -= dt;
-            const effRange = u.mannedEmplacement ? 140 : (u.classDef.range || 85);
+            const effRange = battery?220:u.mannedEmplacement ? 140 : (u.classDef.range || 85);
             if (u.shootCooldown <= 0 && bestDist < effRange) {
               this._tmpDir.set(eyeBx - eyeAx, eyeBy - eyeAy, eyeBz - eyeAz);
               const dist = this._tmpDir.length();
               this._tmpDir.divideScalar(Math.max(0.001, dist));
               const wallHit = this.wasm.raycastWorld(eyeAx, eyeAy, eyeAz, this._tmpDir.x, this._tmpDir.y, this._tmpDir.z, dist - 0.65,u.mannedEmplacement?.colliderIndex);
 
-              if (!wallHit) {
-                if (u.isFlamer) {
+              if (!wallHit||battery) {
+                if (u.isFlamer&&!battery) {
                   u.shootCooldown = 0.14;
                   u.flashTimer = 0.16;
                   u.muzzleFlash.material.opacity = 0.95;
@@ -1113,9 +1114,10 @@ export class SoldiersAIManager {
                   if (this.audio.playArtilleryBlast) this.audio.playArtilleryBlast(u.position.distanceTo(playerPos));
                   else this.audio.playTankCannon(u.position.distanceTo(playerPos));
                   u.mannedEmplacement.recoilOffset = 0.52;
+                  u.mannedEmplacement.shots=(u.mannedEmplacement.shots||0)+1;
                   if (this.vehicles) {
                     const arcDir = this._tmpDir.clone();
-                    arcDir.y += 0.22;
+                    arcDir.y += Math.min(.28,bestDist*.0012);
                     arcDir.normalize();
                     this.vehicles.spawnArtilleryShell(new THREE.Vector3(eyeAx, eyeAy + 0.5, eyeAz).addScaledVector(this._tmpDir, 2.8), arcDir, 76, 11.5, 130,isEnemySide?'enemy_shell':'player_shell',u.mannedEmplacement.colliderIndex);
                   }

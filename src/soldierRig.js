@@ -30,12 +30,15 @@ const GEO = {
   pouch: new THREE.BoxGeometry(0.09, 0.11, 0.06),
   backpack: new THREE.BoxGeometry(0.30, 0.34, 0.14),
   neck: new THREE.CylinderGeometry(0.065, 0.075, 0.10, 6),
-  head: new THREE.BoxGeometry(0.22, 0.24, 0.23),
-  eye: new THREE.BoxGeometry(0.045, 0.025, 0.02),
-  upperArm: new THREE.BoxGeometry(0.115, 0.28, 0.115),
+  head: new THREE.CylinderGeometry(.135,.104,.254,8,1,false,Math.PI/8),
+  nose:new THREE.BoxGeometry(.032,.047,.042),
+  mouth:new THREE.BoxGeometry(.066,.009,.012),
+  brow:new THREE.BoxGeometry(.051,.012,.018),
+  eye: new THREE.BoxGeometry(.026,.019,.018),
+  upperArm: new THREE.CylinderGeometry(.091,.069,.282,7),
   foreArm: new THREE.BoxGeometry(0.10, 0.26, 0.10),
   hand: new THREE.BoxGeometry(0.085, 0.095, 0.085),
-  thigh: new THREE.BoxGeometry(0.145, 0.44, 0.15),
+  thigh: new THREE.CylinderGeometry(.103,.084,.44,7),
   shin: new THREE.BoxGeometry(0.125, 0.40, 0.13),
   boot: new THREE.BoxGeometry(0.135, 0.12, 0.23),
   // Helmets & Class Gear
@@ -86,7 +89,7 @@ export function createWW2Soldier(faction = 'allied', role = 'rifleman') {
   const pantsColor = isAxis ? 0x3a3f44 : 0x474f30;
   const webbingColor = isAxis ? 0x242220 : 0x8d7f5a;
   const bootColor = 0x231d19;
-  const skinColor = 0xc99c7c;
+  const skinColor = [0xc99c7c,0xb08060,0xd2a881,0xba8967][Math.floor(Math.random()*4)];
   const gloveColor = isFlamer || isBoss ? 0x1e1c1a : 0x362b22;
   const helmetColor = isAxis ? 0x34393e : 0x434f2c;
 
@@ -224,7 +227,13 @@ export function createWW2Soldier(faction = 'allied', role = 'rifleman') {
     canister.position.set(0, -0.06, 0.155);
     head.add(canister);
   } else {
+    const nose=tagMesh(new THREE.Mesh(GEO.nose,skinMat),{isHead:true});
+    nose.position.set(0,-.017,.116);head.add(nose);
+    const mouth=tagMesh(new THREE.Mesh(GEO.mouth,getMat(0x6a412d)),{isHead:true});
+    mouth.position.set(0,-.068,.102);head.add(mouth);
     for (const ex of [-0.05, 0.05]) {
+      const brow=tagMesh(new THREE.Mesh(GEO.brow,webMat),{isHead:true});
+      brow.position.set(ex,.047,.113);brow.rotation.z=ex*2;head.add(brow);
       const eye = tagMesh(new THREE.Mesh(GEO.eye, darkMat), { isHead: true });
       eye.position.set(ex, 0.02, 0.118);
       head.add(eye);

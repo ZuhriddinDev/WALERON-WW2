@@ -20,11 +20,23 @@ Server terminalda portni ko‘rsatadi. Brauzerda shu port bilan localhost manzil
 - Sandbox’da Start va Finish joylashtiring, maqsad tanlang, PLAY TEST bilan tekshiring. P bilan muharrirga qayting. Xarita brauzerda saqlanadi. Boshqa qurilmaga ko‘chirish uchun JSON eksport qiling.
 - 13-bob yakunidan so‘ng uyga qaytish epilogi ochiladi.
 
-## Do‘stlar bilan sinov
+## Do‘stlar
 
 MULTIPLAYER orqali xona oching. Kodni do‘stlaringizga bering. Co-op uchun 2–4 kishi bitta bobni boshlaydi. Sandbox’da bir vaqtda tahrir qilinsa, oxirgi kelgan xarita saqlanadi. Jamoa rejimlarida WASD bilan yuring va nishonni sichqoncha orqali belgilang. V mikrofonni yoqadi. Ovozli aloqa uchun HTTPS yoki localhost va mikrofon ruxsati kerak.
 
-Bu xususiy xonalar uchun tajriba versiyasi. Xona egasi chiqsa yoki server qayta ishga tushsa, xona yopiladi. Co-op’da NPC va vazifa holatining bir qismi mijozlarda hisoblanadi. Server o‘yinchilardan kelgan ma’lumotlarga ishonadi. Xona kodini ommaga tarqatmang.
+## Online Shooter
+
+Xona egasi 10 vs 10 uchun Vokzal, Eski shahar, O‘rmon lageri yoki Daryo portini tanlaydi. 60 vs 60 rejimi Katta frontda o‘tadi. Uchrashuv 10 daqiqa yoki bir jamoa 60 ochko olguncha davom etadi. 60 ochkolik rejimda qayta tug‘ilish hisobni kamaytirmaydi.
+
+Xona yaratish yoki kod bilan kirish oldidan tomonni tanlang. Tanlangan jamoa to‘lgan bo‘lsa, server boshqa jamoaga o‘tkazadi. Xona egasi yakka o‘zi boshlashi ham mumkin. Har bir yangi ishtirokchi bot o‘rnini oladi. Mezbon chiqqanda xona yopiladi.
+
+WASD yurish, sichqoncha bilan qarash, chap tugma otish, o‘ng tugma yaqinlashtirish, 1–4 sinf tanlash uchun. Katta frontda E yaqin transportga chiqish va tushish uchun ishlaydi. Vertolyot belgilangan balandlikda harakatlanadi.
+
+## Film Studio
+
+Kampaniya, uyga qaytish, Toshkent epilogi va onlayn jangda F8 yozishni boshlaydi. Yana F8 bosilsa video brauzer orqali saqlanadi. Videoga 3D sahna va o‘yin audiosi yoziladi. Mikrofon, ovozli suhbat va HTML orqali chizilgan menyular kiritilmaydi. Kamera yo‘lini va subtitrlarni tahrirlash uchun Sandbox ichidagi Director Mode’dan foydalaning.
+
+Bu xususiy xonalar uchun tajriba versiyasi. Xona egasi chiqsa yoki server qayta ishga tushsa, xona yopiladi. Co-op’da NPC va vazifa holatining bir qismi mijozlarda hisoblanadi. Online Shooter’da harakatlanish, botlar va hisobni server boshqaradi. Xona kodini ommaga tarqatmang.
 
 ## Render
 

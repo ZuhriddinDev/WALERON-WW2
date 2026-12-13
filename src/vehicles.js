@@ -121,6 +121,7 @@ export class VehicleAndAirManager {
       combatActive,
       playerOccupied: false,
       patrolRoute: route,
+      pursue: !patrolRoute && faction==='axis' && combatActive && !isJeep && cloned.spec.drivable,
       patrolIdx: 0,
       blockedTime: 0,
       hp,
@@ -698,7 +699,8 @@ export class VehicleAndAirManager {
 
       // AI Tank Tactical Movement along patrol route with smooth obstacle avoidance & terrain pitch/roll!
       if (v.patrolRoute && v.patrolRoute.length >= 2) {
-        const dest = v.patrolRoute[v.patrolIdx];
+        const tracking=v.pursue&&dPlayer>42&&v.blockedTime<.35;
+        const dest = tracking?playerPos:v.patrolRoute[v.patrolIdx];
         const dx = dest.x - v.mesh.position.x;
         const dz = dest.z - v.mesh.position.z;
         const dist = Math.hypot(dx, dz);
@@ -750,7 +752,7 @@ export class VehicleAndAirManager {
         const d=v.mesh.position.distanceTo(other.mesh.position);
         if(d<bestDist){bestDist=d;targetPos=other.mesh.position;}
       }
-      if (targetPos && bestDist < 160) {
+      if (targetPos && bestDist < 195) {
         const muzzle = v.mesh.position.clone().add(new THREE.Vector3(0, 2.0, 0));
         const toTarget = targetPos.clone().add(new THREE.Vector3(0, 1.0, 0)).sub(muzzle).normalize();
         this._slewVehicleTurret(v, Math.atan2(-toTarget.x, -toTarget.z), dt);
@@ -763,7 +765,7 @@ export class VehicleAndAirManager {
           this.audio.playTankCannon(dPlayer);
           const shotDir = toTarget.clone();
           shotDir.x += (Math.random() - 0.5) * 0.09;
-          shotDir.y += 0.06;
+          shotDir.y += Math.min(.2,bestDist*.001);
           shotDir.z += (Math.random() - 0.5) * 0.09;
           shotDir.normalize();
           this.spawnArtilleryShell(muzzle.clone().addScaledVector(shotDir, 3.2), shotDir, 82, 8.5, 95, v.faction === 'allied' ? 'player_shell' : 'enemy_shell',v.colliderIndex);

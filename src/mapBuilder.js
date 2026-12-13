@@ -94,7 +94,7 @@ export class WW2MapBuilder {
     this.finalWave.length = 0;
     this.cover.length = 0;
     this.craters.length = 0;
-    this.dynamicHoles=[];
+    this.dynamicHoles=[];this.mines=[];
     this.forest=[];
     this.explosives.length = 0;
     this.pointLightCount = 0;
@@ -607,6 +607,7 @@ export class WW2MapBuilder {
       this.mapGroup.add(sl.rig);
       this.searchlights.push(sl);
     }
+    if(assetKey==='wpn_mine01')this.mines.push(obj);
     return obj;
   }
 
