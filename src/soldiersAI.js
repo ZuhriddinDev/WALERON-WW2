@@ -646,7 +646,7 @@ export class SoldiersAIManager {
   _animateSoldierRig(u, dt, isMoving) {
     if (u.rig) {
       u.fatigue=Tired(u.fatigue||0,dt,isMoving);
-      animateWW2Soldier(u.rig,u,dt*(u.temper==='cautious'?.91:1.07)*(1-u.fatigue*.2),isMoving);
+      animateWW2Soldier(u.rig,u,dt*(.92+(u.rig.variant%5)*.04)*(u.temper==='cautious'?.91:1.07)*(1-u.fatigue*.2),isMoving);
       u.rig.torso.rotation.x+=u.fatigue*.17;
     }
   }
@@ -984,6 +984,7 @@ export class SoldiersAIManager {
             const ox=u.position.x-other.position.x,oz=u.position.z-other.position.z;
             const r2=ox*ox+oz*oz;
             if(r2>=25)continue;
+            if(r2<.001){dx+=weight*(i%2?1:-1);dz+=weight*Math.sin(i+1);crowd=true;continue;}
             const distance=Math.sqrt(r2);
             const push=weight*(5-distance)/Math.max(.1,distance);
             dx+=ox*push;dz+=oz*push;
@@ -995,6 +996,9 @@ export class SoldiersAIManager {
             dx=dz*side;dz=-oldX*side;
           }
           const dForm = Math.hypot(dx, dz);
+          if(!crowd&&!targetPos&&!sheltered&&u.fatigue>.86&&dForm<11){
+            u.boundMoving=false;u.boundTimer=1.8+(i%4)*.3;
+          }
 
           u.crouching = !u.boundMoving && Boolean(targetPos && bestDist < 68);
 
@@ -1170,7 +1174,11 @@ export class SoldiersAIManager {
 
         // Throttle full skeletal bone updates for soldiers > 68m away to every 2nd frame for extra FPS!
         const distPlayerSq = (u.position.x - playerPos.x) ** 2 + (u.position.z - playerPos.z) ** 2;
-        if (distPlayerSq > 4600) {
+        u.rig?.detail?.(distPlayerSq>4600?2:distPlayerSq>576?1:0);
+        if(distPlayerSq>11000){
+          u.animSkip=((u.animSkip||0)+1)%5;
+          if(!u.animSkip)this._animateSoldierRig(u,dt*5,isMoving);
+        }else if (distPlayerSq > 4600) {
           u.animSkip = (u.animSkip + 1) & 1;
           if (u.animSkip === 0) this._animateSoldierRig(u, dt * 2, isMoving);
         } else {

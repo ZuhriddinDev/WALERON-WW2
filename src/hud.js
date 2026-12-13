@@ -1,3 +1,4 @@
+import {demo} from './demo.js';
 import {openDesk} from './desk.js';
 import { intelNotes } from './fieldEffects.js';
 // src/hud.js
@@ -119,7 +120,7 @@ export class TacticalHUD {
       openDesk(this);
     });
     document.getElementById('btn-sandbox').addEventListener('click',()=>{
-      this.audio.ensureInit();openDesk(this,true);
+      demo(this.i18n,'Sandbox',()=>{this.audio.ensureInit();openDesk(this,true);});
     });
     document.getElementById('btn-settings').addEventListener('click', () => {
       this.audio.ensureInit();
@@ -442,6 +443,15 @@ export class TacticalHUD {
       });
     }
     const amb = document.getElementById('rng-amb');
+    if(amb){
+      for(const [key,title] of [['music','Musiqa'],['motor','Transport'],['voice','Dialog']]){
+        const row=document.createElement('label');row.className='setting-row';
+        row.innerHTML=`<span>${title}</span><input class="ww2-slider" type="range" min="0" max="1" step=".05">`;
+        const input=row.lastElementChild;input.value=localStorage.getItem('wal_mix_'+key)??.8;
+        input.oninput=()=>{localStorage.setItem('wal_mix_'+key,input.value);if(this.audio.ensureInit())this.audio.channels[key].gain.setTargetAtTime(+input.value,this.audio.ctx.currentTime,.02);};
+        amb.closest('.setting-row').after(row);
+      }
+    }
     if (amb) {
       amb.addEventListener('input', (e) => {
         const v = Number(e.target.value);
@@ -463,6 +473,7 @@ export class TacticalHUD {
     const t = (k) => this.i18n.t(k);
     const rows = [...t('controlsList'),
       ['↑ ← ↓ →','WASD o‘rniga yurish'],
+      ['N','Transport kamerasi • ichki / tashqi'],
       ['Z','Yerga yotish yoki turish'],
       ['X','Eshik, seyf, yashirin yo‘l yoki transport'],
       ['H / J','Hikoyadagi qarorni tanlash'],

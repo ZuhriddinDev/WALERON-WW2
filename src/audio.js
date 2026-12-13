@@ -60,6 +60,12 @@ export class WW2AudioEngine {
       this.ambGain.gain.value = this.ambVolume;
       this.ambGain.connect(this.master);
 
+      this.channels={};
+      for(const key of ['music','motor','voice']){
+        const bus=this.channels[key]=this.ctx.createGain();
+        bus.gain.value=Number(localStorage.getItem('wal_mix_'+key)??.8);
+        bus.connect(this.master);
+      }
       this._buildNoiseBuffer();
     }
     if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
@@ -112,7 +118,7 @@ export class WW2AudioEngine {
     src.connect(filt);
     filt.connect(gain);
     if (this.sendShotToRoom) gain.connect(this.roomReverb);
-    gain.connect(bus === 'amb' ? this.ambGain : this.sfxGain);
+    gain.connect(this.channels[bus] || (bus === 'amb' ? this.ambGain : this.sfxGain));
     src.start(now);
     src.stop(now + duration + 0.03);
   }
@@ -130,7 +136,7 @@ export class WW2AudioEngine {
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     osc.connect(gain);
     if (this.sendShotToRoom) gain.connect(this.roomReverb);
-    gain.connect(bus === 'amb' ? this.ambGain : this.sfxGain);
+    gain.connect(this.channels[bus] || (bus === 'amb' ? this.ambGain : this.sfxGain));
     osc.start(now);
     osc.stop(now + duration + 0.02);
   }
@@ -258,7 +264,7 @@ export class WW2AudioEngine {
       osc1.connect(filt);
       osc2.connect(filt);
       filt.connect(gain);
-      gain.connect(this.sfxGain);
+      gain.connect(this.channels.motor);
       const exhaust = this.ctx.createBufferSource();
       exhaust.buffer = this.noiseBuffer;
       exhaust.loop = true;
@@ -279,7 +285,7 @@ export class WW2AudioEngine {
       const att = active ? Math.max(0, 1 / (1 + nearestDist * 0.065)) : 0;
       const travel = Math.min(1, Math.abs(speedRatio));
       const rev = Math.min(1, travel * 0.66 + load * 0.44);
-      const base = tracked ? 35 : 51;
+      const base = tracked ? (this.motorProfile?.includes('kv1')?30:this.motorProfile?.includes('panzer')?39:35) : 51;
       this._tankNodes.osc1.frequency.setTargetAtTime(base + rev * 46, now, 0.12);
       this._tankNodes.osc2.frequency.setTargetAtTime(base * 1.5 + rev * 67, now, 0.12);
       this._tankNodes.filt.frequency.setTargetAtTime(145 + rev * 230, now, 0.1);
@@ -324,7 +330,7 @@ export class WW2AudioEngine {
       osc1.connect(filt);
       osc2.connect(filt);
       filt.connect(gain);
-      gain.connect(this.ambGain);
+      gain.connect(this.channels.motor);
       osc1.start(now);
       osc2.start(now);
       this._planeNodes = { osc1, osc2, filt, gain };
@@ -376,17 +382,17 @@ export class WW2AudioEngine {
     const key=[146.83,110,130.81,98][Math.floor(beat/4)%4];
     const length=hot?.96:2.8;
     for(const ratio of [.5,1,1.498,2.005]){
-      this._tone(ratio<1?'sine':'triangle',key*ratio,key*ratio*.997,length,.023,0,'amb');
+      this._tone(ratio<1?'sine':'triangle',key*ratio,key*ratio*.997,length,.023,0,'music');
     }
     if(hot){
-      this._tone('sine',96,39,.34,.1,0,'amb');
-      this._noiseBurst(.09,'bandpass',910,.8,.035,.002,.28,'amb');
+      this._tone('sine',96,39,.34,.1,0,'music');
+      this._noiseBurst(.09,'bandpass',910,.8,.035,.002,.28,'music');
     }
   }
   finale(){
     [146.83,220,261.63,293.66,349.23,329.63,293.66].forEach((hz,i)=>{
-      this._tone('triangle',hz,hz,2.4,.07,i*.46,'amb');
-      this._tone('sine',hz/2,hz/2,3,.05,i*.46,'amb');
+      this._tone('triangle',hz,hz,2.4,.07,i*.46,'music');
+      this._tone('sine',hz/2,hz/2,3,.05,i*.46,'music');
     });
   }
   talk(from,player,yaw,line){
@@ -394,7 +400,7 @@ export class WW2AudioEngine {
     const dist=from.distanceTo(player);
     const pan=this.ctx.createStereoPanner();
     pan.pan.value=Math.sin(Math.atan2(from.x-player.x,player.z-from.z)+yaw);
-    pan.connect(this.ambGain);
+    pan.connect(this.channels.voice);
     for(let i=0;i<7;i++){
       const voice=this.ctx.createOscillator(),gain=this.ctx.createGain(),t=this.ctx.currentTime+i*.14;
       voice.type='triangle';voice.frequency.value=105+Math.sin(i*2)*22;
@@ -404,10 +410,14 @@ export class WW2AudioEngine {
     }
     if(window.speechSynthesis&&!speechSynthesis.speaking){
       const voice=speechSynthesis.getVoices().find(v=>v.localService&&v.lang.startsWith('uz'));
-      if(voice){const msg=new SpeechSynthesisUtterance(line);msg.voice=voice;msg.volume=this.sfxVolume/(1+dist*.06);speechSynthesis.speak(msg);}
+      if(voice){const msg=new SpeechSynthesisUtterance(line);msg.voice=voice;msg.volume=this.volume*this.channels.voice.gain.value/(1+dist*.06);speechSynthesis.speak(msg);}
     }
   }
   playExplosion(scale = 1.0, distance = 0) {
+    if(!this.ensureInit())return;
+    if(this.ctx.currentTime-(this.lastBoom??-1)<.065&&distance>15)return;
+    this.lastBoom=this.ctx.currentTime;
+    scale=Math.min(2.2,scale)*(.94+Math.random()*.12);
     if(distance<12&&scale>.75)this._tone('sine',3120,2620,2.3,.022,.1);
     if (!this.ensureInit()) return;
     const att = Math.max(0.14, Math.min(1.35, scale / (1 + distance * 0.02)));
@@ -427,7 +437,9 @@ export class WW2AudioEngine {
   }
 
   playFootstep(surface = 'dirt', sprinting = false) {
-    const freq = surface === 'snow' ? 1900 : surface === 'concrete' ? 1350 : 760;
+    const freq=({snow:1900,concrete:1350,mud:480,wood:920}[surface]||760)*(.88+Math.random()*.24);
+    if(surface==='mud')this._noiseBurst(.16,'lowpass',440,1,.09,.03);
+    if(surface==='wood')this._tone('triangle',182,84,.12,.05);
     const gain = sprinting ? 0.14 : 0.085;
     this._noiseBurst(0.065, 'bandpass', freq, 1.4, gain, 0.004);
   }

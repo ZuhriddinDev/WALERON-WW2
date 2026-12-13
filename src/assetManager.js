@@ -310,6 +310,8 @@ export class AssetManager {
       if (preSize.x > preSize.z * 1.18) {
         rawScene.rotation.y = Math.PI / 2;
       }
+      // Imported campaign vehicles face +Z after aligning their long axis.
+      if(spec.drivable)holder.rotation.y=Math.PI;
       aligned = holder;
     }
 

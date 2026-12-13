@@ -1,3 +1,4 @@
+import {demo} from './demo.js';
 import {BattleDirector} from './battleDirector.js';
 // src/main.js
 // Principal Three.js / WebGL2 + WebAssembly Game Loop for WALERON: WW2 (ZS GAMES)
@@ -248,7 +249,7 @@ class WaleronWW2Game {
     this._initParticleInstancedMesh();
     this.field = new FieldEffects(this);
     this.cinema=new Cinema(this);this.studio=film(this.canvas,document.body,this.audio);
-    document.getElementById('btn-online').onclick=()=>lobby(this);
+    document.getElementById('btn-online').onclick=()=>demo(this.i18n,"Multiplayer",()=>lobby(this));
     this._bindInputEvents();
     this.applyGraphicsQuality(this.hud.quality, this.hud.shadows);
   }
@@ -384,9 +385,13 @@ class WaleronWW2Game {
       ])];
       let packs=0,models=0;
       const progress=()=>{
-        if(!party?.closed)this.hud.updateLoadingProgress(1+packs*6+Math.floor(models*.81));
+        if(!party?.closed)this.hud.updateLoadingProgress(1+packs*5+Math.floor(models*.59));
       };
       progress();
+      const stage=label=>{document.getElementById('load-status-lbl').textContent=label;};
+      const yieldFrame=()=>new Promise(done=>requestAnimationFrame(()=>setTimeout(done,0)));
+      stage('01 / 3D modellar');
+      await yieldFrame();
       await Promise.all([
         ...[loadLife(),loadParts(),loadAtmosphere()].map(task=>task.then(()=>{packs++;progress();})),
         this.assetManager.loadBatch(assets,pct=>{models=pct;progress();},party?45000:0)
@@ -398,7 +403,11 @@ class WaleronWW2Game {
       this._applyChapterAtmosphere(ch);
 
       this.mapBuilder.emitTracer=(start,dir)=>this.weapons.spawnExternalTracer(start,dir);
+      stage('02 / Yer va binolar');await yieldFrame();
+      if(party?.closed){this.hud.hideLoading();return;}
       const spawnInfo = this.mapBuilder.buildChapter(ch);
+      this.hud.updateLoadingProgress(86);stage('03 / Personajlar va ovoz');await yieldFrame();
+      if(party?.closed){this.hud.hideLoading();return;}
 
       this.player.pos.copy(spawnInfo.playerSpawn);
       if(party?.mode==='coop'){
@@ -446,6 +455,14 @@ class WaleronWW2Game {
 
       this.hud.updateCountdown(null);
       this.hud.setGrenadeWarning(false);
+      this.hud.updateLoadingProgress(94);stage('04 / Grafik effektlar');
+      await yieldFrame();
+      if(party?.closed){this.hud.hideLoading();return;}
+      if(this.renderer.compileAsync){
+        await Promise.race([this.renderer.compileAsync(this.scene,this.camera),new Promise(done=>setTimeout(done,2500))]);
+      }
+      if(party?.closed){this.hud.hideLoading();return;}
+      this.hud.updateLoadingProgress(100);
       this.hud.hideLoading();
       this.hud.showInGameHUD();
       this._refreshObjectiveHeader();
@@ -560,6 +577,7 @@ class WaleronWW2Game {
 
     window.addEventListener('contextmenu', (e) => e.preventDefault());
 
+    window.addEventListener('blur',()=>{this.keys={};this.weapons.isFiringHeld=false;});
     window.addEventListener('keydown', (e) => {
       const code = e.code;
       if(this.cinema.active)return;
@@ -569,6 +587,7 @@ class WaleronWW2Game {
       if(this.state==='PLAYING'&&!e.repeat&&['F6','F7'].includes(code)&&!this.link){
         e.preventDefault();this.cinema.open(code==='F7');return;
       }
+      if(code==='KeyN'&&!e.repeat&&this.controlMode==='VEHICLE')this.cabView=!this.cabView;
       this.keys[code] = true;
 
       if (code === 'Tab') {
@@ -772,8 +791,10 @@ class WaleronWW2Game {
   _tryInteract(fromHoldComplete = false) {
     // 1. If currently inside a Tank/Jeep or mounted on an MG/Artillery -> EXIT!
     if (this.controlMode === 'VEHICLE' && this.activeVehicle) {
+      this.exitCam=this.yawObject.position.clone();this.exitTime=.36;
+      const heading=this.activeVehicle.mesh.rotation.y;
       this.activeVehicle.playerOccupied = false;
-      this.player.pos.copy(this.activeVehicle.mesh.position).add(new THREE.Vector3(3.8, 0.2, 0));
+      this.player.pos.copy(this.activeVehicle.mesh.position).add(new THREE.Vector3(3.8*Math.cos(heading), .2, -3.8*Math.sin(heading)));
       this.player.pos.y = this.mapBuilder.getTerrainHeight(this.player.pos.x, this.player.pos.z);
       this.activeVehicle = null;
       this.controlMode = 'FOOT';
@@ -843,6 +864,8 @@ class WaleronWW2Game {
         this.controlMode = 'VEHICLE';
         this.activeVehicle = nearVeh.ref;
         this.activeVehicle.lastHud=null;
+        this.cabView=false;this.keys.Space=false;this.exitTime=0;
+        this.audio.motorProfile=nearVeh.ref.assetKey;
         this.activeVehicle.playerOccupied = true;
         this.activeVehicle.faction='allied';
         this.player.yaw = nearVeh.ref.mesh.rotation.y;
@@ -1382,7 +1405,7 @@ class WaleronWW2Game {
       if (!this.weapons.isAds) this.player.yaw += this.activeVehicle.mesh.rotation.y - hullYaw;
       this.player.pos.copy(this.activeVehicle.mesh.position);
       const isJeep = this.activeVehicle.isJeep;
-      const gunnerZoom = Boolean(this.weapons.isAds);
+      const gunnerZoom = Boolean(this.weapons.isAds||this.cabView);
       const targetFov = gunnerZoom ? (isJeep ? 48 : 38) : this.weapons.baseFov;
       if (Math.abs(this.camera.fov - targetFov) > 0.08) {
         this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, Math.min(1, dt * 11));
@@ -1390,7 +1413,7 @@ class WaleronWW2Game {
       }
       // Smooth third-person chase camera behind & above tank (or forward turret optics on RMB!)
       const steering = this.keys.KeyA || this.keys.KeyD || this.keys.ArrowLeft || this.keys.ArrowRight;
-      if (!gunnerZoom && steering) {
+      if (!this.weapons.isAds && (steering||this.keys.KeyW||this.keys.KeyS||this.keys.ArrowUp||this.keys.ArrowDown)) {
         const delta = this.activeVehicle.mesh.rotation.y - this.player.yaw;
         this.player.yaw += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1-Math.exp(-dt*4));
       }
@@ -1401,7 +1424,7 @@ class WaleronWW2Game {
       const desiredCamX = this.player.pos.x + Math.sin(this.player.yaw) * chaseBack;
       const desiredCamZ = this.player.pos.z + Math.cos(this.player.yaw) * chaseBack;
       const camGround = this.mapBuilder.getTerrainHeight(desiredCamX, desiredCamZ);
-      const desiredCamY = Math.max(camGround + 1.1, this.player.pos.y + chaseUp);
+      const desiredCamY = Math.max(camGround + 1.1, this.player.pos.y + chaseUp + fx*Math.sin(hull.suspPhase)*Math.min(.045,hull.trackSpeed*.005));
       const camLerp = Math.min(1, dt * 12);
       this.yawObject.position.x = THREE.MathUtils.lerp(this.yawObject.position.x, desiredCamX, camLerp) + shakeX;
       this.yawObject.position.y = THREE.MathUtils.lerp(this.yawObject.position.y, desiredCamY, camLerp) + shakeY;
@@ -1491,6 +1514,7 @@ class WaleronWW2Game {
 
     const groundY = cellar?depth:Math.max(this.mapBuilder.getTerrainHeight(this.player.pos.x, this.player.pos.z), col.supportY);
     if (nextY <= groundY) {
+      if(!this.player.grounded&&this.player.velY< -4)this.landing=Math.min(.22,-this.player.velY*.014);
       nextY = groundY;
       this.player.velY = 0;
       this.player.grounded = true;
@@ -1504,7 +1528,7 @@ class WaleronWW2Game {
       this.player.stepAccum += dt * (sprinting ? 2.6 : 1.75);
       if (this.player.stepAccum >= 1.0) {
         this.player.stepAccum = 0;
-        const surf = this.currentChapter.weather === 'snow' ? 'snow' : this.currentChapter.id === 13 && this.player.pos.z < -26 ? 'concrete' : 'dirt';
+        const surf = this.director.world.d.weather==='rain'?'mud':this.currentChapter.weather === 'snow' ? 'snow' : this.currentChapter.id === 13 && this.player.pos.z < -26 ? 'concrete' : 'dirt';
         this.audio.playFootstep(surf, sprinting);
       }
     }
@@ -1519,6 +1543,13 @@ class WaleronWW2Game {
 
     this.yawObject.position.set(this.player.pos.x + shakeX, this.player.pos.y + this._currentEye + shakeY + (this.player.grounded&&!this.weapons.isAds?.016*fx*Math.sin(this.director.world.explore.phase):0), this.player.pos.z);
     this.yawObject.rotation.y = this.player.yaw;
+    this.landing=(this.landing||0)*Math.exp(-dt*10);
+    this.yawObject.position.y-=this.landing*fx;
+    if(this.exitTime>0){
+      this.exitTime-=dt;
+      this.yawObject.position.lerp(this.exitCam,fx*THREE.MathUtils.smoothstep(this.exitTime,0,.36));
+    }
+    this.yawObject.rotation.z=0;
     this.pitchObject.rotation.x = this.player.pitch+sway;
 
     return { horizSpeed, sprinting };

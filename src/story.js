@@ -211,6 +211,26 @@ export class Story{
         }});
       }
     }
+    if(this.id===9&&this.once&&!this.rescued){
+      if(!this.pilot){
+        this.pilot=w.add('farmer',-26,54);
+        this.rescueAt=t+6;
+      }
+      if(t>=this.rescueAt){
+        if(!this.called){this.called=true;this.cue('Samolyot bilan aloqa uzildi. Uchuvchini toping!','RADIO');}
+        const d=p.distanceTo(this.pilot.position);
+        const bearing=Math.atan2(this.pilot.position.x-p.x,p.z-this.pilot.position.z)+g.player.yaw;
+        prompt=d<4?'[H] Uchuvchini qutqarish':'Uchuvchi '+(Math.abs(Math.sin(bearing))<.25?(Math.cos(bearing)>0?'↑':'↓'):Math.sin(bearing)>0?'→':'←')+' '+Math.ceil(d)+' m';
+        if(d<4&&h){
+          this.rescued=true;prompt='';this.pilot.removeFromParent();
+          this.cue('Uchuvchi xavfsiz joyda. Evakuatsiya boshlandi.','RADIO');
+          const obj=this.d.model('air_spitfire');
+          this.d.tasks.push({obj,duration:14,step:r=>{
+            obj.position.set(-26,1.8+35*Math.max(0,1-r*3)**2+180*Math.max(0,r-.6)**2,54+220*(.5-r)**3);
+          }});
+        }
+      }
+    }
     if(this.ship&&p.z<32){
       this.ship.baseY=Math.max(-18,this.ship.baseY-dt*.46);
       this.ship.mesh.rotation.x=Math.max(-.42,this.ship.mesh.rotation.x-dt*.011);

@@ -23,6 +23,13 @@ function getMat(colorHex, roughness = 0.90, metalness = 0.06, emissive = 0x00000
 }
 
 // Shared low-poly geometries (~12-24 tris each -> total ~280-380 tris per soldier!)
+import faces from './faces.json' with {type:'json'};
+const shapes=faces.map(([points,indices])=>{
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+  geo.setIndex(indices);geo.computeVertexNormals();return geo;
+});
+let nextFace=0;
 const GEO = {
   pelvis: new THREE.BoxGeometry(0.38, 0.16, 0.24),
   torso: new THREE.BoxGeometry(0.42, 0.46, 0.25),
@@ -105,6 +112,8 @@ export function createWW2Soldier(faction = 'allied', role = 'rifleman') {
 
   const root = new THREE.Group();
   root.name = `ww2_soldier_${faction}_${role}`;
+  const variant=nextFace++%15;
+  root.scale.set(.95+(variant%5)*.026,.96+Math.floor(variant/5)*.04,1);
   if (isBoss) root.scale.setScalar(1.12);
 
   // ==================== HIPS & TORSO ====================
@@ -209,7 +218,7 @@ export function createWW2Soldier(faction = 'allied', role = 'rifleman') {
   head.position.set(0, 0.16, 0);
   neck.add(head);
 
-  const headMesh = tagMesh(new THREE.Mesh(GEO.head, isFlamer ? darkMat : skinMat), { isHead: true });
+  const headMesh = tagMesh(new THREE.Mesh(shapes[variant], isFlamer ? darkMat : skinMat), { isHead: true });
   head.add(headMesh);
 
   // Stylized Eyes or Gas Mask Goggles
@@ -227,6 +236,10 @@ export function createWW2Soldier(faction = 'allied', role = 'rifleman') {
     canister.position.set(0, -0.06, 0.155);
     head.add(canister);
   } else {
+    for(const side of [-1,1]){
+      const ear=tagMesh(new THREE.Mesh(GEO.nose,skinMat),{isHead:true});
+      ear.position.set(side*.124,-.008,-.01);head.add(ear);
+    }
     const nose=tagMesh(new THREE.Mesh(GEO.nose,skinMat),{isHead:true});
     nose.position.set(0,-.017,.116);head.add(nose);
     const mouth=tagMesh(new THREE.Mesh(GEO.mouth,getMat(0x6a412d)),{isHead:true});
@@ -240,6 +253,7 @@ export function createWW2Soldier(faction = 'allied', role = 'rifleman') {
     }
   }
 
+  const features=head.children.slice(1);
   // Distinct Faction Headgear Silhouette
   if (isBoss || isOfficer) {
     // Peaked Officer Cap + Visor + Gold Badge
@@ -358,6 +372,13 @@ export function createWW2Soldier(faction = 'allied', role = 'rifleman') {
     leftShoulderPivot: leftArm.shoulderPivot,
     leftElbowPivot: leftArm.elbowPivot,
     leftHand: leftArm.hand,
+    variant,
+    detail(level){
+      if(this.level===level)return;
+      this.level=level;
+      for(const part of features)part.visible=level===0;
+      headMesh.geometry=level===2?GEO.head:shapes[variant];
+    },
     weatherPose(t,wet){
       const mat=wet?getMat(0x624632,.62,.03):bootMat;
       leftLeg.boot.material=rightLeg.boot.material=mat;

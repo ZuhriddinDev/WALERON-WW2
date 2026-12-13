@@ -47,6 +47,11 @@ export class VehicleAndAirManager {
       this.scene.add(m);
       this._flakPool.push({ mesh: m, active: false });
     }
+    this.prints=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshBasicMaterial({color:0x382b21}),192);
+    this.prints.count=0;this.prints.frustumCulled=false;this.scene.add(this.prints);
+    this.printMatrix=new THREE.Object3D();this.printIndex=0;
+    this.airShade=new THREE.CircleGeometry(1,8).rotateX(-Math.PI/2);
+    this.airMat=new THREE.MeshBasicMaterial({color:0x191712,transparent:true,opacity:.23,depthWrite:false});
     this._tmpDir = new THREE.Vector3();
     this._tmpMuzzle = new THREE.Vector3();
     this._tmpCross = new THREE.Vector3();
@@ -57,7 +62,8 @@ export class VehicleAndAirManager {
 
   clear() {
     for (const v of this.vehicles) this.scene.remove(v.mesh);
-    for (const a of this.aircraft) this.scene.remove(a.mesh);
+    for (const a of this.aircraft) this.scene.remove(a.mesh,a.shade);
+    this.prints.count=this.printIndex=0;
     for (const s of this.ships) this.scene.remove(s.mesh);
     for (const f of this.flakPuffs) { f.mesh.visible = false; if (f.slot) f.slot.active = false; }
     for (const sh of this.shells) { sh.mesh.visible = false; if (sh.slot) sh.slot.active = false; }
@@ -292,6 +298,20 @@ export class VehicleAndAirManager {
       }
     }
 
+    if(veh.playerOccupied){
+      veh.printTravel=(veh.printTravel||0)+dt*absSpd;
+      if(veh.printTravel>.5){
+        veh.printTravel=0;
+        const mark=this.printMatrix;
+        for(const sign of [-1,1]){
+          const x=nx+sign*cosY*halfWidth*.81,z=nz-sign*sinY*halfWidth*.81;
+          mark.position.set(x,(getTerrainHeight?.(x,z)??ny)+.015,z);
+          mark.rotation.copy(veh.mesh.rotation);mark.scale.set(veh.isJeep?.19:.4,.032,.48);
+          mark.updateMatrix();this.prints.setMatrixAt(this.printIndex++%192,mark.matrix);
+        }
+        this.prints.count=Math.min(192,this.printIndex);this.prints.instanceMatrix.needsUpdate=true;
+      }
+    }
     // Kick up track/wheel dirt & dust puffs behind moving armor
     if (absSpd > 1.4) {
       veh.dustAccum += dt * absSpd * 2.2;
@@ -371,7 +391,7 @@ export class VehicleAndAirManager {
     const steerScale = veh.isJeep
       ? (Math.abs(veh.speed) > 0.2 ? THREE.MathUtils.clamp(0.45 + Math.abs(veh.speed) / 4.5, 0.45, 1.0) : 0.25)
       : (1.0 - 0.24 * Math.abs(veh.speed) / maxSpd);
-    const reverseFlip = veh.speed < -0.2 ? -1 : 1;
+    const reverseFlip = veh.isJeep && veh.speed < -0.2 ? -1 : 1;
     const targetTurn = steer * maxTurn * steerScale * reverseFlip;
     veh.turnVel = THREE.MathUtils.lerp(veh.turnVel, targetTurn, Math.min(1, dt * (veh.isJeep ? 9.0 : 6.2)));
     const oldYaw = veh.mesh.rotation.y;
@@ -554,7 +574,9 @@ export class VehicleAndAirManager {
       }
 
       this.scene.add(mesh);
-      this.aircraft.push({
+      const shade=new THREE.Mesh(this.airShade,this.airMat);
+      shade.scale.set(6,1,2);this.scene.add(shade);
+      this.aircraft.push({shade,
         assetKey: key,
         eventType,
         mesh,
@@ -804,7 +826,7 @@ export class VehicleAndAirManager {
       if (a.loop) {
         a.t = a.t % 1;
       } else if (a.t >= 0.99) {
-        this.scene.remove(a.mesh);
+        this.scene.remove(a.mesh,a.shade);
         this.aircraft.splice(i, 1);
         continue;
       }
@@ -815,6 +837,8 @@ export class VehicleAndAirManager {
       const turnCross = new THREE.Vector3().crossVectors(tangent, nextTangent);
       const bankAngle = THREE.MathUtils.clamp(-turnCross.y * 5.5, -0.62, 0.62);
 
+      a.shade.position.set(pos.x,(getTerrainHeight?.(pos.x,pos.z)??0)+.09,pos.z);
+      a.shade.rotation.y=Math.atan2(tangent.x,tangent.z);
       a.mesh.position.copy(pos);
       a.mesh.lookAt(pos.clone().add(tangent));
       a.mesh.rotateZ(bankAngle);

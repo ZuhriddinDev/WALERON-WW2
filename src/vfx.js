@@ -357,10 +357,10 @@ export class WW2VfxPool {
       this.emberPool.push({ mesh: m, active: false });
     }
 
-    // 6. Explosion Flash PointLight Pool (6)
-    for (let i = 0; i < 6; i++) {
+    // Keep the light count fixed to avoid recompiling scene shaders on flashes.
+    for (let i = 0; i < 2; i++) {
       const light = new THREE.PointLight(0xff8c2b, 0, 32, 1.5);
-      light.visible = false;
+      light.visible = true;
       this.scene.add(light);
       this.lightPool.push({ light, active: false });
     }
@@ -385,7 +385,7 @@ export class WW2VfxPool {
     for (const l of this.activeLights) {
       l.slot.active = false;
       l.slot.light.intensity = 0;
-      l.slot.light.visible = false;
+      l.slot.light.visible = true;
     }
     this.activeLights.length = 0;
   }
@@ -393,7 +393,7 @@ export class WW2VfxPool {
   // Spawn signature multi-layered Low-Poly Faceted Explosion!
   spawnExplosion(center, radius = 9.0) {
     const scale = Math.max(0.65, radius / 8.5);
-    const q = this.qualityScale;
+    const q = this.qualityScale * (this.activePuffs.length>65?.32:this.activePuffs.length>30?.65:1);
 
     // A. Blinding Yellow-White Inner Core Flash
     const core = this._acquire(this.corePool);
@@ -679,7 +679,7 @@ export class WW2VfxPool {
       if (l.age >= l.maxAge) {
         l.slot.active = false;
         l.slot.light.intensity = 0;
-        l.slot.light.visible = false;
+        l.slot.light.visible = true;
         this.activeLights.splice(i, 1);
       } else {
         const t = l.age / l.maxAge;

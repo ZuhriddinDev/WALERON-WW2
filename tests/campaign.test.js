@@ -54,3 +54,21 @@ test('AI respects faction, occupied seats, and releases the driver on player tak
   assert.equal(driver.group.visible,true);
   assert.equal(v.driver,null);
 });
+
+test('vehicle driving on a sloped test surface uses -Z forward, +yaw left and -yaw right',()=>{
+  const scene=new Group();
+  const wasm={isVehiclePathBlocked:()=>false,updateColliderBox(){},spawnFxParticle(){},addCollider:()=>0};
+  const assetManager={cloneAsset:()=>({object:new Group(),dimensions:{x:2,y:2,z:4},spec:{drivable:true}})};
+  const manager=new VehicleAndAirManager({scene,assetManager,wasm});
+  for(const assetKey of ['veh_challenger_a30','veh_kv1e','veh_panzer2','veh_willys_lp']){
+    for(const key of ['KeyW','KeyS','KeyA','KeyD']){
+      const v=manager.spawnVehicle({assetKey,x:0,z:0});
+      for(let i=0;i<60;i++)manager.drivePlayerVehicle(v,1/60,{[key]:true},0,0,false,(x,z)=>-z*.1);
+      const pos=v.mesh.position;
+      if(key==='KeyW')assert.ok(pos.z< -1&&v.pitch>0);
+      if(key==='KeyS')assert.ok(pos.z>1);
+      if(key==='KeyA')assert.ok(v.mesh.rotation.y>0);
+      if(key==='KeyD')assert.ok(v.mesh.rotation.y<0);
+    }
+  }
+});
