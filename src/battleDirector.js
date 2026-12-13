@@ -26,7 +26,7 @@ export class BattleDirector {
     this.weather=g.currentChapter.weather;
     this.fog=g.scene.fog.density;
     this.world=new LivingWorld(this);
-    this.startShot('arrival');
+    if(!g.link)this.startShot('arrival');
     g.soldiers.radio=(msg)=>{
       if(this.clock<this.quietUntil)return;
       this.radio('FUNK 01',msg);

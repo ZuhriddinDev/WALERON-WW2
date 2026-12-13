@@ -1,22 +1,43 @@
+import './lobby.css';
 import {arenas} from './arenaRules.js';
 import * as T from 'three';
 import {openDesk} from './desk.js';
 import {createWW2Soldier} from './soldierRig.js';
 
 export function lobby(g){
-  if(g.link)return;
+  if(g.link||document.querySelector('dialog.network'))return;
   const root=document.createElement('dialog');
-  root.style.cssText='background:#18211d;color:#f5db98;border:1px solid #b89852;padding:30px;max-width:90vw';
-  root.innerHTML=`<h2>WALERON / ONLINE</h2>
-    <div><select id="section"><option value="friends">01 / DO‘STLAR</option><option value="battle">02 / ONLINE SHOOTER</option></select>
-    <select id="mode"></select></div>
-    <select id="chapter"></select><select id="arena"></select>
-    <select id="limit"><option>60 ochko</option><option>10 daqiqa</option></select>
-    <select id="side"><option value="-1">Avtomatik</option><option value="0">Ittifoqchilar</option><option value="1">Nemislar</option></select>
-    <button>Yaratish</button><hr><input maxlength="8" placeholder="Xona kodi"><button>Kirish</button><p role="status"></p><button hidden>Boshlash</button><button>Yopish</button>`;
+  root.className='network';
+  root.innerHTML=`
+    <header><div><small>WALERON / WW2</small><h2>Multiplayer</h2></div>
+    <span class="ping">Server tekshirilmoqda…</span><button id="cancel">Yopish ×</button></header>
+    <div id="setup">
+      <div class="line"><button id="friends">Do‘stlar bilan</button><button id="battle">Online Shooter</button></div>
+      <select hidden id="section"><option value="friends">Do‘stlar</option><option value="battle">Online</option></select>
+      <div class="line"><select aria-label="Rejim" id="mode"></select><select aria-label="Bob" id="chapter"></select><select aria-label="Xarita" id="arena"></select></div>
+      <div class="line"><select aria-label="Maqsad" id="limit"><option>60 ochko</option><option>10 daqiqa</option></select>
+      <select aria-label="Jamoa" id="side"><option value="-1">Avtomatik</option><option value="0">Ittifoqchilar</option><option value="1">Nemislar</option></select></div>
+      <div class="line"><button id="quick" class="gold">Tezkor o‘yin</button><button id="create">Xona yaratish</button></div>
+      <div class="join"><small>TAKLIF BILAN KIRISH</small>
+      <div class="line row"><input aria-label="Xona kodi" autocomplete="off" placeholder="Xona kodi"><button id="join">Kirish →</button></div></div>
+    </div>
+    <div id="waiting" hidden><small>XONA KODI</small>
+      <div class="line"><code></code><button id="copy">Kodni nusxalash</button></div>
+      <div class="slot"></div><button class="row gold" hidden id="start">Boshlash →</button>
+    </div><p role="status"></p>`;
   document.body.append(root);
-  for(const o of root.querySelectorAll('select,input,button'))o.style.cssText='padding:10px;background:#343e35;color:#fff5ce;border:1px solid #bca467;font:16px system-ui;margin:4px';
-  const [create,join,start,cancel]=root.querySelectorAll('button'),msg=root.querySelector('p[role]'),mode=root.querySelector('#mode');
+  const el=id=>root.querySelector('#'+id);
+  const create=el('create'),join=el('join'),start=el('start'),cancel=el('cancel'),msg=root.querySelector('p'),mode=el('mode'),quick=el('quick'),input=root.querySelector('input');
+  const ping=root.querySelector('.ping'),begin=performance.now();
+  fetch('/health',{cache:'no-store',signal:AbortSignal.timeout(12000)}).then(r=>r.text()).then(t=>{
+    if(!link)ping.textContent=t==='ok'?'● Server tayyor · '+Math.round(performance.now()-begin)+' ms':'Server tekshirilmadi';
+  }).catch(()=>{if(!link)ping.textContent='Server javobi kechikmoqda';});
+  for(const id of ['friends','battle'])el(id).onclick=()=>{section.value=id;section.onchange();};
+  input.onkeydown=e=>{if(e.key==='Enter')join.click();};
+  el('copy').onclick=async()=>{
+    try{await navigator.clipboard.writeText(link.code);el('copy').textContent='Nusxalandi ✓';}
+    catch{msg.textContent='Kodni belgilang va Ctrl+C bosing.';}
+  };
   const chapter=root.querySelector('#chapter');
   for(let i=1;i<=13;i++)chapter.add(new Option('CH. '+i,i));
   const section=root.querySelector('#section'),arena=root.querySelector('#arena'),side=root.querySelector('#side'),limit=root.querySelector('#limit');
@@ -26,30 +47,47 @@ export function lobby(g){
     side.hidden=limit.hidden=section.value==='friends';
   };
   section.onchange=()=>{
+    quick.hidden=section.value!=='battle';
+    create.classList.toggle('gold',quick.hidden);
+    for(const id of ['friends','battle'])el(id).setAttribute('aria-pressed',String(section.value===id));
+    msg.textContent=quick.hidden?'Xona yarating va kodni do‘stingizga yuboring.':'Tezkor o‘yin sizni ochiq jangga ulaydi. Bo‘sh joylarni botlar egallaydi.';
     mode.replaceChildren();
     for(const [value,title] of section.value==='friends'?[['coop','Kampaniya • 2–4'],['sandbox','Sandbox'],['world','Free World • 1–4']]:[['arena','10 vs 10'],['front','60 vs 60 • Katta front']])mode.add(new Option(title,value));
     mode.onchange();
   };section.onchange();
   root.showModal();
   let link;
+  function busy(value){
+    for(const control of el('setup').querySelectorAll('button,select,input'))control.disabled=value;
+  }
   function connect(packet){
     if(link)return;
+    g.audio.ensureInit();
     if(packet.t==='join'&&!/^[0-9A-F]{8}$/.test(packet.code)){msg.textContent='8 belgili xona kodini kiriting.';return;}
+    busy(true);ping.textContent='● Ulanmoqda';
     msg.textContent='Ulanmoqda… Bepul server ishga tushishi bir daqiqa olishi mumkin.';link=new Party(g);
     link.connect(packet,()=>{
-      msg.textContent='Kod  '+link.code+'   •   '+link.members.length+'   /   '+link.mode;
+      if(link.started)return;
+      el('setup').hidden=true;el('waiting').hidden=false;
+      root.querySelector('code').textContent=link.code;
+      ping.textContent='● Ulandi';
+      root.querySelector('.slot').textContent=link.members.length+' o‘yinchi • '+(link.mode==='coop'?link.chapter+'-bob':link.mode);
+      msg.textContent='';
       msg.textContent+=link.isHost?(link.mode==='coop'&&link.members.length<2?' • Kodni do‘stingizga yuboring.':' • Boshlashni bosing.'):' • Xona egasi boshlashini kuting.';
       start.hidden=!link.isHost;start.disabled=link.mode==='coop'&&link.members.length<2;
     },()=>{root.remove();},reason=>{
-      link=null;msg.textContent=reason;start.hidden=true;
+      link=null;busy(false);el('setup').hidden=false;el('waiting').hidden=true;
+      ping.textContent='● Ulanish tugadi';msg.textContent=reason;start.hidden=true;
+      if(!root.isConnected&&g.state==='MENU'){document.body.append(root);root.showModal();}
     });
   }
+  quick.onclick=()=>connect({t:'quick',mode:mode.value,index:+arena.value,team:+side.value,timed:limit.selectedIndex===1});
   create.onclick=()=>connect({t:'create',mode:mode.value,chapter:+chapter.value,index:+arena.value,team:+side.value,timed:limit.selectedIndex===1,
-    world:mode.value==='world'?JSON.parse(localStorage.wal_shared_world||'null')||{
+    world:mode.value==='world'?(()=>{try{return JSON.parse(localStorage.wal_shared_world)}catch{return null}})()||{
       bridge:!!localStorage.wal_bridge,civilians:!!localStorage.wal_civilians
     }:undefined});
-  join.onclick=()=>connect({t:'join',team:+side.value,code:root.querySelector('input').value.trim().toUpperCase()});
-  start.onclick=()=>link?.send({t:'start'});
+  join.onclick=()=>connect({t:'join',team:+side.value,code:input.value.replace(/[\s-]/g,'').toUpperCase()});
+  start.onclick=()=>{if(link){msg.textContent='Xarita yuklanmoqda…';link.send({t:'start'});}};
   cancel.onclick=()=>{link?.leave();root.remove();};
   root.oncancel=cancel.onclick;
 }
@@ -60,10 +98,17 @@ class Party{
   }
   get status(){return this.code+'   •   '+(this.team?'B':'A')+'   '+this.score.join(' : ')+'   •   WASD / Click';}
   connect(first,update,ready,fail){
-    const socket=this.ws=new WebSocket(location.hostname==='waleron-ww2.onrender.com'?'wss://waleron-ww2-online.onrender.com/room':(location.protocol==='https:'?'wss://':'ws://')+location.host+'/room');
+    const endpoint=new URL('/room',location.href);
+    endpoint.protocol=location.protocol==='https:'?'wss:':'ws:';
+    let socket;
+    try{socket=this.ws=new WebSocket(endpoint);}
+    catch{fail('Brauzer WebSocket ulanishini blokladi.');return;}
+    const timer=setTimeout(()=>socket.close(),12000);
+    this.timerJoin=timer;
     socket.onopen=()=>this.send(first);
     socket.onclose=event=>{
-      if(!this.closed&&!this.started&&event.code===1006&&(this.retries||0)<6){
+      clearTimeout(timer);
+      if(!this.closed&&!this.id&&[1006,1012,1013].includes(event.code)&&(this.retries||0)<4){
         this.retries=(this.retries||0)+1;
         setTimeout(()=>{if(!this.closed)this.connect(first,update,ready,fail);},2500*this.retries);
         return;
@@ -74,12 +119,15 @@ class Party{
         document.querySelector('#operations nav button')?.click();
         if(this.mode==='coop'&&!this.g.front?.finished&&this.g.state!=='CINEMATIC')this.g.returnToMainMenu();
       }
+      const detail={'Full':'Xona to‘lgan.','Room missing':'Bunday kodli xona topilmadi.','Finished':'Bu jang tugagan.','Already started':'Kampaniya boshlangan. Yangi xona yarating.','Host left':'Xona egasi chiqib ketdi.'};
+      if(detail[event.reason])return fail(detail[event.reason]);
       fail(event.code===1008?'Xona kodi noto‘g‘ri, xona to‘lgan yoki bob boshlangan.':'Ulanish uzildi. Server uyg‘onishi uchun biroz kutib, qayta urinib ko‘ring.');
     };
     socket.onmessage=({data})=>{
       const m=JSON.parse(data),g=this.g;
       switch(m.t){
         case 'joined':
+          clearTimeout(timer);
           this.id=m.id;this.code=m.code;this.mode=m.mode;this.team=m.team;this.chapter=m.chapter;this.isHost=m.host===m.id;break;
         case 'roster':
           this.members=m.members;this.score=m.score;
@@ -96,7 +144,10 @@ class Party{
           break;
         case 'flash':this.onFlash?.(m);break;
         case 'frame':this.frame=m;break;
-        case 'state':this.states.set(m.id,m);break;
+        case 'state':
+          this.states.set(m.id,m);
+          if(this.mode==='coop'&&this.scene&&this.label)this.label.textContent=this.code+' • '+(1+this.states.size)+' online • V ';
+          break;
         case 'voice':new Audio('data:audio/webm;base64,'+m.data).play().catch(()=>{});break;
         case 'map':this.map=m.map;this.onMap?.(m.map);break;
         case 'world':if(!this.isHost)this.sync(m);break;
@@ -115,7 +166,18 @@ class Party{
     };
   }
   attach(scene){
-    this.scene=scene;if(this.mode==='coop')this.panel();
+    if(this.closed)return;
+    this.scene=scene;
+    if(this.mode==='coop'){
+      this.panel();
+      const p=this.g.player;
+      this.move(p.pos,p.yaw,scene);
+      this.heartbeat=setInterval(()=>{
+        if(!this.closed&&this.g.state==='PLAYING'&&performance.now()>this.next+250){
+          this.send({t:'state',p:[p.pos.x,p.pos.y,p.pos.z,p.yaw]});
+        }
+      },450);
+    }
   }
   panel(){
     if(this.closed)return;
@@ -209,7 +271,7 @@ class Party{
     for(const [id,o] of this.avatars)if(hit===o)this.send({t:'tag',id});
   }
   leave(){
-    this.closed=true;this.stopMic();clearTimeout(this.debounce);
+    clearInterval(this.heartbeat);clearTimeout(this.timerJoin);this.closed=true;this.stopMic();clearTimeout(this.debounce);
     if(this.key)window.removeEventListener('keydown',this.key);
     this.box?.remove();this.ws?.close();for(const a of this.avatars.values())a.removeFromParent();
     if(this.g.link===this)this.g.link=null;

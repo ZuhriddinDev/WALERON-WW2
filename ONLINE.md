@@ -26,6 +26,10 @@ MULTIPLAYER orqali xona oching. Kodni do‘stlaringizga bering. Co-op uchun 2–
 
 ## Online Shooter
 
+Tezkor o‘yin bir xil xarita va g‘alaba shartini tanlaganlarni ochiq jangga birlashtiradi. Birinchi ishtirokchi ketganda qolganlar o‘ynashda davom etadi. Ochiq xonada mikrofonni faqat boshqa ishtirokchilar sizni eshitishini istasangiz yoqing.
+
+Yopiq jang uchun Xona yaratish tugmasini bosing. Do‘stingizga sakkiz belgili kodni yuboring. U kodni kiritsa, Boshlash tugmasini bosing.
+
 Xona egasi 10 vs 10 uchun Vokzal, Eski shahar, O‘rmon lageri yoki Daryo portini tanlaydi. 60 vs 60 rejimi Katta frontda o‘tadi. Uchrashuv 10 daqiqa yoki bir jamoa 60 ochko olguncha davom etadi. 60 ochkolik rejimda qayta tug‘ilish hisobni kamaytirmaydi.
 
 Xona yaratish yoki kod bilan kirish oldidan tomonni tanlang. Tanlangan jamoa to‘lgan bo‘lsa, server boshqa jamoaga o‘tkazadi. Xona egasi yakka o‘zi boshlashi ham mumkin. Har bir yangi ishtirokchi bot o‘rnini oladi. Mezbon chiqqanda xona yopiladi.
@@ -36,7 +40,7 @@ WASD yurish, sichqoncha bilan qarash, chap tugma otish, o‘ng tugma yaqinlashti
 
 Yakka kampaniyada F6 orqali 15, 30 yoki 60 soniyali treyler tayyorlash mumkin. 9:16 vertikal kadrni, 1945 esa tarixiy filtrni yoqadi. Qisqa o‘yin yozuvlarida lavhalar takrorlanadi. Kampaniya, Free World va onlayn jangda F8 yozishni boshlaydi. Yana F8 bosilsa video brauzer orqali saqlanadi. Videoga 3D sahna va o‘yin audiosi yoziladi. Mikrofon, ovozli suhbat va HTML orqali chizilgan menyular kiritilmaydi. Kamera yo‘lini va subtitrlarni tahrirlash uchun Sandbox ichidagi Director Mode’dan foydalaning.
 
-Bu xususiy xonalar uchun tajriba versiyasi. Xona egasi chiqsa yoki server qayta ishga tushsa, xona yopiladi. Co-op’da NPC va vazifa holatining bir qismi mijozlarda hisoblanadi. Online Shooter’da harakatlanish, botlar va hisobni server boshqaradi. Xona kodini ommaga tarqatmang.
+Yopiq xonaning egasi chiqsa, xona yopiladi. Server qayta ishga tushganda barcha xonalar yopiladi. Co-op’da NPC va vazifa holatining bir qismi mijozlarda hisoblanadi. Online Shooter’da harakatlanish, botlar va hisobni server boshqaradi. Xona kodini ommaga tarqatmang.
 
 ## Free World
 

@@ -95,3 +95,18 @@ for(const [mode,capacity] of Object.entries({coop:4,sandbox:4,world:4,team8:16,t
     const gone=once(peer.socket,'close');host.socket.close();await gone;
   });
 }
+
+test('quick play joins the same live map and survives the creator leaving',async t=>{
+  const packet={t:'quick',mode:'arena',index:1};
+  const host=await connect(t,packet),peer=await connect(t,packet);
+  assert.equal(host.code,peer.code);
+  assert.equal((await peer.read('start')).index,1);
+  const other=await connect(t,{...packet,index:2});
+  assert.notEqual(other.code,host.code);
+  const privateRoom=await connect(t,{...packet,t:'create'});
+  assert.notEqual(privateRoom.code,host.code);
+  const gone=once(host.socket,'close');host.socket.close();await gone;
+  const late=await connect(t,packet);
+  assert.equal(late.code,peer.code);
+  assert.equal((await late.read('frame')).units.filter(u=>u[5]).length,2);
+});

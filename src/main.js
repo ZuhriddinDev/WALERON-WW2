@@ -352,6 +352,7 @@ class WaleronWW2Game {
   }
 
   async loadAndStartChapter(chapterId) {
+    const party=this.link;
     this.studio.stop();this.cinema.clear();
     this.director?.dispose();
     this.director=null;
@@ -386,6 +387,7 @@ class WaleronWW2Game {
         this.hud.updateLoadingProgress(pct);
       });
 
+      if(party&&party.closed){this.hud.hideLoading();return;}
       this.weapons.clearWorldFX();
       this._clearExplosionsAndDebris();
       this._applyChapterAtmosphere(ch);
@@ -394,6 +396,14 @@ class WaleronWW2Game {
       const spawnInfo = this.mapBuilder.buildChapter(ch);
 
       this.player.pos.copy(spawnInfo.playerSpawn);
+      if(party?.mode==='coop'){
+        const slot=party.members.findIndex(([id])=>id===party.id);
+        if(slot>0){
+          const p=this.player.pos,x=p.x+[0,2,-2,4][slot],y=this.mapBuilder.getTerrainHeight(x,p.z);
+          const test=this.wasm.resolveEntityMovement(x,y+.1,p.z,.5,1.8);
+          if(Math.abs(y-p.y)<1.5&&Math.abs(test.x-x)<.1&&test.supportY<=y+.3)p.set(x,y,p.z);
+        }
+      }
       this.player.velY = 0;
       this._resetView();
       this.player.yaw = 0;
@@ -495,7 +505,7 @@ class WaleronWW2Game {
 
     document.addEventListener('pointerlockchange', () => {
       if (this.state === 'PLAYING' && document.pointerLockElement !== this.canvas) {
-        this.pauseGame();
+        if(!this.link)this.pauseGame();
       }
     });
 

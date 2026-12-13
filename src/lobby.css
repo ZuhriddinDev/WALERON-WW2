@@ -1,0 +1,23 @@
+dialog.network{margin:auto;width:min(640px,95vw);max-height:94dvh;overflow:auto;color:#f8f5e9;border:1px solid #49564f;border-radius:16px;background:linear-gradient(140deg,#22332f,#101819 65%);box-shadow:0 24px 90px #000b;font:15px/1.45 system-ui;padding:clamp(16px,3vw,30px);color-scheme:dark}
+.network::backdrop{background:#020706bb;backdrop-filter:blur(6px)}
+.network [hidden]{display:none!important}
+.network header,.network .line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.network header{justify-content:space-between;margin-bottom:18px}
+.network small{color:#cfb17a;letter-spacing:.23em;font:bold 11px monospace}
+.network h2{font-size:clamp(21px,4vw,30px);letter-spacing:-.03em}
+.network .line>*{flex:1 1 130px;min-width:0}
+.network select,.network input,.network button{height:44px;color:#eee;background:#253331;border:1px solid #55645f;border-radius:8px;padding:0 12px;font:600 14px system-ui;cursor:pointer}
+.network input,.network code{user-select:text;font:700 20px monospace;letter-spacing:.15em}
+.network input{background:#0c1616;text-transform:uppercase}
+.network input::placeholder{font-size:13px;letter-spacing:.06em}
+.network :focus-visible{outline:2px solid #ffdb94;outline-offset:2px}
+.network button:hover{border-color:#ffd98a;filter:brightness(1.14)}
+.network button:disabled{opacity:.48;cursor:wait}
+.network .gold,.network [aria-pressed=true]{background:#ebc27c;color:#151f1d;border-color:#ebc27c}
+.network .line+.line,.network .row{margin-top:12px}
+.network .join{margin-top:18px;padding-top:16px;border-top:1px solid #51625b}
+.network p{color:#bed6cc;margin-top:15px;min-height:22px;font-size:14px}
+.network code{color:#ffda92;font-size:26px}
+.network .ping{font-size:12px;color:#abe7c4}
+.network .slot{padding:12px;border-radius:8px;background:#11201e;margin-top:8px}
+.network .row{width:100%}
