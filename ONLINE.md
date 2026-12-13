@@ -44,7 +44,8 @@ Do‘stlar bo‘limida Free World tanlang. Xona kodini do‘stlaringizga yuborin
 
 ## Render
 
-Hozirgi statik sayt wss://waleron-ww2-online.onrender.com/room orqali ulanadi. Bepul server uyqudan uyg‘onayotganda qayta ulanish avtomatik bajariladi.
+https://waleron-ww2-online.onrender.com/ o‘yin va /room WebSocket xizmatini birga taqdim etadi. /health manzili server holatini bildiradi. Server qayta ishga tushganda xonalar yopiladi.
 
+Eski waleron-ww2.onrender.com manzilidan yangi saytga yo‘naltiriladi. Faqat ochilgan eng yuqori bob raqami ko‘chadi. Boshqa mahalliy saqlovlar eski manzilga bog‘langan.
 
-render.yaml bitta Node Web Service uchun tayyorlangan. Statik fayllar va /room WebSocket bir domenda ishlaydi. /health server holatini bildiradi. Xonalar tezkor xotirada turadi. Hozirgi hudud Frankfurt. O‘zbekiston serveri ulanmagan.
+Render’dagi mavjud xizmat npm ci --omit=dev buyrug‘i bilan postinstall bosqichida Vite’ni ishga tushiradi. Mahalliy ishga tushirish uchun npm ci, npm run build va npm start buyruqlarini ketma-ket bajaring.

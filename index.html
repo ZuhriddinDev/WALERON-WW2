@@ -2,6 +2,23 @@
 <html lang="uz">
 <head>
   <meta charset="UTF-8" />
+  <script>
+    // Keep old bookmarks working while the original Render hostname is reserved.
+    if (location.hostname === 'waleron-ww2.onrender.com') {
+      const destination = new URL('https://waleron-ww2-online.onrender.com/');
+      try {
+        const chapter = Number(localStorage.getItem('waleron_unlocked'));
+        if (Number.isInteger(chapter) && chapter > 1 && chapter <= 13) destination.hash = 'chapter=' + chapter;
+      } catch {}
+      location.replace(destination.href);
+    } else if (location.hostname === 'waleron-ww2-online.onrender.com' && /^#chapter=([2-9]|1[0-3])$/.test(location.hash)) {
+      try {
+        const chapter = Number(location.hash.slice(9));
+        if (chapter > Number(localStorage.getItem('waleron_unlocked') || 1)) localStorage.setItem('waleron_unlocked', String(chapter));
+      } catch {}
+      history.replaceState(null, '', location.pathname + location.search);
+    }
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="google-site-verification" content="6pZ1mmJkRVkd4GfHQMg6MSesWPrcUjMaNNZzDRWk2ek" />
 
