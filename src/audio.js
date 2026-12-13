@@ -42,6 +42,14 @@ export class WW2AudioEngine {
       this.sfxGain = this.ctx.createGain();
       this.sfxGain.gain.value = this.sfxVolume;
       this.sfxGain.connect(this.master);
+      this.recordings={};
+      for(const key of ['diesel','boom']){
+        fetch('/foley/'+key+'.ogg').then(r=>{
+          if(!r.ok)throw Error(r.status);
+          return r.arrayBuffer();
+        }).then(data=>this.ctx.decodeAudioData(data))
+          .then(buffer=>this.recordings[key]=buffer).catch(()=>{});
+      }
       this.steps=new Map();
       this.stepIndex=0;
       for(const surface of ['dirt','hard','water','snow','wood','metal']){
@@ -297,11 +305,25 @@ export class WW2AudioEngine {
       const att = active ? Math.max(0, 1 / (1 + nearestDist * 0.065)) : 0;
       const travel = Math.min(1, Math.abs(speedRatio));
       const rev = Math.min(1, travel * 0.66 + load * 0.44);
+      const nodes=this._tankNodes;
+      if(active && this.recordings.diesel && !nodes.motor){
+        nodes.motor=this.ctx.createBufferSource();
+        nodes.motor.buffer=this.recordings.diesel;
+        nodes.motor.loop=true;
+        nodes.level=this.ctx.createGain();
+        nodes.level.gain.value=0;
+        nodes.motor.connect(nodes.level).connect(this.channels.motor);
+        nodes.motor.start();
+      }
+      if(nodes.motor){
+        nodes.motor.playbackRate.setTargetAtTime((tracked?.83:1.08)+rev*.58,now,.13);
+        nodes.level.gain.setTargetAtTime(att*(.45+.26*rev),now,.09);
+      }
       const base = tracked ? (this.motorProfile?.includes('kv1')?30:this.motorProfile?.includes('panzer')?39:35) : 51;
       this._tankNodes.osc1.frequency.setTargetAtTime(base + rev * 46, now, 0.12);
       this._tankNodes.osc2.frequency.setTargetAtTime(base * 1.5 + rev * 67, now, 0.12);
       this._tankNodes.filt.frequency.setTargetAtTime(145 + rev * 230, now, 0.1);
-      this._tankNodes.gain.gain.setTargetAtTime(att * (0.15 + rev * 0.14), now, 0.09);
+      this._tankNodes.gain.gain.setTargetAtTime(att * (nodes.motor?.24:1) * (0.15 + rev * 0.14), now, 0.09);
       this._tankNodes.exhaustFilter.frequency.setTargetAtTime(95 + rev * 175, now, 0.12);
       this._tankNodes.exhaustGain.gain.setTargetAtTime(0.14 + rev * 0.48, now, 0.1);
 
@@ -434,6 +456,16 @@ export class WW2AudioEngine {
     if (!this.ensureInit()) return;
     const att = Math.max(0.14, Math.min(1.35, scale / (1 + distance * 0.02)));
     const delay=Math.max(0,distance/343);
+    if(this.recordings.boom && (this.boomVoices||0)<6){
+      const src=this.ctx.createBufferSource(),level=this.ctx.createGain();
+      src.buffer=this.recordings.boom;
+      src.playbackRate.value=.76+Math.random()*.26;
+      level.gain.value=.64*att;
+      src.connect(level).connect(this.sfxGain);
+      this.boomVoices=(this.boomVoices||0)+1;
+      src.onended=()=>this.boomVoices--;
+      src.start(this.ctx.currentTime+delay);
+    }
     this._tone('sine', 88, 20, 1.05 * scale, 0.92 * att,delay);
     this._tone('sawtooth', 124, 24, 0.72 * scale, 0.52 * att,delay);
     this._noiseBurst(1.35 * scale, 'lowpass', 580, 0.72, 0.95 * att, 0.003,delay);

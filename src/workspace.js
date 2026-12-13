@@ -3,7 +3,7 @@ import {directorMode} from './directorMode.js';
 import * as T from 'three';
 import {ASSET_MANIFEST} from './assetManifest.js';
 import {types,model} from './lifeModels.js';
-import {createWW2Soldier} from './soldierRig.js';
+import {createWW2Soldier,animateWW2Soldier} from './soldierRig.js';
 
 import {validateMap} from './mapValidation.js';
 export {validateMap};
@@ -241,18 +241,19 @@ export function workspace({hud,root,bar,btn,note,view,scene,camera,sun,controls,
     battleStatus=count[0]+count[1]?'Ittifoqchilar '+count[0]+' / Nemislar '+count[1]+' • [P] Muharrir':'';
     for(const a of list)if(a.rig&&a.hp>0){
       const p=a.obj.position;
-      if(a.item[0]==='NPC'){a.rig.head.rotation.y=Math.sin(clock)*.3;continue;}
+      a.walkPhase??=0;
+      if(a.item[0]==='NPC'){animateWW2Soldier(a.rig,a,dt,false);a.rig.head.rotation.y=Math.sin(clock)*.3;continue;}
       let near,dist=Infinity;
       for(const b of sides[1-a.side]){
         const d=p.distanceToSquared(b.obj.position);
         if(d<dist&&b.hp>0){near=b;dist=d;}
       }
+      animateWW2Soldier(a.rig,a,dt,!!near&&dist>225);
       if(!near)continue;
       const target=near.obj.position;
       a.obj.lookAt(target.x,p.y,target.z);
       if(dist>225){
         p.lerp(target,Math.min(1,dt*4/Math.sqrt(dist)));p.y=height(p.x,p.z);
-        a.rig.leftHipPivot.rotation.x=Math.sin(clock*9)*.42;a.rig.rightHipPivot.rotation.x=-a.rig.leftHipPivot.rotation.x;
       }else if((a.cool-=dt)<=0){
         a.cool=.8+Math.random()*.5;near.hp-=20;
         near.obj.rotation.z=near.hp<=0?1.55:.13;

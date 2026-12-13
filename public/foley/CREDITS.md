@@ -174,3 +174,8 @@ TumeniNodes (CC BY-SA 3.0):
 random-geek (CC BY-SA 3.0):
 
 - `blueberry_bush.mts`
+
+## Field recordings
+
+- diesel.ogg — Work With Sounds / Technical Museum of Slovenia, [BEDIA diesel locomotive idling](https://commons.wikimedia.org/wiki/File:WWS_Bediadiesellocomotiveidling.ogg), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Excerpt converted to mono, normalized, crossfaded and re-encoded.
+- boom.ogg — Fg2, [Explosion-LS100155](https://commons.wikimedia.org/wiki/File:Explosion-LS100155.ogg), public domain. Trimmed, normalized and re-encoded.

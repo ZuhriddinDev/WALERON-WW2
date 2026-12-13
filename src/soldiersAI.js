@@ -821,9 +821,11 @@ export class SoldiersAIManager {
         let dt=frameDt;
         const u = units[i];
         if(u.airborne||u.transit)continue;
+        const rangeSq=u.position.distanceToSquared(playerPos);
+        u.rig?.detail?.(rangeSq>4600?2:rangeSq>576?1:0);
         u.temper??=['steady','cautious','helper'][i%3];
         if(!u.dead&&!u.vehicle&&!u.mannedEmplacement&&!u.patient&&!u.carrier&&!u.wounded&&
-            u.position.distanceToSquared(playerPos)>145**2){
+            rangeSq>145**2){
           u.remoteDt=(u.remoteDt||0)+dt;
           if(u.remoteDt<.16)continue;
         }
@@ -1202,7 +1204,11 @@ export class SoldiersAIManager {
 
         // Throttle full skeletal bone updates for soldiers > 68m away to every 2nd frame for extra FPS!
         const distPlayerSq = (u.position.x - playerPos.x) ** 2 + (u.position.z - playerPos.z) ** 2;
-        u.rig?.detail?.(distPlayerSq>4600?2:distPlayerSq>576?1:0);
+        // Remote AI already uses accumulated time; never multiply that delta again.
+        if(rangeSq>145**2){
+          this._animateSoldierRig(u,dt,isMoving);
+          continue;
+        }
         if(distPlayerSq>11000){
           u.animSkip=((u.animSkip||0)+1)%5;
           if(!u.animSkip)this._animateSoldierRig(u,dt*5,isMoving);

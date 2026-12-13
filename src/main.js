@@ -1776,6 +1776,14 @@ class WaleronWW2Game {
     this.vfx.update(dt);
     this._syncWasmParticlesToInstancedMesh();
     if(this.state==='PLAYING')this.cinema.record(dt);
+    // Reuse the sun depth map between frames under sustained load.
+    const shadow=this.sunLight.shadow;
+    const skip=this.state==='PLAYING' && this.currentFps>0 && this.currentFps<54 && !this.director?.shot;
+    shadow.autoUpdate=!skip;
+    if(skip){
+      this.shadowTick=(this.shadowTick||0)+1;
+      shadow.needsUpdate=!shadow.map || this.shadowTick%(this.currentFps<35?3:2)===0;
+    }
     this.renderer.render(this.scene, this.camera);
     const director=this.director;
     if(this.state==='PLAYING'&&director&&!director.photo&&director.clock>5&&!this.player.dead){

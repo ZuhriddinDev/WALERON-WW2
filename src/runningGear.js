@@ -1,3 +1,4 @@
+import {drive,sample} from './motion.js';
 import * as THREE from 'three';
 
 const block=new THREE.BoxGeometry();
@@ -31,17 +32,19 @@ export function runningGear(v){
       const side=j*2-1;
       travel[j]+=dt*(v.speed+(v.isJeep?0:side*v.turnVel*w*.43));
       if(!batch.visible)continue;
+      const phase=travel[j]/(2*Math.PI*r);
+      const roll=sample(drive[0],(phase-Math.floor(phase))*64);
       for(let k=0;k<count;k++){
         const z=half*(2*k/(count-1)-1);
-        for(let a=0;a<2;a++)part(side*w*.49,r+.04,z,-travel[j]/r+a*Math.PI/2,.042,r*.94,.056);
+        for(let a=0;a<2;a++)part(side*w*.49,r+.04,z,roll+a*Math.PI/2,.042,r*.94,.056);
       }
       for(let k=0;k<links;k++){
         const s=((travel[j]+loop*k/links)%loop+loop)%loop;
         const sign=s<loop/2?1:-1;
         const t=s%(loop/2);
-        const angle=Math.max(0,t-2*half)/r;
-        const z=t<2*half?t-half:half+r*Math.sin(angle);
-        part(side*w*.444,r+.042-sign*r*Math.cos(angle),sign*z,-angle,w*.122,.07,loop/links*.84);
+        const frame=Math.min(64,Math.max(0,t-2*half)*64/(Math.PI*r));
+        const z=t<2*half?t-half:half+r*sample(drive[4],frame);
+        part(side*w*.444,r+.042+sign*r*sample(drive[3],frame),sign*z,sample(drive[1],frame),w*.122,.07,loop/links*.84);
       }
     }
     if(index)batch.instanceMatrix.needsUpdate=true;

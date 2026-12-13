@@ -2,7 +2,7 @@ import './lobby.css';
 import {arenas} from './arenaRules.js';
 import * as T from 'three';
 import {openDesk} from './desk.js';
-import {createWW2Soldier} from './soldierRig.js';
+import {createWW2Soldier,animateWW2Soldier} from './soldierRig.js';
 
 export function lobby(g){
   if(g.link||document.querySelector('dialog.network'))return;
@@ -264,7 +264,9 @@ class Party{
       let o=this.avatars.get(id);
       const [x,y,z,a]=m.p;
       if(!o){
-        o=createWW2Soldier(this.mode==='coop'||this.team===m.team?'allied':'axis').root;
+        const rig=createWW2Soldier(this.mode==='coop'||this.team===m.team?'allied':'axis');
+        o=rig.root;
+        o.motion={rig,walkPhase:0,last:now};
         o.position.set(x,y,z);scene.add(o);this.avatars.set(id,o);
       }
       if(this.mode==='world'&&this.makeRide){
@@ -274,6 +276,11 @@ class Party{
           o.userData.car.position.set(x,y-2.55,z);o.userData.car.rotation.y=a;
         }
         o.visible=!m.ride;
+      }
+      if(o.visible && o.motion){
+        const state=o.motion;
+        animateWW2Soldier(state.rig,state,Math.min(.08,(now-state.last)/1000),Math.hypot(x-o.position.x,z-o.position.z)>.015);
+        state.last=now;
       }
       o.position.lerp(new T.Vector3(x,this.mode==='coop'?y:y-1.64,z),.45);o.rotation.y=a+Math.PI;
     }

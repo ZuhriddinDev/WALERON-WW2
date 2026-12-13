@@ -117,14 +117,14 @@ export function createWW2Soldier(faction = 'allied', role = 'rifleman') {
   if (isBoss) root.scale.setScalar(1.12);
 
   // ==================== HIPS & TORSO ====================
-  const hips = new THREE.Group();
+  const hips = new THREE.Bone();
   hips.position.set(0, 0.90, 0);
   root.add(hips);
 
   const pelvisMesh = tagMesh(new THREE.Mesh(GEO.pelvis, pantsMat), { isBody: true });
   hips.add(pelvisMesh);
 
-  const torso = new THREE.Group();
+  const torso = new THREE.Bone();
   torso.position.set(0, 0.08, 0);
   hips.add(torso);
 
@@ -206,7 +206,7 @@ export function createWW2Soldier(faction = 'allied', role = 'rifleman') {
   }
 
   // ==================== NECK, HEAD & FACTION HELMET (isHead: true) ====================
-  const neck = new THREE.Group();
+  const neck = new THREE.Bone();
   neck.position.set(0, 0.47, 0);
   torso.add(neck);
 
@@ -214,7 +214,7 @@ export function createWW2Soldier(faction = 'allied', role = 'rifleman') {
   neckMesh.position.y = 0.04;
   neck.add(neckMesh);
 
-  const head = new THREE.Group();
+  const head = new THREE.Bone();
   head.position.set(0, 0.16, 0);
   neck.add(head);
 
@@ -290,7 +290,7 @@ export function createWW2Soldier(faction = 'allied', role = 'rifleman') {
   // ==================== ARTICULATED ARMS (SHOULDER -> ELBOW -> HAND -> WEAPON MOUNT) ====================
   const buildArm = (side) => {
     const sign = side === 'left' ? 1 : -1;
-    const shoulderPivot = new THREE.Group();
+    const shoulderPivot = new THREE.Bone();
     shoulderPivot.rotation.order = 'YXZ';
     shoulderPivot.position.set(sign * 0.27, 0.41, 0);
     torso.add(shoulderPivot);
@@ -305,7 +305,7 @@ export function createWW2Soldier(faction = 'allied', role = 'rifleman') {
     upperArm.position.y = -0.14;
     shoulderPivot.add(upperArm);
 
-    const elbowPivot = new THREE.Group();
+    const elbowPivot = new THREE.Bone();
     elbowPivot.position.set(0, -0.27, 0);
     shoulderPivot.add(elbowPivot);
 
@@ -334,7 +334,7 @@ export function createWW2Soldier(faction = 'allied', role = 'rifleman') {
   // ==================== ARTICULATED LEGS (HIP -> THIGH -> KNEE -> SHIN -> BOOT) ====================
   const buildLeg = (side) => {
     const sign = side === 'left' ? 1 : -1;
-    const hipPivot = new THREE.Group();
+    const hipPivot = new THREE.Bone();
     hipPivot.position.set(sign * 0.115, -0.04, 0);
     hips.add(hipPivot);
 
@@ -342,7 +342,7 @@ export function createWW2Soldier(faction = 'allied', role = 'rifleman') {
     thigh.position.y = -0.22;
     hipPivot.add(thigh);
 
-    const kneePivot = new THREE.Group();
+    const kneePivot = new THREE.Bone();
     kneePivot.position.set(0, -0.43, 0);
     hipPivot.add(kneePivot);
 
@@ -360,6 +360,15 @@ export function createWW2Soldier(faction = 'allied', role = 'rifleman') {
   const leftLeg = buildLeg('left');
   const rightLeg = buildLeg('right');
 
+  // Cache once, before external attachments. Keep the animated silhouette at range.
+  const trim=new Set([GEO.belt,GEO.pouch,GEO.fuelBand,GEO.collarTab,GEO.ammoBand,
+    GEO.neck,GEO.hand,GEO.capVisor,GEO.stahlSkirt,GEO.m1Rim]);
+  const smallParts=[],casters=[];
+  root.traverse(node=>{
+    if(!node.isMesh)return;
+    if(trim.has(node.geometry))smallParts.push(node);
+    if(node.castShadow)casters.push(node);
+  });
   const rig = {
     root,
     hips,
@@ -377,6 +386,8 @@ export function createWW2Soldier(faction = 'allied', role = 'rifleman') {
       if(this.level===level)return;
       this.level=level;
       for(const part of features)part.visible=level===0;
+      for(const part of smallParts)part.visible=level<2;
+      for(const part of casters)part.castShadow=level<2;
       headMesh.geometry=level===2?GEO.head:shapes[variant];
     },
     weatherPose(t,wet){
@@ -398,6 +409,7 @@ export function createWW2Soldier(faction = 'allied', role = 'rifleman') {
     },
   };
 
+  for(const [name,node] of Object.entries(rig))if(node?.isBone)node.name=name;
   return rig;
 }
 
@@ -440,6 +452,8 @@ export function mountWeaponOnSoldierRig(rig, weaponClone, isPistol = false) {
 }
 
 // Fluid Procedural Combat Locomotion, Crouch, Aiming, Recoil, Flinch & 5-Style AAA Kinetic Death Collapse!
+import {playStride} from './motion.js';
+
 export function animateWW2Soldier(rig, u, dt, isMoving) {
   if (u.dead) {
     const raw = Math.min(1, u.deathFall / 1.45);
@@ -545,39 +559,32 @@ export function animateWW2Soldier(rig, u, dt, isMoving) {
   const pace=running?12:8;
   u.walkPhase += dt * (isMoving ? pace+(style%5)*.27 : 1.55+(style%8)*.11);
 
-  const swing = Math.sin(u.walkPhase) * (running?.82:.54) * u.strideLerp;
-  const crouchThigh = -0.78 * u.crouchLerp;
-  const crouchKnee = 1.32 * u.crouchLerp;
-
-  // Articulated leg stride (negative X = thigh forward +Z, positive X = knee bend backward -Z)
-  rig.leftHipPivot.rotation.set(crouchThigh - swing, 0, 0);
-  rig.rightHipPivot.rotation.set(crouchThigh + swing, 0, 0);
-  rig.leftKneePivot.rotation.set(crouchKnee + Math.max(0, swing * 1.15), 0, 0);
-  rig.rightKneePivot.rotation.set(crouchKnee + Math.max(0, -swing * 1.15), 0, 0);
-
-  // Hips height: drop on crouch, natural walk bounce on stride, subtle breath idle
-  const breath = Math.sin(u.walkPhase) * 0.018 * (1 - u.strideLerp);
-  const walkBob = Math.abs(Math.sin(u.walkPhase)) * 0.045 * u.strideLerp;
-  rig.hips.position.y = 0.90 - 0.28 * u.crouchLerp + walkBob + breath * 0.4;
+  const thigh=-.78*u.crouchLerp,knee=1.32*u.crouchLerp;
+  rig.leftHipPivot.rotation.set(thigh,0,0);
+  rig.rightHipPivot.rotation.set(thigh,0,0);
+  rig.leftKneePivot.rotation.set(knee,0,0);
+  rig.rightKneePivot.rotation.set(knee,0,0);
+  rig.hips.position.y=.9-.28*u.crouchLerp;
+  const breath=Math.sin(u.walkPhase)*.018*(1-u.strideLerp);
 
   // Torso lean on sprint/crouch + stride twist + hit flinch + firing recoil jolt
   const flinch = u.flinchTimer > 0 ? -0.26 : 0;
   const recoil = u.recoilKick || 0;
-  const sprintLean = (running?.22:.09) * u.strideLerp + 0.22 * u.crouchLerp;
+  const sprintLean = 0.22 * u.crouchLerp;
   const aimPitch = THREE.MathUtils.clamp(u.aimPitch || 0, -0.35, 0.35);
   rig.torso.rotation.set(
     sprintLean + flinch - recoil * 1.2 + breath,
-    Math.sin(u.walkPhase) * 0.08 * u.strideLerp,
+    0,
     0
   );
   rig.head.rotation.set(-sprintLean * 0.45 + aimPitch * 0.5, 0, 0);
 
   const idle=(1-u.strideLerp)*(u.cachedTargetPos?0:1);
   rig.head.rotation.y=idle*Math.sin(.54*u.walkPhase+style)*(.12+.035*(style%8));
-  rig.torso.rotation.z=.045*swing+idle*.035*Math.sin(.65*u.walkPhase);
+  rig.torso.rotation.z=idle*.035*Math.sin(.65*u.walkPhase);
   rig.head.rotation.x+=(u.fatigue||0)*(.1+.04*(style%4));
   if(u.patient){
-    rig.torso.rotation.x+=.26;
+    rig.torso.rotation.x+=.26*(1-u.strideLerp);
     rig.torso.rotation.z+=.1+.03*(style%3);
   }
   // 2-Handed Aiming Arms + Firing Recoil Kick + Subtle Walk Sway
@@ -588,4 +595,5 @@ export function animateWW2Soldier(rig, u, dt, isMoving) {
   rig.rightElbowPivot.rotation.set(bp.rElX - recoil * 1.1, 0, 0);
   rig.leftShoulderPivot.rotation.set(bp.lShX + recoilLift + armSway, bp.lShY, bp.lShZ);
   rig.leftElbowPivot.rotation.set(bp.lElX - recoil * 0.8, 0, 0);
+  playStride(rig,u,running);
 }
