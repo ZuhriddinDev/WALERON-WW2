@@ -23,7 +23,8 @@ test('landing, Yuka movement, capture and timed defence',()=>{
   b.capture=11.99;
   for(const u of b.units)if(u.team)u.p.x=50;
   b.step(.05);
-  assert.equal(b.winner,0);
+  assert.equal(b.stage,1);
+  assert.equal(b.winner,undefined);
   const d=new Beach(1,1);
   for(let i=0;i<25;i++)d.step(.05);
   assert.equal(d.winner,1);
@@ -41,4 +42,33 @@ test('squad totals, AI support and fleet stay local to one match',()=>{
   assert.ok(b.support[0].p.z<58);
   assert.equal(other.support[0].p.z,58);
   assert.equal(b.left[0]+b.left[1],b.squads.reduce((n,s)=>n+s.live,0));
+});
+
+test('all maps and roster sizes advance from beach to inland victory',()=>{
+  for(const size of [30,60,100,150])for(let map=0;map<5;map++){
+    const b=new Beach(0,Infinity,size,map,2,4);
+    assert.equal(b.units.length,2*size);
+    assert.equal(b.squads.length,size/5);
+    assert.ok(b.player.id<size);
+    b.time=20;
+    for(let stage=0;stage<3;stage++){
+      for(const v of b.units)if(v.team)v.p.x=900;
+      assert.equal(b.stage,stage);
+      b.player.p.set(b.goal.x,0,b.goal.z);
+      b.capture=11.99;
+      b.step(.05);
+    }
+    assert.equal(b.winner,0);
+  }
+});
+test('air events keep the original roster and announce a pilot',()=>{
+  const b=new Beach(1,Infinity,60,4);
+  b.time=23;
+  b.step(.05);
+  assert.equal(b.paras.length,3);
+  assert.equal(b.units.length,120);
+  b.time=50;
+  b.step(.05);
+  assert.ok(b.pilot);
+  assert.ok(b.units.every(v=>Number.isFinite(v.p.x+v.p.z)));
 });
