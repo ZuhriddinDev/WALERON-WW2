@@ -28,3 +28,17 @@ test('landing, Yuka movement, capture and timed defence',()=>{
   for(let i=0;i<25;i++)d.step(.05);
   assert.equal(d.winner,1);
 });
+
+test('squad totals, AI support and fleet stay local to one match',()=>{
+  const b=new Beach(1),other=new Beach(0);
+  const first=b.units[0];
+  b.hit(first,100);
+  assert.equal(b.squads[0].live,9);
+  assert.equal(other.squads[0].live,10);
+  let fired=false;
+  for(let i=0;i<410;i++)b.step(.05,a=>{if(b.support.includes(a))fired=true;});
+  assert.ok(fired);
+  assert.ok(b.support[0].p.z<58);
+  assert.equal(other.support[0].p.z,58);
+  assert.equal(b.left[0]+b.left[1],b.squads.reduce((n,s)=>n+s.live,0));
+});

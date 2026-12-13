@@ -1,3 +1,4 @@
+import {coastline} from './coast.js';
 import * as T from 'three';
 import {Beach,height,landing,clamp} from './beach.js';
 
@@ -46,7 +47,7 @@ function flush(m){
   m.instanceMatrix.needsUpdate=true;
   if(m.instanceColor)m.instanceColor.needsUpdate=true;
 }
-const coast=batch(1100),boats=batch(50),men=batch(1500),smoke=batch(80,new T.IcosahedronGeometry(1,0));
+const coast=batch(1100),boats=batch(50),men=batch(1800),smoke=batch(150,new T.IcosahedronGeometry(1,0));
 put(coast,0x416877,0,-.55,176,650,.3,210);
 for(let i=0;i<10;i++){
   const x=(i-4.5)*12,y=height(-78);
@@ -68,6 +69,12 @@ for(let i=0;i<150;i++){
 }
 put(coast,0x302718,0,24,-80,.18,12,.18);
 put(coast,0xfac64f,2,29,-80,4,2,.2);
+const environment=coastline(scene,boats,sun);
+const stains=batch(1400,new T.IcosahedronGeometry(1,0));
+const blood=$('#blood');
+const flash=new T.PointLight(0xff9632,0,24);
+scene.add(flash);
+let intro=0,slow=0;
 const lines=batch(96);
 lines.material=new T.MeshBasicMaterial();
 const v=new T.Vector3(),dir=new T.Vector3(),axis=new T.Vector3(0,0,1);
@@ -125,28 +132,56 @@ for(const b of document.querySelectorAll('[data-team]'))b.onclick=()=>{
   game=new Beach(Number(b.dataset.team),Number($('select').value));
   yaw=game.side?Math.PI:0;pitch=game.side?-.13:.08;
   acc=next=burst=marks.length=0;
+  intro=6;document.body.classList.add('intro');
+  $('#aim').style.color='white';
   resume();
 };
 $('#resume').onclick=resume;
 panel.oncancel=e=>e.preventDefault();
-onkeydown=e=>{keys[e.code]=true;if(e.code==='Escape'&&!paused)pause();};
+onkeydown=e=>{if(e.code==="Space"&&!paused)intro=0;keys[e.code]=true;if(e.code==='Escape'&&!paused)pause();};
 onkeyup=e=>keys[e.code]=false;
 onblur=()=>{if(!paused)pause();};
 document.onpointerlockchange=()=>{if(!document.pointerLockElement&&!paused)pause();};
 view.onmousedown=e=>{if(!paused&&e.button===0)fire=true;};
 onmouseup=()=>fire=false;
-onmousemove=e=>{if(!paused){yaw-=e.movementX*.0025;pitch=clamp(pitch-e.movementY*.0025,-1.3,1.3);}};
+onmousemove=e=>{if(!paused&&!intro){yaw-=e.movementX*.0025;pitch=clamp(pitch-e.movementY*.0025,-1.3,1.3);}};
 function draw(t){
   const p=game.player.p,sea=landing(t);
   boats.position.z=sea;
   const afloat=!game.side&&t<13;
   camera.position.set(p.x,(afloat?.48:height(p.z))+1.65,p.z);
   camera.rotation.set(pitch,yaw,0);
-  men.count=0;
+  if(intro>0){
+    const f=1-intro/6;
+    camera.position.set(-36+f*49,24+Math.sin(f*Math.PI)*9,221-105*f);
+    camera.lookAt(0,4,111-141*f);
+  }
+  environment(game,camera,t+6-intro,t);
+  stains.count=men.count=0;
   for(const u of game.units){
-    if(!u.hp||u===game.player)continue;
+    if(u===game.player)continue;
     const {x,z}=u.p,y=!u.team&&t<13?.45:height(z);
     const cloth=u.team?0x454f55:0x72663d;
+    const age=t-u.wound;
+    if(blood.checked&&age<.42){
+      for(let k=0;k<5;k++){
+        const s=.088*(1-age/.45);
+        put(stains,0x8f1512,x+Math.cos(k*5)*age*3,y+1+age*(k-1)-7*age*age,z+Math.sin(k*5)*age*3,s,s*1.7,s,k);
+      }
+    }
+    if(!u.hp){
+      const fall=clamp((t-u.fell)*1.7,0,1),lift=u.thrown?Math.sin(fall*Math.PI)*1.8:0;
+      const a=(u.id%2?1:-1)*fall*1.55;
+      const h=y+1.04-.83*fall+lift;
+      put(men,cloth,x,h,z,.54,1.2,.38,a);
+      put(men,0x443d30,x-.78*Math.sin(a),h+.7*Math.cos(a),z,.34,.34,.35,a);
+      for(const side of [-1,1]){
+        const spread=u.thrown&&blood.checked?fall*1.12:0;
+        put(men,cloth,x+Math.sin(a)*.85,h-.68*Math.cos(a),z+side*(.16+spread),.22,.74,.23,a+side*spread);
+      }
+      if(blood.checked)put(stains,0x641a16,x,y+.055,z,.85*fall,.045,.53*fall);
+      continue;
+    }
     const stride=u.bot.velocity.length()>.2?Math.sin(t*10+u.id)*.22:0;
     put(men,cloth,x,y+1.04,z,.61,.78,.38);
     put(men,0xbe926e,x,y+1.55,z,.35,.34,.35);
@@ -157,7 +192,7 @@ function draw(t){
     }
     if(u.team===game.side)put(men,0x61ded9,x,y+2.12,z,.23,.13,.15);
   }
-  flush(men);
+  flush(men);flush(stains);
   smoke.count=0;
   for(let i=0;i<72;i++){
     const f=(t*.16+i/9)%1,r=1+f*3;
@@ -166,6 +201,13 @@ function draw(t){
   if(game.blast){
     const {x,z,start}=game.blast,age=t-start;
     if(game.blast!==lastBlast){play(impact,.55);lastBlast=game.blast;}
+    flash.position.set(x,height(z)+2,z);
+    flash.intensity=450*Math.max(0,1-age*4);
+    if(age<1.4)for(let i=0;i<35;i++){
+      const radius=.1+(i%5)*.04,offset=age*(2+i%8);
+      const h=height(z)+.14+age*(5+i%11)-9*age*age;
+      if(h>height(z))put(smoke,i%4?0x473426:0xff9022,x+Math.sin(i)*offset,h,z+Math.cos(i)*offset,radius,radius*2,radius,i+age*7);
+    }
     if(age<2)for(let i=0;i<8;i++){
       const radius=(1-age*.5)*(1+i*.18);
       put(smoke,age<.32?0xff9e32:0x544d43,x+Math.sin(i)*age*2,height(z)+age*(2+i*.5),z+Math.cos(i)*age*2,radius,radius,radius,i+age);
@@ -189,7 +231,22 @@ function draw(t){
 function frame(now){
   requestAnimationFrame(frame);
   if(paused)return;
-  const dt=Math.min(.15,(now-previous)/1000);previous=now;
+  const elapsed=Math.max(0,(now-previous)/1000);previous=now;
+  const dt=Math.min(.5,elapsed);
+  if(elapsed>.047&&renderer.getPixelRatio()>.62){
+    slow+=elapsed;
+    if(slow>2){renderer.setPixelRatio(Math.max(.62,renderer.getPixelRatio()-.12));slow=0;}
+  }else slow=0;
+  if(intro>0){
+    if(intro===6)play(engine,.34);
+    if(intro>3&&intro-elapsed<=3)play(impact,.28);
+    intro=Math.max(0,intro-elapsed);draw(0);return;
+  }
+  if(document.body.classList.contains('intro')){
+    document.body.classList.remove('intro');
+    camera.rotation.set(pitch,yaw,0);
+    flash.intensity=0;
+  }
   const p=game.player.p;
   if(game.side||game.time>=13){
     const x=+!!keys.KeyD-!!keys.KeyA,z=+!!keys.KeyS-!!keys.KeyW;
@@ -202,7 +259,7 @@ function frame(now){
   while(acc>=.05){game.step(.05,trace);acc-=.05;}
   for(let i=marks.length-1;i>=0;i--)if((marks[i].life-=dt)<=0)marks.splice(i,1);
   if(game.time>=burst){
-    if(burst<6&&!game.side)play(engine,.36);
+    if(burst===0&&!game.side)play(engine,.36);
     play(impact,.32);burst=game.time+3+Math.random()*3;
   }
   draw(game.time);

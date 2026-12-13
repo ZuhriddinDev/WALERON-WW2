@@ -15,6 +15,11 @@ export class Beach {
     this.blast=null;
     this.left=[100,100];
     this.tick=0;
+    this.squads=Array.from({length:20},()=>({live:10,focus:null}));
+    this.support=Array.from({length:8},(_,i)=>({
+      team:i%2,post:i>=6,p:new Vector3((Math.floor(i/2)-1.5)*30,0,i%2?-65:58),
+      cool:18+i*2
+    }));
     this.units=Array.from({length:200},(_,id)=>{
       const team=id>=100?1:0,slot=id%100,lane=Math.floor(slot/10);
       const x=(lane-4.5)*12+(slot%2-.5)*1.6;
@@ -31,8 +36,12 @@ export class Beach {
   }
   hit(u,damage){
     if(this.winner!==undefined||u.hp<=0)return;
+    u.wound=this.time;
     u.hp=Math.max(0,u.hp-damage);
     if(u.hp)return;
+    u.fell=this.time;
+    u.thrown=damage>=22&&damage!==52;
+    this.squads[Math.floor(u.id/10)].live--;
     if(!--this.left[u.team])this.winner=1-u.team;
     else if(u===this.player)this.player=this.units.find(v=>v.team===u.team&&v.hp>0);
   }
@@ -51,6 +60,18 @@ export class Beach {
         if(this.winner!==undefined)return;
       }
     }
+    for(const a of this.support){
+      if(!a.post&&this.time>14)a.p.z=a.team?-65+Math.min(30,(this.time-14)*.6):58-Math.min(104,(this.time-14)*1.15);
+      if(this.time<a.cool)continue;
+      a.cool=this.time+10+Math.random()*9;
+      const candidates=this.units.filter(u=>u.hp&&u.team!==a.team);
+      const target=candidates[Math.floor(Math.random()*candidates.length)];
+      if(!target)continue;
+      fx?.(a,target);
+      this.blast={x:target.p.x,z:target.p.z,start:this.time};
+      for(const v of candidates)if(distance(v.p,target.p)<8)this.hit(v,26);
+      if(this.winner!==undefined)return;
+    }
     let balance=0;
     for(const u of this.units){
       if(!u.hp)continue;
@@ -66,12 +87,27 @@ export class Beach {
           const d=distance(u.p,v.p);
           if(d<best){best=d;u.target=v;}
         }
+        const squad=this.squads[Math.floor(u.id/10)];
+        if(!squad.focus?.hp||u.id%10===0)squad.focus=u.target;
+        if(u.id%3===0&&squad.focus?.hp&&distance(u.p,squad.focus.p)<best+240)u.target=squad.focus;
         const push=clamp((this.time-25)/105,0,1);
         if(!u.team){
           const wave=clamp(push*1.4-(u.id%5)*.11,0,1);
           u.goal.set(u.x*(1-wave)+(u.id%9-4)*2,0,-21-wave*51-u.id%9);
         }
         else u.goal.set(u.x*(1-push*.75),0,u.z-push*20);
+      }
+      if(!u.post && this.tick%6===u.id%6){
+        const squad=this.squads[Math.floor(u.id/10)];
+        if(squad.live<=4){
+          const neighbor=this.units.find(v=>v!==u&&v.hp&&v.team===u.team&&Math.floor(v.id/10)!==Math.floor(u.id/10)&&distance(v.p,u.p)<100);
+          if(neighbor)u.goal.x=(u.goal.x+neighbor.p.x)*.5;
+        }
+        for(const v of this.units){
+          if(v===u||!v.hp||v.team!==u.team||distance(v.p,u.p)>2)continue;
+          u.goal.x+=u.p.x===v.p.x?(u.id<v.id?-1:1):Math.sign(u.p.x-v.p.x);
+        }
+        u.goal.x=clamp(u.goal.x,-64,64);
       }
       if(!u.post&&distance(u.p,u.goal)>1){
         u.bot.update(dt);

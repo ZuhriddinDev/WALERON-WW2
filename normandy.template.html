@@ -13,13 +13,15 @@ p{line-height:1.6;color:#ced2ca}footer{display:flex;justify-content:space-betwee
 #task{top:auto;bottom:18px}#aim{top:50%;transform:translate(-50%,-50%);font-size:28px}
 </style>
 <canvas></canvas><div id="hud"></div><div id="aim">+</div><div id="task"></div>
-<dialog><small>WALERON  /  WW2 &nbsp; • &nbsp; 06.06.1944 &nbsp; • &nbsp; OFFLINE</small>
-<h1 id="title">NORMANDIYA</h1><strong id="reason">100 × 100</strong>
+<dialog><small>WALERON  /  WW2 &nbsp; • &nbsp; 06.06.1944 &nbsp; • &nbsp; YAKKA O‘YIN</small>
+<h1 id="title">NORMANDIYA</h1><strong id="reason">100 × 100 · Siz va 199 bot</strong>
 <p>Ittifoqchilar sariq bayroq yonida 12 soniya son jihatdan ustun turishi kerak. Nemislar vaqt tugaguncha uni himoya qiladi. Jamoa butunlay safdan chiqsa, raqib yutadi.</p>
 <button id="resume" hidden>Davom etish</button>
 <div><select aria-label="Vaqt"><option value="300">5 daqiqa</option><option selected value="600">10 daqiqa</option><option value="900">15 daqiqa</option></select>
 <button data-team="0">Ittifoqchilar</button> <button data-team="1">Nemislar</button></div>
 <p>WASD · Yurish &nbsp; Shift · Yugurish &nbsp; Sichqoncha · Nishon va otish &nbsp; Esc · Tanaffus<br>Ko‘k belgi — safdosh. Halok bo‘lsangiz, tirik safdoshga o‘tasiz.</p>
-<footer><a href="/" id="back">← Bosh menyu</a><a href="/normandy.html" download="Normandiya.html" id="save">Offline yuklash ↓</a></footer>
+<footer><a href="/#campaign" id="back">← Kampaniyaga qaytish</a><label><input id="blood" type="checkbox" checked> Qon effektlari</label></footer>
 <details><summary>Ovoz manbalari</summary>Fg2 • Explosion-LS100155 (public domain). <a href="https://commons.wikimedia.org/wiki/File:WWS_Bediadiesellocomotiveidling.ogg">Work With Sounds / Technical Museum of Slovenia</a> • <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> • mono, trimmed, crossfaded, normalized.</details>
-</dialog><script>if(location.protocol==='file:'){document.querySelector('footer').hidden=true;document.querySelector('footer').style.display='none'}/*bundle*/</script></html>
+</dialog><div id="film">NORMANDIYA <small>6 IYUN 1944 · SPACE — O‘TKAZISH</small></div>
+<style>#film{display:none;position:fixed;inset:0;border-block:9vh solid #090b0b;align-items:end;justify-content:space-between;padding:4vw;font:bold 4vw Georgia;letter-spacing:.1em;text-shadow:0 2px 6px black;pointer-events:none}#film small{font:600 13px system-ui}body.intro #film{display:flex}body.intro :is(#hud,#aim,#task){display:none}</style>
+<script>/*bundle*/</script></html>

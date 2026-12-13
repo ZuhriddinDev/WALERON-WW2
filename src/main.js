@@ -265,6 +265,10 @@ class WaleronWW2Game {
     this.hud.showMainMenu();
     this.menuFX.setActive(true);
 
+    if(location.hash==='#campaign'){
+      history.replaceState(null,'',location.pathname);
+      openDesk(this.hud);
+    }
     // Priority silent background preload (smallest core weapons & Ch.01 Poligon first!)
     const priorityAssets = [
       ...CAMPAIGN_CHAPTERS[0].assets,

@@ -70,6 +70,10 @@ export async function openDesk(hud,mode=false,link=null,next=1){
   btn('← '+exit,close);
   const reopen=id=>{close();openDesk(hud,id);};
   if(!editor){
+    btn(pick('Normandiya','Normandy','Нормандия')+'  •  100 × 100',()=>{
+      close();
+      location.assign('/normandy.html');
+    });
     btn('Free World',()=>reopen('world'));
   }
   function dossier(i=hud.selectedChapterId){close();hud.selectedChapterId=i;hud.openWarRoom();}
