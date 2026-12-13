@@ -25,7 +25,7 @@ const server=createServer((req,res)=>{
 });
 const rooms=new Map(),caps={coop:4,sandbox:4,world:4,team8:16,team16:32,arena:20,front:120};
 const wss=new WebSocketServer({server,path:'/room',maxPayload:96000,verifyClient:({origin,req})=>{
-  try{return !origin||new URL(origin).host===req.headers.host;}catch{return false;}
+  try{return !origin||origin==='https://waleron-ww2.onrender.com'||new URL(origin).host===req.headers.host;}catch{return false;}
 }});
 const send=(ws,data)=>{if(ws.readyState===1&&ws.bufferedAmount<240000)ws.send(JSON.stringify(data));};
 function broadcast(r,msg,except){for(const u of r.users)if(u!==except)send(u,msg);}
@@ -93,7 +93,13 @@ wss.on('connection',s=>{
       if(!(r.map.towns&bit)){r.map.towns|=bit;broadcast(r,{t:'map',map:r.map});}
     }
     if(m.t==='state'&&coords(m.p)&&now-last>=48){
-      last=now;s.p=m.p;broadcast(r,{t:'state',id:s.id,p:s.p,team:s.team},s);
+      last=now;s.p=m.p;
+      s.ride=r.mode==='world'&&m.ride===true;
+      broadcast(r,{t:'state',id:s.id,p:s.p,team:s.team,ride:s.ride},s);
+    }
+    if(r.mode==='world'&&m.t==='flash'&&s.p&&Number.isFinite(m.pitch)&&now-(s.flash||0)>(s.ride?700:180)){
+      s.flash=now;
+      broadcast(r,{t:'flash',p:s.p,pitch:Math.max(-1.5,Math.min(1.5,m.pitch)),ride:s.ride});
     }
     if(m.t==='voice'&&typeof m.data==='string'&&m.data.length<32000&&now-(s.voice||0)>180){
       s.voice=now;broadcast(r,{t:'voice',data:m.data},s);
