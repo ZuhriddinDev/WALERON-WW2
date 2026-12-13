@@ -217,6 +217,7 @@ export class AssetManager {
         settled = true;
         clearTimeout(timer);
         this.cache.set(key, entry);
+        this.pendingModels?.delete(key);
         this.inFlight.delete(key);
         resolve(entry);
       };
@@ -396,7 +397,7 @@ export class AssetManager {
     };
   }
 
-  async loadBatch(keys, onProgress = null) {
+  async loadBatch(keys, onProgress = null, budgetMs = 0) {
     // Skip heavy legacy Tripo soldier .glb files — all soldiers now use our ultra-fast BattleBit procedural rig!
     const unique = [...new Set(keys.filter((k) => ASSET_MANIFEST[k] && ASSET_MANIFEST[k].category !== 'soldier'))];
     const total = unique.length;
@@ -421,7 +422,17 @@ export class AssetManager {
 
     const workers = [];
     for (let i = 0; i < Math.min(concurrency, total); i++) workers.push(worker());
-    await Promise.all(workers);
+    const all=Promise.all(workers);
+    if(!budgetMs)return all;
+    let timer;
+    try{
+      await Promise.race([all,new Promise(resolve=>{timer=setTimeout(resolve,budgetMs);})]);
+      if(completed<total){
+        onProgress?.(100);onProgress=null;
+        this.pendingModels??=new Map();
+        for(const key of unique)if(!this.cache.has(key))this.pendingModels.set(key,this._createProceduralFallback(key,ASSET_MANIFEST[key]));
+      }
+    }finally{clearTimeout(timer);}
   }
 
   startSilentBackgroundPreload(priorityKeys = [], canPreload = () => true) {
@@ -451,7 +462,7 @@ export class AssetManager {
 
   cloneAsset(key) {
     if(key==='field_mg42')return fieldMG();
-    const entry = this.cache.get(key);
+    const entry = this.cache.get(key)??this.pendingModels?.get(key);
     if (!entry) return null;
     // CRITICAL: Always use SkeletonUtils.clone() for rigged/skinned characters so each instance has an independent skeleton!
     const clone = entry.hasSkinnedMesh ? SkeletonUtils.clone(entry.root) : entry.root.clone(true);

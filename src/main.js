@@ -389,7 +389,7 @@ class WaleronWW2Game {
       progress();
       await Promise.all([
         ...[loadLife(),loadParts(),loadAtmosphere()].map(task=>task.then(()=>{packs++;progress();})),
-        this.assetManager.loadBatch(assets,pct=>{models=pct;progress();})
+        this.assetManager.loadBatch(assets,pct=>{models=pct;progress();},party?45000:0)
       ]);
 
       if(party&&party.closed){this.hud.hideLoading();return;}

@@ -1,3 +1,4 @@
+import {gzipSync} from 'node:zlib';
 import { defineConfig } from 'vite';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -37,7 +38,13 @@ const rooms={name:'local-rooms',
   }
 };
 rooms.configurePreviewServer=rooms.configureServer;
+const packs={};
+for(const name of ['frontlife','interact','atmosphere']){
+  const file='/models/life/'+name+'.glb';
+  packs[file]=gzipSync(fs.readFileSync('public'+file)).toString('base64');
+}
 export default defineConfig({
+  define:{__STARTER_PACKS__:JSON.stringify(packs)},
   server: {
     host: '127.0.0.1',
     port: 5173,
@@ -48,7 +55,7 @@ export default defineConfig({
     },
   },
   build: {
-    chunkSizeWarningLimit: 1200,
+    chunkSizeWarningLimit: 1650,
   },
   assetsInclude: ['**/*.glb', '**/*.gltf', '**/*.wasm'],
   plugins: [rooms,copyGlbFoldersPlugin()],
