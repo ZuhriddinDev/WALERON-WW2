@@ -1,7 +1,7 @@
 import {WasmPhysicsEngine} from './wasmEngine.js';
 import * as T from 'three';
 import lod from './coastLod.json' with {type:'json'};
-import {height} from './beach.js';
+import {bounds,height} from './beach.js';
 
 // Shared meshes from Blender. Recycle instance buffers as the camera crosses cells.
 export function landscape(scene,batch,put,flush){
@@ -114,10 +114,18 @@ export function landscape(scene,batch,put,flush){
       cells.delete(k);pool.push(c);
     }
     for(let i=x-radius;i<=x+radius;i++)for(let j=z-radius;j<=Math.min(0,z+radius);j++){
-      if(i<-10||i>9||j<-10)continue;
+      if(i<bounds.west/100||i>=bounds.east/100||j<bounds.north/100)continue;
       const k=i+':'+j,level=Math.min(2,Math.max(Math.abs(x-i),Math.abs(z-j)));
       let c=cells.get(k);
-      if(c&&c.level===level&&c.road===g.road&&c.revision===g.scars.length)continue;
+      if(c&&c.level===level){
+        let dirty=c.road!==g.road&&j===-2&&(i===0||i===-1);
+        for(let n=c.revision;n<g.scars.length&&!dirty;n++){
+          const scar=g.scars[n];
+          dirty=Math.abs(scar.x-(i+.5)*100)<155&&Math.abs(scar.z-(j+.5)*100)<155;
+        }
+        c.revision=g.scars.length;c.road=g.road;
+        if(!dirty)continue;
+      }
       if(!c){c=pool.pop()||{set:new Map()};cells.set(k,c);}
       Object.assign(c,{x:i,z:j,level,road:g.road,revision:g.scars.length});
       populate(c,i,j,level,g);

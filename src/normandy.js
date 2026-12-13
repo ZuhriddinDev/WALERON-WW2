@@ -6,7 +6,7 @@ import {studio} from './beachFilm.js';
 import {spacing} from './beachWorker.js';
 import {coastline} from './coast.js';
 import * as T from 'three';
-import {Beach,height,landing,clamp} from './beach.js';
+import {Beach,bounds,height,landing,clamp} from './beach.js';
 
 const $=s=>document.querySelector(s);
 const panel=$('dialog'),hud=$('#hud'),view=$('canvas');
@@ -27,7 +27,9 @@ scene.add(new T.HemisphereLight(0xfff3dd,0x8c8178,1.85));
 const sun=new T.DirectionalLight(0xffcd90,2.25);
 sun.position.set(-50,45,-38);scene.add(sun);
 const film=studio(view),space=spacing();
-const ground=new T.PlaneGeometry(2000,2000,100,400).rotateX(-Math.PI/2);
+// Only the coastal slope needs fine vertical sampling. The inland plateau is flat.
+const width=bounds.east-bounds.west;
+const ground=new T.PlaneGeometry(width,200,250,40).rotateX(-Math.PI/2);
 const pos=ground.attributes.position;
 const colors=[];
 for(let i=0;i<pos.count;i++){
@@ -38,6 +40,10 @@ for(let i=0;i<pos.count;i++){
 }
 ground.setAttribute('color',new T.Float32BufferAttribute(colors,3));
 ground.computeVertexNormals();
+const inland=new T.Mesh(new T.PlaneGeometry(width,-100-bounds.north).rotateX(-Math.PI/2),
+  new T.MeshLambertMaterial({color:0x736e47}));
+inland.position.set(0,height(-100),(bounds.north-100)/2);
+scene.add(inland);
 scene.add(new T.Mesh(ground,new T.MeshStandardMaterial({flatShading:true,vertexColors:true})));
 const cube=new T.BoxGeometry(),dummy=new T.Object3D();
 function batch(n,geo=cube){
@@ -55,7 +61,7 @@ function flush(m){
   if(m.instanceColor)m.instanceColor.needsUpdate=true;
 }
 const coast=batch(1100),boats=batch(80),men=batch(2600),smoke=batch(150,new T.IcosahedronGeometry(1,0));
-put(coast,0x416877,0,-.55,536,2000,.3,928);
+put(coast,0x416877,0,-.55,536,width,.3,928);
 for(let i=0;i<10;i++){
   const x=(i-4.5)*12,y=height(-78);
   for(const dy of [1,3.4])put(coast,0x69685e,x,y+dy,-81,9,dy===1?2:1,6);
@@ -197,7 +203,7 @@ function resume(){
   audio();film.resume();sound.resume();panel.close();paused=false;previous=performance.now();
   view.requestPointerLock?.()?.catch(()=>{});
 }
-$('#size').onchange=()=>$('#reason').textContent='2 × 2 km · 3 sektor · '+(Number($('#size').value)*2-1)+' bot';
+$('#size').onchange=()=>$('#reason').textContent='5 × 5 km · 3 sektor · '+(Number($('#size').value)*2-1)+' bot';
 $('#start').onclick=()=>{
   game=new Beach($('#side').selectedIndex,Number($('#duration').value),Number($('#size').value),
     $('#map').selectedIndex,$('#difficulty').selectedIndex,$('#weather').selectedIndex);
@@ -380,9 +386,9 @@ function frame(now){
   if(paused)return;
   const elapsed=Math.max(0,(now-previous)/1000);previous=now;
   delta=Math.min(.5,elapsed);const dt=delta*(film.slow?.4:1);
-  if(elapsed>.047&&renderer.getPixelRatio()>.62){
+  if(elapsed>.024&&renderer.getPixelRatio()>.62){
     slow+=elapsed;
-    if(slow>2){renderer.setPixelRatio(Math.max(.62,renderer.getPixelRatio()-.12));slow=0;}
+    if(slow>1.4){renderer.setPixelRatio(Math.max(.62,renderer.getPixelRatio()-.12));slow=0;}
   }else slow=0;
   if(intro>0){
     if(intro===6)play(engine,.34);
@@ -400,8 +406,8 @@ function frame(now){
     const x=+!!keys.KeyD-!!keys.KeyA,z=+!!keys.KeyS-!!keys.KeyW;
     const speed=dt*(actor.low?1.65:keys.ShiftLeft?8:5)/Math.max(1,Math.hypot(x,z));
     const oldX=p.x,oldZ=p.z;
-    p.x=clamp(p.x+speed*(x*Math.cos(yaw)+z*Math.sin(yaw)),-999,999);
-    p.z=clamp(p.z+speed*(z*Math.cos(yaw)-x*Math.sin(yaw)),-999,999);
+    p.x=clamp(p.x+speed*(x*Math.cos(yaw)+z*Math.sin(yaw)),bounds.west+1,bounds.east-1);
+    p.z=clamp(p.z+speed*(z*Math.cos(yaw)-x*Math.sin(yaw)),bounds.north+1,bounds.south-1);
     if(!game.aboard&&p.x>83&&p.x<95&&p.z>100&&p.z<132){p.x=oldX;p.z=oldZ;}
     if(game.physics){
       const adjusted=game.physics.resolveEntityMovement(p.x,height(p.z),p.z);

@@ -70,7 +70,7 @@ export async function openDesk(hud,mode=false,link=null,next=1){
   btn('← '+exit,close);
   const reopen=id=>{close();openDesk(hud,id);};
   if(!editor){
-    btn(pick('Normandiya','Normandy','Нормандия')+'  •  100 × 100',()=>{
+    btn(pick('Normandiya','Normandy','Нормандия')+'  •  50 × 50',()=>{
       close();
       location.assign('/normandy.html');
     });

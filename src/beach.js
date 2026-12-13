@@ -1,13 +1,14 @@
 import {Vehicle,SeekBehavior,Vector3} from 'yuka';
 
+export const bounds={west:-2500,east:2500,north:-4000,south:1000};
 export const height=z=>Math.max(-1,Math.min(18,(64-z)*.047+Math.max(0,Math.min(83,20-z))*.146));
 export const landing=t=>Math.max(64,116-t*4);
 export const distance=(a,b)=>(a.x-b.x)**2+(a.z-b.z)**2;
 export const clamp=(n,a,b)=>Math.max(a,Math.min(n,b));
 
 export class Beach {
-  constructor(side,seconds=600,size=100,map=0,difficulty=0,weather=0){
-    size=[30,60,100].includes(size)?size:100;
+  constructor(side,seconds=600,size=50,map=0,difficulty=0,weather=0){
+    size=[20,30,40,50].includes(size)?size:50;
     this.size=size;
     this.seed=Math.floor(Math.random()*2147483647);
     this.offset=Math.floor(Math.random()*25)-12;
@@ -27,7 +28,7 @@ export class Beach {
     this.goals=[
       {x:0,z:-74,name:'Bunker '+['A','B','C','B','A'][map]},
       {x:[-235,180,280,-170,245][map],z:-405,name:['Zavod','Ferma','Port ombori','Vokzal','Ko‘prik'][map]},
-      {x:[110,-150,95,180,-95][map],z:-835,name:'Fransuz qishlog‘i'}
+      {x:[410,-550,660,-580,620][map],z:-1450,name:'Fransuz qishlog‘i'}
     ];
     this.goal=this.goals[0];
     this.side=side;
@@ -53,7 +54,8 @@ export class Beach {
       bot.maxForce=10;
       const goal=new Vector3();
       bot.steering.add(new SeekBehavior(goal));
-      const reserve=team&&slot%10>=6?(slot%10>=8?2:1):0;
+      const split=(lane+1)%2;
+      const reserve=team&&slot%10>=6+split?(slot%10>=8+split?2:1):0;
       if(reserve)bot.position.set(this.goals[reserve].x+x*.5,0,this.goals[reserve].z+(slot%10%2)*4-2);
       return {temper:Math.random(),reserve,rest:0,fear:0,stamina:1,id,team,bot,p:bot.position,goal,x,z,hp:100,cool:slot%13*.13,post:team&&slot%10===0};
     });
@@ -189,7 +191,7 @@ export class Beach {
           if(distance(v.p,u.p)<.65)u.p.x+=sign*.42;
           u.goal.x+=u.p.x===v.p.x?(u.id<v.id?-1:1):Math.sign(u.p.x-v.p.x);
         }
-        u.goal.x=clamp(u.goal.x,-990,990);
+        u.goal.x=clamp(u.goal.x,bounds.west+1,bounds.east-1);
       }
       if(u.fear>this.time||u.rest>this.time){u.bot.velocity.set(0,0,0);continue;}
       if(!u.post&&distance(u.p,u.goal)>1){
@@ -206,7 +208,7 @@ export class Beach {
             if(!this.blocked(oldX,oldZ+dir*dt*5)){u.p.z+=dir*dt*5;break;}
           }
         }
-        u.p.z=clamp(u.p.z,-998,998);
+        u.p.z=clamp(u.p.z,bounds.north+1,bounds.south-1);
       }else u.bot.velocity.set(0,0,0);
       u.cool-=dt;
       if(u.target && u.cool<=0 && distance(u.p,u.target.p)<(u.post?155:76)**2){
