@@ -203,7 +203,7 @@ export class AssetManager {
   }
 
   async loadAsset(key) {
-    if (this.cache.has(key)) return this.cache.get(key);
+    if (this.cache.has(key)&&!this.cache.get(key).pending) return this.cache.get(key);
     if (this.inFlight.has(key)) return this.inFlight.get(key);
 
     const spec = ASSET_MANIFEST[key];
@@ -217,7 +217,6 @@ export class AssetManager {
         settled = true;
         clearTimeout(timer);
         this.cache.set(key, entry);
-        this.pendingModels?.delete(key);
         this.inFlight.delete(key);
         resolve(entry);
       };
@@ -429,8 +428,7 @@ export class AssetManager {
       await Promise.race([all,new Promise(resolve=>{timer=setTimeout(resolve,budgetMs);})]);
       if(completed<total){
         onProgress?.(100);onProgress=null;
-        this.pendingModels??=new Map();
-        for(const key of unique)if(!this.cache.has(key))this.pendingModels.set(key,this._createProceduralFallback(key,ASSET_MANIFEST[key]));
+        for(const key of unique)if(!this.cache.has(key))this.cache.set(key,{...this._createProceduralFallback(key,ASSET_MANIFEST[key]),pending:true});
       }
     }finally{clearTimeout(timer);}
   }
@@ -462,7 +460,7 @@ export class AssetManager {
 
   cloneAsset(key) {
     if(key==='field_mg42')return fieldMG();
-    const entry = this.cache.get(key)??this.pendingModels?.get(key);
+    const entry = this.cache.get(key);
     if (!entry) return null;
     // CRITICAL: Always use SkeletonUtils.clone() for rigged/skinned characters so each instance has an independent skeleton!
     const clone = entry.hasSkinnedMesh ? SkeletonUtils.clone(entry.root) : entry.root.clone(true);
