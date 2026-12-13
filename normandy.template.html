@@ -1,0 +1,25 @@
+<!doctype html><html lang="uz"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Normandiya • WALERON WW2</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#171e20;color:#fff;font:16px system-ui;overflow:hidden}
+dialog{background:linear-gradient(135deg,#222d29,#121715);border:1px solid #8a805e;border-top:4px solid #e3b865;color:#efe9da;padding:clamp(16px,4vw,42px);width:min(580px,96vw)}
+dialog::backdrop{background:linear-gradient(115deg,#181c1dee,#35352899)}
+h1{font-size:clamp(28px,6vw,48px);margin:8px 0}small,a{color:#ecc67b;letter-spacing:1px}
+button,select{background:#384641;color:white;border:1px solid #716e56;font:bold 15px system-ui;padding:13px;cursor:pointer;margin:6px 0}
+button:hover,button:focus-visible{color:#191a16;background:#e7bd72}
+p{line-height:1.6;color:#ced2ca}footer{display:flex;justify-content:space-between;margin:20px 0;font-size:13px}
+#hud,#task,#aim{position:fixed;left:50%;transform:translateX(-50%);pointer-events:none;font:bold 15px monospace;text-shadow:1px 2px 4px #000}
+#hud,#task{background:#141c1bd9;white-space:pre;padding:12px 20px;top:16px;border-bottom:2px solid #d7ac64}
+#task{top:auto;bottom:18px}#aim{top:50%;transform:translate(-50%,-50%);font-size:28px}
+</style>
+<canvas></canvas><div id="hud"></div><div id="aim">+</div><div id="task"></div>
+<dialog><small>WALERON  /  WW2 &nbsp; • &nbsp; 06.06.1944 &nbsp; • &nbsp; OFFLINE</small>
+<h1 id="title">NORMANDIYA</h1><strong id="reason">100 × 100</strong>
+<p>Ittifoqchilar sariq bayroq yonida 12 soniya son jihatdan ustun turishi kerak. Nemislar vaqt tugaguncha uni himoya qiladi. Jamoa butunlay safdan chiqsa, raqib yutadi.</p>
+<button id="resume" hidden>Davom etish</button>
+<div><select aria-label="Vaqt"><option value="300">5 daqiqa</option><option selected value="600">10 daqiqa</option><option value="900">15 daqiqa</option></select>
+<button data-team="0">Ittifoqchilar</button> <button data-team="1">Nemislar</button></div>
+<p>WASD · Yurish &nbsp; Shift · Yugurish &nbsp; Sichqoncha · Nishon va otish &nbsp; Esc · Tanaffus<br>Ko‘k belgi — safdosh. Halok bo‘lsangiz, tirik safdoshga o‘tasiz.</p>
+<footer><a href="/" id="back">← Bosh menyu</a><a href="/normandy.html" download="Normandiya.html" id="save">Offline yuklash ↓</a></footer>
+<details><summary>Ovoz manbalari</summary>Fg2 • Explosion-LS100155 (public domain). <a href="https://commons.wikimedia.org/wiki/File:WWS_Bediadiesellocomotiveidling.ogg">Work With Sounds / Technical Museum of Slovenia</a> • <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> • mono, trimmed, crossfaded, normalized.</details>
+</dialog><script>if(location.protocol==='file:'){document.querySelector('footer').hidden=true;document.querySelector('footer').style.display='none'}/*bundle*/</script></html>

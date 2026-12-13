@@ -143,6 +143,22 @@
       padding: 36px 60px; overflow: hidden;
     }
     #main-menu.hidden { display: none !important; }
+    #studio-site {
+      position:absolute; z-index:6; right:max(1vw,1.78vh); bottom:max(1.25vw,2.22vh);
+      width:max(10vw,17.78vh); height:max(9.6vw,17.07vh); border-radius:12%;
+    }
+    #studio-site:is(:hover,:focus-visible){outline:2px solid #e8bd66;background:#e8bd6617}
+    #studio-site:is(:hover,:focus-visible)::before{
+      content:'zsgames1.netlify.app ↗';position:absolute;right:0;bottom:105%;white-space:nowrap;
+      font:bold 13px sans-serif;color:#ffe0a8;background:#101611;padding:8px 12px;
+    }
+    @media(max-height:760px){
+      #main-menu .nav-stack{gap:5px}
+      #main-menu .mil-btn{padding:9px 16px}
+      #main-menu .main-logo{font-size:clamp(28px,7vh,50px)}
+      #main-menu .hero-center{margin-bottom:0}
+      #main-menu{overflow-y:auto!important;padding-block:12px!important}
+    }
     #menu-banner-bg {
       position: absolute; inset: 0; width: 100%; height: 100%;
       object-fit: cover; object-position: right bottom; z-index: -3;
@@ -575,7 +591,8 @@
 
   <!-- Clean AAA Main Menu + Cinematic WWII FX Overlays (all pointer-events: none!) -->
   <div id="main-menu" class="hidden">
-    <img id="menu-banner-bg" src="/waleron-banner.jpg" alt="WALERON: WW2" />
+    <a id="studio-site" href="https://zsgames1.netlify.app/" target="_blank" rel="noopener noreferrer" aria-label="ZS Games ↗"></a>
+    <img id="menu-banner-bg"  src="/waleron-banner.jpg" alt="WALERON: WW2" />
     <div class="menu-fx-layer" aria-hidden="true">
       <div class="fx-searchlight fx-searchlight-1"></div>
       <div class="fx-searchlight fx-searchlight-2"></div>
@@ -604,7 +621,8 @@
 
       <div class="nav-stack">
         <button class="mil-btn primary" id="btn-campaign">KAMPANIYA</button>
-        <button class="mil-btn" id="btn-sandbox">SANDBOX</button>
+        <a class="mil-btn" id="btn-normandy" href="/normandy.html" style="text-decoration:none">NORMANDIYA <small style="color:#ebc577">100 × 100</small></a>
+        <button class="mil-btn" id="btn-sandbox" >SANDBOX</button>
         <button class="mil-btn" id="btn-online">MULTIPLAYER</button>
         <button class="mil-btn" id="btn-settings">SOZLAMALAR</button>
         <button class="mil-btn" id="btn-controls">BOSHQARUV</button>
