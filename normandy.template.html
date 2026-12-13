@@ -22,26 +22,31 @@ details{margin:10px 0}summary{cursor:pointer}p{font-size:14px;margin:10px 0}foot
 #task,#hud{font-size:clamp(10px,1.5vw,15px);max-width:98%;white-space:normal}
 body.clean :is(#hud,#aim,#task,#radio){display:none}
 </style>
-<canvas></canvas><div id="radio"></div><div id="hud"></div><div id="aim">+</div><div id="task"></div>
+<audio id="score" loop></audio><canvas></canvas><div id="radio"></div><div id="hud"></div><div id="aim">+</div><div id="task"></div>
 <dialog><small>WALERON  /  WW2 &nbsp; • &nbsp; 06.06.1944 &nbsp; • &nbsp; YAKKA O‘YIN</small>
+<article id="paper" hidden style="background:#e0d5b4;color:#29261f;padding:18px;text-align:center;font:18px Georgia"><b style="font-size:2em">THE FRONT TIMES</b><hr>6 JUNE 1944<hr><strong id="headline"></strong><img id="photo" style="width:100%;filter:sepia(.7) grayscale(.55)" alt="Normandiya"><div id="stats"></div><a style="color:#503e26" id="savePhoto" download="Normandiya.jpg">Suratni saqlash ↓</a></article>
+<a id="preview" hidden target="_blank" rel="noopener">Treylerni ko‘rish ↗</a>
 <h1 id="title">NORMANDIYA</h1><strong id="reason">2 × 2 km · 3 sektor · 199 bot</strong>
 <p>Har bir sariq bayroq atrofida 12 soniya ustunlik qiling yoki vaqt tugaguncha himoyalaning. Jamoa tugasa, raqib yutadi.</p>
 <button id="resume" hidden>Davom etish</button>
 <div class="grid">
 <label>Xarita<select id="map"><option>Omaha Beach</option><option>Utah Beach</option><option>Gold Beach</option><option>Juno Beach</option><option>Sword Beach</option></select></label>
 <label>Tomon<select id="side"><option>Ittifoqchilar</option><option>Nemislar</option></select></label>
-<label>Jamoalar<select id="size"><option value="30">30 × 30</option><option value="60">60 × 60</option><option selected value="100">100 × 100</option><option value="150">150 × 150</option></select></label>
+<label>Jamoalar<select id="size"><option value="30">30 × 30</option><option value="60">60 × 60</option><option selected value="100">100 × 100</option></select></label>
 <label>Davomiyligi<select id="duration"><option value="600">10 daqiqa</option><option value="1200">20 daqiqa</option><option value="1800">30 daqiqa</option><option value="3000">50 daqiqa</option><option value="Infinity">Cheksiz</option></select></label>
 <label>AI darajasi<select id="difficulty"><option>Oddiy</option><option>Qiyin</option><option>Veteran</option></select></label>
 <label>Ob-havo<select id="weather"><option>Dinamik</option><option>Quyoshli</option><option>Yomg‘ir</option><option>Tuman</option><option>Shom</option></select></label>
 </div>
 <details id="studio"><summary>FILM STUDIO · Avtomatik treyler</summary>
-<div class="grid"><label>Yozuv<select id="length"><option value="0">O‘chiq</option><option value="30">30 soniya</option><option value="60">60 soniya</option></select></label>
+<div class="grid"><label>Yozuv<select id="length"><option value="0">O‘chiq</option><option value="30">30 soniya</option><option value="60">60 soniya</option><option value="90">90 soniya</option></select></label>
 <label>Format<select id="format"><option>16:9 · YouTube</option><option>9:16 · TikTok / Reels</option></select></label></div>
-<label><input id="montage" type="checkbox"> Hodisalar montaji · tanaffuslarni kesish</label><p>F8 · Erkin kamera (Q/E balandlik) &nbsp; H · HUD &nbsp; V · Sekin harakat. Tayyor WebM video tanaffusda ochiladi.</p><output id="export"></output></details>
+<label>Kamera<select id="angle"><option>O‘yinchi</option><option>Avtomatik rejissyor</option><option>Dron</option><option>Yelka</option><option>Samolyot</option><option>Kema</option><option>360°</option><option>Yo‘nalish</option></select></label>
+<label>Subtitr <input id="sub" maxlength="72"></label><label>Musiqa <input id="music" type="file" accept="audio/*"></label>
+<p>K · Kamera nuqtasini saqlash &nbsp; L · Yo‘nalish bo‘ylab yurish &nbsp; P · Vaqtni to‘xtatish &nbsp; B · Kamera almashtirish</p>
+<label><input id="montage"  type="checkbox"> Hodisalar montaji · tanaffuslarni kesish</label><p>F8 · Erkin kamera (Q/E balandlik) &nbsp; H · HUD &nbsp; V · Sekin harakat. Tayyor WebM video tanaffusda ochiladi.</p><output id="export"></output></details>
 <label><input type="checkbox" id="perf"> Performance Mode</label>
 <button id="start">JANGNI BOSHLASH</button>
-<p>WASD · Yurish &nbsp; Shift · Yugurish &nbsp; Sichqoncha · Nishon va otish &nbsp; Esc · Tanaffus &nbsp; F · Yordam &nbsp; C · Sho‘ng‘ish</p>
+<p>WASD · Yurish &nbsp; Shift · Yugurish &nbsp; Sichqoncha · Nishon va otish &nbsp; Esc · Tanaffus &nbsp; F · Yordam &nbsp; C · Sho‘ng‘ish · Z · Yotish · Space · Oshib o‘tish · E · Kema (sohilning sharqiy tomonida) · 1/2 · Tanlash · R · Qayta to‘ldirish · O‘ng tugma · Nishon</p>
 <footer><a href="/#campaign" id="back">← Kampaniyaga qaytish</a><label><input id="blood" type="checkbox" checked> Qon effektlari</label></footer>
 <details><summary>Ovoz manbalari</summary>Fg2 • Explosion-LS100155 (public domain). <a href="https://commons.wikimedia.org/wiki/File:WWS_Bediadiesellocomotiveidling.ogg">Work With Sounds / Technical Museum of Slovenia</a> • <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> • mono, trimmed, crossfaded, normalized.</details>
 </dialog><div id="film">NORMANDIYA <small>6 IYUN 1944 · SPACE — O‘TKAZISH</small></div>

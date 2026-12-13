@@ -45,7 +45,7 @@ test('squad totals, AI support and fleet stay local to one match',()=>{
 });
 
 test('all maps and roster sizes advance from beach to inland victory',()=>{
-  for(const size of [30,60,100,150])for(let map=0;map<5;map++){
+  for(const size of [30,60,100])for(let map=0;map<5;map++){
     const b=new Beach(0,Infinity,size,map,2,4);
     assert.equal(b.units.length,2*size);
     assert.equal(b.squads.length,size/5);
@@ -71,4 +71,13 @@ test('air events keep the original roster and announce a pilot',()=>{
   b.step(.05);
   assert.ok(b.pilot);
   assert.ok(b.units.every(v=>Number.isFinite(v.p.x+v.p.z)));
+});
+
+test('oversized games never exceed 200 soldiers',()=>{
+  for(const team of [0,1]){
+    const g=new Beach(team,600,150);
+    assert.equal(g.units.length,200);
+    assert.equal(g.player.team,team);
+    assert.deepEqual(g.left,[100,100]);
+  }
 });

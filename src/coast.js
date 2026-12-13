@@ -66,7 +66,7 @@ export function coastline(scene,boats,sun){
     boats.rotation.z=.002*Math.sin(t*1.4)*clamp((13-battle)/3,0,1);
     boats.rotation.x=.035*Math.cos(t*1.8)*clamp((13-battle)/3,0,1);
     boats.position.y=Math.sin(t*2)*.07*clamp((13-battle)/3,0,1);
-    const wet=game.weather===2?1:game.weather?0:clamp((Math.sin(t*.052-1.8)+.12)*1.7,0,1);
+    const wet=game.weather===2?1:game.weather?0:clamp((Math.sin(t*.052+game.weatherPhase)+.12)*1.7,0,1);
     scene.background.lerpColors(clear,storm,wet);
     scene.fog.color.copy(scene.background);
     scene.fog.density=.006+wet*.004;
@@ -83,11 +83,13 @@ export function coastline(scene,boats,sun){
     }
     for(const ramp of ramps)ramp.rotation.x=-1.86*clamp((battle-11)/1.9,0,1);
     game.engineDistance=Infinity;
+    game.aircraft=models[2];
+    game.ship=models[0];
     models.forEach((m,i)=>{
       if(i<2){m.position.x=(i?65:-65)+Math.sin(t*.065)*31;m.position.y=-2+Math.sin(t+i)*.3;return;}
       if(i<5){
         const sign=i===3?-1:1;
-        m.position.set(sign*((t*27+i*91)%380-190),32+4*Math.sin(t*.5+i),55-i*19+Math.sin(t*.14)*38);
+        m.position.set(sign*((t*27+i*91)%380-190),(i===4&&!game.stage?10:32)+4*Math.sin(t*.5+i),(i===4&&!game.stage?129:55-i*19)+Math.sin(t*.14)*38);
         m.position.z+=game.stage?game.goal.z:0;
         m.position.x+=game.goal.x;
         m.rotation.set(0,-sign*Math.PI/2,.14*Math.sin(t*.54+i));

@@ -7,7 +7,17 @@ export const clamp=(n,a,b)=>Math.max(a,Math.min(n,b));
 
 export class Beach {
   constructor(side,seconds=600,size=100,map=0,difficulty=0,weather=0){
+    size=[30,60,100].includes(size)?size:100;
     this.size=size;
+    this.seed=Math.floor(Math.random()*2147483647);
+    this.offset=Math.floor(Math.random()*25)-12;
+    this.weatherPhase=Math.random()*Math.PI*2;
+    this.walked=0;
+    this.savedIds=new Set();
+    this.ruins=new Set();
+    this.initialRuins=new Set();
+    this.road=Math.random()<.5?-1:1;
+    this.incident=35+Math.random()*60;
     this.map=map;
     this.weather=weather;
     this.difficulty=difficulty;
@@ -35,7 +45,7 @@ export class Beach {
     }));
     this.units=Array.from({length:size*2},(_,id)=>{
       const team=id>=size?1:0,slot=id%size,lane=Math.floor(slot/10);
-      const x=(lane-(size/10-1)/2)*12+(slot%2-.5)*1.6;
+      const x=this.offset+(lane-(size/10-1)/2)*12+(slot%2-.5)*1.6;
       const z=team?-76+slot%10*5:116+Math.floor(slot%10/2)*1.3;
       const bot=new Vehicle();
       bot.position.set(x,0,z);
@@ -45,9 +55,9 @@ export class Beach {
       bot.steering.add(new SeekBehavior(goal));
       const reserve=team&&slot%10>=6?(slot%10>=8?2:1):0;
       if(reserve)bot.position.set(this.goals[reserve].x+x*.5,0,this.goals[reserve].z+(slot%10%2)*4-2);
-      return {reserve,rest:0,fear:0,stamina:1,id,team,bot,p:bot.position,goal,x,z,hp:100,cool:slot%13*.13,post:team&&slot%10===0};
+      return {temper:Math.random(),reserve,rest:0,fear:0,stamina:1,id,team,bot,p:bot.position,goal,x,z,hp:100,cool:slot%13*.13,post:team&&slot%10===0};
     });
-    this.player=this.units[side*size+Math.floor(size/20)*10+4];
+    this.player=this.units[side*size+Math.floor(size/20)*10+(side?4:0)];
   }
   say(message){
     if(this.until>this.time)return;
@@ -71,6 +81,13 @@ export class Beach {
     if(this.winner!==undefined)return;
     this.time+=dt;
     this.tick++;
+    if(this.time>=this.incident){
+      const truck=this.support[Math.floor(Math.random()*6)];
+      truck.destroyed=true;
+      this.road*=-1;
+      this.incident=Infinity;
+      this.say('Transport to‘xtadi. Aylanma yo‘l ochildi.');
+    }
     if(this.time>23&&!this.drop){
       this.drop={x:-19,z:18};
       this.say('Ta’minot qutisi qirg‘oqqa tushmoqda.');
@@ -156,7 +173,7 @@ export class Beach {
         const mate=this.units.slice(u.id-u.id%10,u.id-u.id%10+10).find(v=>v.hp>0&&v!==u&&!v.riding&&v.reserve<=this.stage&&v.hp<36&&distance(u.p,v.p)<225);
         if(mate){
           u.goal.copy(mate.p);
-          if(distance(u.p,mate.p)<5){mate.hp+=34;this.say('Yarador safdoshga yordam berildi.');}
+          if(distance(u.p,mate.p)<5){mate.hp+=34;this.savedIds.add(mate.id);this.say('Yarador safdoshga yordam berildi.');}
         }
         const squad=this.squads[Math.floor(u.id/10)];
         if(squad.live<=4){
@@ -178,7 +195,7 @@ export class Beach {
       if(!u.post&&distance(u.p,u.goal)>1){
         u.stamina-=dt/55;
         if(u.stamina<=0){u.rest=this.time+2;u.stamina=1;}
-        u.bot.maxSpeed=(this.stage?5.3:2.9)+u.id%7*.21;
+        u.bot.maxSpeed=(this.stage?5.3:2.9)+u.temper*1.3;
         const oldX=u.p.x,oldZ=u.p.z;
         u.bot.update(dt);
         if(this.blocked&&!far&&this.blocked(u.p.x,u.p.z)){

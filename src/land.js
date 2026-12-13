@@ -1,9 +1,12 @@
+import {WasmPhysicsEngine} from './wasmEngine.js';
 import * as T from 'three';
 import lod from './coastLod.json' with {type:'json'};
 import {height} from './beach.js';
 
 // Shared meshes from Blender. Recycle instance buffers as the camera crosses cells.
 export function landscape(scene,batch,put,flush){
+  const physics=new WasmPhysicsEngine();
+  physics.init().catch(()=>{}); // Preserve the JS collision path without WASM.
   const meshes=new Map(),cells=new Map(),pool=[];
   for(const parts of lod)for(const [kind,,,,,,,,vertices] of parts){
     const key=kind==='pine'?vertices.length:kind==='roof'?'roof':'box';
@@ -32,10 +35,14 @@ export function landscape(scene,batch,put,flush){
       }
       const m=set.get(key);m.visible=true;put(m,...args);
     }
-    let seed=((x*977+z*197+g.map*8191)>>>0)+1;
+    let seed=((x*977+z*197+g.map*8191+g.seed)>>>0)+1;
     function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}
     function object(a,b,tree){
-      const y=height(b),broken=g.scars.some(s=>(s.x-a)**2+(s.z-b)**2<(tree?8:14)**2);
+      const y=height(b),broken=(!tree&&Math.abs(Math.sin(a*37+b+g.seed))>.955)||g.scars.some(s=>(s.x-a)**2+(s.z-b)**2<(tree?8:14)**2);
+      if(!tree&&broken){
+        const initial=Math.abs(Math.sin(a*37+b+g.seed))>.955;
+        (initial?g.initialRuins:g.ruins).add(a+":"+b);
+      }
       if(!tree&&!broken)cell.walls.push({a,b});
       for(const [kind,dx,dy,dz,w,h,d,c,v] of lod[level]){
         if((kind==='pine')!==tree)continue;
@@ -71,6 +78,10 @@ export function landscape(scene,batch,put,flush){
       const down=g.scars.some(s=>(s.x-a)**2+(s.z-b)**2<100);
       piece('box',0x432e22,a,down?18.4:22,b,.17,4,.17,down?1.54:0);
     }
+    if(x===(g.road<0?-1:0)&&z===-2){
+      for(let j=-2;j<=2;j++)piece('box',0x614b39,g.road*32+j*3,19,-153,2,1,2,.32*j);
+      cell.walls.push({a:g.road*32,b:-153},{a:g.road*32+4,b:-153},{a:g.road*32-4,b:-153});
+    }
     for(const goal of g.goals.slice(1)){
       if(Math.floor(goal.x/100)!==x||Math.floor(goal.z/100)!==z)continue;
       for(let j=0;j<10;j++)object(goal.x+(j%2?28:-28),goal.z+Math.floor(j/2)*21-40,false);
@@ -95,7 +106,7 @@ export function landscape(scene,batch,put,flush){
   return (g,p)=>{
     for(const cell of cells.values())for(const m of cell.set.values())if(m.wind)m.wind.value=g.time*1.7;
     const x=Math.floor(p.x/100),z=Math.floor(p.z/100);
-    const key=[x,z,g.scars.length,g.perf].join('/');
+    const key=[x,z,g.road,g.scars.length,g.perf].join('/');
     if(g===prevGame&&previous===key)return;
     const radius=g.perf?2:3;
     for(const [k,c] of cells)if(Math.abs(c.x-x)>radius||Math.abs(c.z-z)>radius||prevGame!==g){
@@ -106,12 +117,17 @@ export function landscape(scene,batch,put,flush){
       if(i<-10||i>9||j<-10)continue;
       const k=i+':'+j,level=Math.min(2,Math.max(Math.abs(x-i),Math.abs(z-j)));
       let c=cells.get(k);
-      if(c&&c.level===level&&c.revision===g.scars.length)continue;
+      if(c&&c.level===level&&c.road===g.road&&c.revision===g.scars.length)continue;
       if(!c){c=pool.pop()||{set:new Map()};cells.set(k,c);}
-      Object.assign(c,{x:i,z:j,level,revision:g.scars.length});
+      Object.assign(c,{x:i,z:j,level,road:g.road,revision:g.scars.length});
       populate(c,i,j,level,g);
     }
     const walls=[...cells.values()].flatMap(cell=>cell.walls);
+    if(physics.ready){
+      physics.clearWorld();
+      for(const {a,b} of walls)physics.addCollider(a-5,-2,b-4,a+5,35,b+4);
+      g.physics=physics;
+    }
     g.blocked=(x,z)=>walls.some(({a,b})=>Math.abs(x-a)<5.4&&Math.abs(z-b)<4.4);
     previous=key;prevGame=g;
   };
