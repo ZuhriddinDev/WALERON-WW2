@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {fetchPack} from './loadPack.js';
 
 export const types=[];
 const meshes=new Map();
@@ -13,7 +13,7 @@ export function loadCity(){
   return city??=loadPack('city',false).catch(e=>{city=null;throw e;});
 }
 function loadPack(file,base){
-  return new GLTFLoader().loadAsync('/models/life/'+file+'.glb').then(({scene})=>{
+  return fetchPack('/models/life/'+file+'.glb').then(({scene})=>{
     scene.updateMatrixWorld();
     for(const node of scene.children){
       const positions=[],colors=[],v=new T.Vector3();

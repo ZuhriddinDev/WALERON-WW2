@@ -1,11 +1,11 @@
 import * as T from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {fetchPack} from './loadPack.js';
 import {model} from './lifeModels.js';
 import {createWW2Soldier} from './soldierRig.js';
 
 let ready;
 export function loadParts(){
-  return ready??=new GLTFLoader().loadAsync('/models/life/interact.glb').then(g=>{
+  return ready??=fetchPack('/models/life/interact.glb').then(g=>{
     for(const node of g.scene.children){
       if(node.name==='glass')node.traverse(o=>{if(o.isMesh){
         o.material=o.material.clone();o.material.transparent=true;o.material.opacity=.45;

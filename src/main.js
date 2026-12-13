@@ -382,10 +382,15 @@ class WaleronWW2Game {
         ...WW2_KIT_KEYS, ...CHAPTER_MODELS[ch.id],
         'wpn_mine01','map_jerrycan', 'map_old_ammo_case', 'veh_m4_sherman', 'map_m1919_browning',
       ])];
-      await Promise.all([loadLife(),loadParts(),loadAtmosphere()]);
-      await this.assetManager.loadBatch(assets, (pct) => {
-        this.hud.updateLoadingProgress(pct);
-      });
+      let packs=0,models=0;
+      const progress=()=>{
+        if(!party?.closed)this.hud.updateLoadingProgress(1+packs*6+Math.floor(models*.81));
+      };
+      progress();
+      await Promise.all([
+        ...[loadLife(),loadParts(),loadAtmosphere()].map(task=>task.then(()=>{packs++;progress();})),
+        this.assetManager.loadBatch(assets,pct=>{models=pct;progress();})
+      ]);
 
       if(party&&party.closed){this.hud.hideLoading();return;}
       this.weapons.clearWorldFX();
@@ -452,6 +457,7 @@ class WaleronWW2Game {
       this.director=new BattleDirector(this);
     } catch (err) {
       console.error('[WALERON] Chapter launch error:', err);
+      if(party&&!party.closed)party.launchFailed=true;
       this.hud.hideLoading();
       this.returnToMainMenu();
     }

@@ -1,12 +1,12 @@
 import * as T from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {fetchPack} from './loadPack.js';
 
 const assets=new Map();
 export const catalog1940=[];
 export const paint=new T.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:.96});
 let loaded;
 export function loadAtmosphere(){
-  return loaded??=new GLTFLoader().loadAsync('/models/life/atmosphere.glb').then(({scene})=>{
+  return loaded??=fetchPack('/models/life/atmosphere.glb').then(({scene})=>{
     scene.traverse(o=>{
       if(!o.isMesh)return;
       const geo=o.geometry;

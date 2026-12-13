@@ -1,4 +1,5 @@
 import {targetHit} from './src/worldGame.js';
+import {createGzip} from 'node:zlib';
 import {createServer} from 'node:http';
 import {randomBytes} from 'node:crypto';
 import {createReadStream,stat} from 'node:fs';
@@ -19,9 +20,15 @@ const server=createServer((req,res)=>{
   }
   stat(file,(err,s)=>{
     if(err||!s.isFile()){res.writeHead(404);return res.end();}
-    res.writeHead(200,{'Content-Type':types[extname(file)]||'application/octet-stream','Content-Length':s.size,'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'});
+    const compress=path.startsWith('/models/life/')&&path.endsWith('.glb')&&/\bgzip\b/.test(req.headers['accept-encoding']||'');
+    res.writeHead(200,{'Content-Type':types[extname(file)]||'application/octet-stream',
+      ...(compress?{'Content-Encoding':'gzip'}:{'Content-Length':s.size}),
+      'Vary':'Accept-Encoding','Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'});
     if(req.method==='HEAD')return res.end();
-    createReadStream(file).on('error',()=>res.destroy()).pipe(res);
+    const input=createReadStream(file).on('error',()=>res.destroy());
+    const body=compress?input.pipe(createGzip({level:2})):input;
+    res.on('close',()=>{input.destroy();body.destroy();});
+    body.on('error',()=>res.destroy()).pipe(res);
   });
 });
 const rooms=new Map(),caps={coop:4,sandbox:4,world:4,team8:16,team16:32,arena:20,front:120};

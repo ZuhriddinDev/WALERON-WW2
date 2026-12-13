@@ -64,7 +64,7 @@ export class WasmPhysicsEngine {
 
     let bytes = null;
     try {
-      const resp = await fetch('/waleron_physics.wasm');
+      const resp = await fetch('/waleron_physics.wasm',{signal:AbortSignal.timeout(4500)});
       if (resp.ok) {
         const buf = await resp.arrayBuffer();
         const hdr = new Uint8Array(buf, 0, 4);

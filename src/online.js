@@ -138,7 +138,10 @@ class Party{
         case 'start':
           this.started=true;ready();g.link=this;this.map=m.map;this.index=m.index;this.unit=m.unit;
           if(this.mode==='coop'){
-            g.loadAndStartChapter(this.chapter).then(()=>this.attach(g.scene));
+            g.loadAndStartChapter(this.chapter).then(()=>{
+              if(this.launchFailed)fail('Bob fayllari yuklanmadi. Internet aloqasini tekshirib, qayta kiring.');
+              else this.attach(g.scene);
+            });
           }else if(m.unit!=null)openDesk(g.hud,'battle',this).then(()=>{if(!this.closed)this.panel();});
           else openDesk(g.hud,this.mode==='world'?'world':this.mode==='sandbox'?'editor':'team',this).then(()=>this.panel());
           break;
