@@ -34,10 +34,17 @@ WASD yurish, sichqoncha bilan qarash, chap tugma otish, o‘ng tugma yaqinlashti
 
 ## Film Studio
 
-Kampaniya, uyga qaytish, Toshkent epilogi va onlayn jangda F8 yozishni boshlaydi. Yana F8 bosilsa video brauzer orqali saqlanadi. Videoga 3D sahna va o‘yin audiosi yoziladi. Mikrofon, ovozli suhbat va HTML orqali chizilgan menyular kiritilmaydi. Kamera yo‘lini va subtitrlarni tahrirlash uchun Sandbox ichidagi Director Mode’dan foydalaning.
+Yakka kampaniyada F6 orqali 15, 30 yoki 60 soniyali treyler tayyorlash mumkin. 9:16 vertikal kadrni, 1945 esa tarixiy filtrni yoqadi. Qisqa o‘yin yozuvlarida lavhalar takrorlanadi. Kampaniya, Free World va onlayn jangda F8 yozishni boshlaydi. Yana F8 bosilsa video brauzer orqali saqlanadi. Videoga 3D sahna va o‘yin audiosi yoziladi. Mikrofon, ovozli suhbat va HTML orqali chizilgan menyular kiritilmaydi. Kamera yo‘lini va subtitrlarni tahrirlash uchun Sandbox ichidagi Director Mode’dan foydalaning.
 
 Bu xususiy xonalar uchun tajriba versiyasi. Xona egasi chiqsa yoki server qayta ishga tushsa, xona yopiladi. Co-op’da NPC va vazifa holatining bir qismi mijozlarda hisoblanadi. Online Shooter’da harakatlanish, botlar va hisobni server boshqaradi. Xona kodini ommaga tarqatmang.
 
+## Free World
+
+Do‘stlar bo‘limida Free World tanlang. Xona kodini do‘stlaringizga yuboring va Boshlash tugmasini bosing. Vokzal yonidagi yettita nishon uchun umumiy hisob yuritiladi. X transportga o‘tkazadi, chap tugma otadi. E poyezd va obyektlar uchun.
+
 ## Render
+
+Hozirgi statik sayt wss://waleron-ww2-online.onrender.com/room orqali ulanadi. Bepul server uyqudan uyg‘onayotganda qayta ulanish avtomatik bajariladi.
+
 
 render.yaml bitta Node Web Service uchun tayyorlangan. Statik fayllar va /room WebSocket bir domenda ishlaydi. /health server holatini bildiradi. Xonalar tezkor xotirada turadi. Hozirgi hudud Frankfurt. O‘zbekiston serveri ulanmagan.

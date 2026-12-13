@@ -299,7 +299,6 @@ export class TacticalHUD {
         <div class="setting-row">
           <span>Kamera FX</span>
           <select id="film-level" class="qual-btn"><option value="1">100%</option><option value="0.4">40%</option><option value="0">OFF</option></select>
-          <label><input type="checkbox" id="film-mono"> 1945 • B/W</label>
         </div>
         <div class="setting-row">
           <span>${t('fovLabel')}</span>
@@ -395,11 +394,10 @@ export class TacticalHUD {
     });
 
     const shBtn = document.getElementById('btn-shadows-toggle');
-    const fx=document.getElementById('film-level'),mono=document.getElementById('film-mono');
+    const fx=document.getElementById('film-level');
     if(fx){
-      fx.value=localStorage.wal_fx??'1';mono.checked=localStorage.wal_mono==='1';
+      fx.value=localStorage.wal_fx??'1';
       fx.onchange=()=>localStorage.wal_fx=fx.value;
-      mono.onchange=()=>localStorage.wal_mono=mono.checked?'1':'0';
     }
     if (shBtn) {
       shBtn.addEventListener('click', () => {
@@ -464,13 +462,29 @@ export class TacticalHUD {
   openControls() {
     const t = (k) => this.i18n.t(k);
     const rows = [...t('controlsList'),
+      ['↑ ← ↓ →','WASD o‘rniga yurish'],
+      ['Z','Yerga yotish yoki turish'],
+      ['X','Eshik, seyf, yashirin yo‘l yoki transport'],
+      ['H / J','Hikoyadagi qarorni tanlash'],
+      ['P','Pauza / davom etish • Sandbox sinovidan chiqish'],
+      ['SPACE','Kino sahnasini o‘tkazish'],
+      ['F6 / F7','Yakka o‘yin • takror va treyler / foto rejimi'],
+      ['H / ESC','Kinoda panelni yashirish / chiqish'],
+      ['F8','Film Studio • video yozish / saqlash'],
+      ['V','Multiplayer • mikrofonni yoqish / o‘chirish'],
+      ['1 – 4 / E','Online Shooter • rol / transport'],
+      ['X / LMB','Free World • transport almashtirish / otish'],
+      ['E','Free World • poyezd yoki obyekt bilan ishlash'],
+      ['ESC','Free World, Sandbox yoki onlayn xaritadan chiqish'],
+      ['LMB / H','Sandbox • model qo‘yish / sinovda qutqarish'],
+      ['SCROLL','Sandbox va foto rejimida kamerani yaqinlashtirish'],
       ['I', this.i18n.pick({UZ:'Qurolni ko‘zdan kechirish', EN:'Inspect weapon', RU:'Осмотреть оружие'})],
       ['SHIFT + ADS', this.i18n.pick({UZ:'Snayperda nafasni ushlab turish · 3 s',EN:'Steady scope · 3 s',RU:'Задержать дыхание · 3 с'})],
       ['E', this.i18n.pick({UZ:'Dushman tankiga dinamit yopishtirish · 5 s',EN:'Attach charge behind enemy tank · 5 s',RU:'Установить заряд сзади танка · 5 с'})]]
       .map(
         ([k, desc]) => `
-        <div class="setting-row">
-          <span style="font-family:Consolas,monospace; color:var(--brass-bright); font-weight:800;">${k}</span>
+        <div class="bind-card">
+          <kbd>${k}</kbd>
           <span>${desc}</span>
         </div>`
       )
@@ -479,14 +493,23 @@ export class TacticalHUD {
     this.elSubContent.innerHTML = `
       <div class="panel-header">
         <div class="panel-title-wrap">
-          <span class="panel-kicker">COMBAT FIELD MANUAL</span>
+          <span class="panel-kicker">WALERON   /   INPUT</span>
           <span class="panel-title">${t('controlsBtn')}</span>
         </div>
         <button class="close-btn" id="btn-sub-close">${t('closeBtn')}</button>
       </div>
-      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(380px, 1fr)); gap:8px;">${rows}</div>
+      <style>
+      .binding-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:8px;max-height:55vh;overflow:auto}
+      .bind-card{display:flex;align-items:center;background:#19211fea;border:1px solid #ffffff14;padding:12px;gap:14px;border-radius:8px;color:#eee;font:14px/1.45 system-ui}
+      .bind-card kbd{color:#ffd584;min-width:78px;text-align:center;border:1px solid #aa945855;border-bottom-width:3px;padding:6px;background:#302e24;border-radius:6px;font-weight:bold}
+      </style>
+      <input id="bind-search" placeholder="Tugma yoki harakatni qidiring…" style="box-sizing:border-box;width:100%;padding:12px;background:#101817;color:white;border:1px solid #aa945877;margin-bottom:12px">
+      <div class="binding-grid">${rows}</div>
     `;
     this.elSubOverlay.classList.remove('hidden');
+    document.getElementById('bind-search').oninput=e=>{
+      for(const row of this.elSubContent.querySelectorAll('.bind-card'))row.style.display=row.textContent.toLowerCase().includes(e.target.value.trim().toLowerCase())?'flex':'none';
+    };
     document.getElementById('btn-sub-close').addEventListener('click', () => this.closeSubscreen());
   }
 

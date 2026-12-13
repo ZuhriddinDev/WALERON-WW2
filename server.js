@@ -1,3 +1,4 @@
+import {targetHit} from './src/worldGame.js';
 import {createServer} from 'node:http';
 import {randomBytes} from 'node:crypto';
 import {createReadStream,stat} from 'node:fs';
@@ -99,7 +100,12 @@ wss.on('connection',s=>{
     }
     if(r.mode==='world'&&m.t==='flash'&&s.p&&Number.isFinite(m.pitch)&&now-(s.flash||0)>(s.ride?700:180)){
       s.flash=now;
-      broadcast(r,{t:'flash',p:s.p,pitch:Math.max(-1.5,Math.min(1.5,m.pitch)),ride:s.ride});
+      const pitch=Math.max(-1.5,Math.min(1.5,m.pitch));
+      const hit=targetHit(s.p,pitch,s.ride);
+      r.targets??=Array(7).fill(0);
+      const scored=hit>=0&&now>=r.targets[hit];
+      if(scored){r.targets[hit]=now+3000;r.points=(r.points||0)+1;}
+      broadcast(r,{t:'flash',p:s.p,pitch,ride:s.ride,hit:scored?hit:-1,points:r.points||0});
     }
     if(m.t==='voice'&&typeof m.data==='string'&&m.data.length<32000&&now-(s.voice||0)>180){
       s.voice=now;broadcast(r,{t:'voice',data:m.data},s);

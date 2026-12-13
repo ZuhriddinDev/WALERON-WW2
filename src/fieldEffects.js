@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {threats} from './combatDetails.js';
+
 
 export const intelNotes = [
   'Harbiy poligonlarda masofa belgilari askarlarga nishongacha bo‘lgan masofani ko‘z bilan baholashni o‘rgatgan.',
@@ -58,7 +58,7 @@ export class FieldEffects {
     this.hit = null;
     this.flare.visible = false;
     this.clock = 0;
-    this.splashUntil=0;this.threatPlayed=false;
+    this.splashUntil=0;
     this.nextFlare = 2;
     this.nextBreath = 0.8;
   }
@@ -100,21 +100,6 @@ export class FieldEffects {
       enemy.fieldHelmet = shell;
     }
     const pos = g.player.pos;
-    if(!this.threatPlayed && this.clock>22){
-      this.threatPlayed=true;
-      const msg=g.i18n.pick(threats[g.currentChapter.id] || {
-        UZ:'Sizni kuzatyapman, askar. Hali yana uchrashamiz.',
-        EN:'I am watching you, soldier. We will meet again.',
-        RU:'\u041c\u044b \u0435\u0449\u0451 \u0432\u0441\u0442\u0440\u0435\u0442\u0438\u043c\u0441\u044f.'
-      });
-      g.audio.playRadioBeep();g.hud.showRadio('GEN. SHTAYNER',msg,8);
-      if(window.speechSynthesis && g.audio.volume>0){
-        const voice=new SpeechSynthesisUtterance(msg);
-        voice.lang={UZ:'uz-UZ',EN:'en-US',RU:'ru-RU'}[g.i18n.lang];
-        voice.volume=Math.min(1,g.audio.volume*g.audio.sfxVolume);voice.pitch=0.8;
-        window.speechSynthesis.speak(voice);
-      }
-    }
     const cold = [6,11].includes(g.currentChapter.id);
     if (cold && this.clock >= this.nextFlare) {
       this.nextFlare = this.clock + 18;

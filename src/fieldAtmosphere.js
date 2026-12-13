@@ -1,12 +1,13 @@
 import * as T from 'three';
 import {geometry,prop,paint} from './atmospherePack.js';
 import {sky,stamp,refresh} from './frontSky.js';
-import {landmarks} from './frontSectors.js';
+
 import {noise} from './atlas.js';
 import {lens} from './lens.js';
-import {createWW2Soldier} from './soldierRig.js';
+
 
 const dark=new T.Color(0x42372c),ash=new T.Color(0x282723),brick=new T.Color(0x984a32),wood=new T.Color(0x946644);
+const ice=new T.Color(0xb7ddee),sand=new T.Color(0xebca83);
 const groundPalette=[dark,ash,new T.Color(0x73614a),new T.Color(0x726656)];
 export class FieldAtmosphere{
   constructor(w){
@@ -43,7 +44,10 @@ export class FieldAtmosphere{
       if(id===4&&Math.abs(z)<30)continue;
       this.build(i%4===0?'wreck_'+(i+id)%15:i%3===0?'works_'+(i+id)%20:'farm_'+(i%6*5+1+i%4),x,z);
     }
-    this.camp(landmarks[id][1],half+41);
+    this.weatherBits=w.batch(new T.BoxGeometry(),0xffffff,128);
+    this.weatherBits.count=0;
+    this.glow=w.batch(new T.BoxGeometry(),0xffb95c,32);
+    this.glow.material.emissive.setHex(0xd37726);this.glow.count=0;
     this.marks=w.batch(new T.BoxGeometry(),0xffffff,450);
     this.paper=w.batch(new T.PlaneGeometry(.45,.32),0xd7c39c,9);this.paper.material.side=T.DoubleSide;
     this.pool=w.batch(new T.BoxGeometry(),0xffffff,160);
@@ -87,46 +91,6 @@ export class FieldAtmosphere{
     const id=solid&&key!=='rail_3'?this.w.solid(x,y,z,a*2,h.max.y,b*2):null;
     this.blocks.push({o,key,id,stage,lod:1,damage:key.startsWith('ruin')||/^farm_(0|5|10|15|20|25)$/.test(key)});
     return o;
-  }
-  camp(x,z){
-    const w=this.w;
-    this.campGroup=new T.Group();this.root.add(this.campGroup);
-    for(const side of [-1,1])for(let i=0;i<4;i++){
-      this.build('camp_'+(i*5+(side>0&&i===1?1:0)),x+side*(13+i*6),z-4);
-    }
-    const put=(key,a,b,r=0)=>prop(key,this.campGroup,x+a,this.h(x+a,z+b),z+b,r);
-    put('camp_2',-7,-4);put('camp_4',5,-6);
-    this.officers=[put('person_6',4,-5),put('person_11',6,-7,3.14)];
-    put('room_12',-6,-8);put('person_3',-6,-7);put('person_8',-8,-4,1);
-    put('camp_3',11,-5);put('person_18',12,-5);
-    const line=w.batch(new T.BoxGeometry(),0x5b4f38,8);
-    for(let i=0;i<2;i++)stamp(line,i,x-12+i*5,this.h(x-12+i*5,z+3)+1.2,z+3,.12,2.4,.12);
-    for(let i=0;i<6;i++)stamp(line,i+2,x-11.6+i*.83,this.h(x-11,z+3)+1.87,z+3,.78,.94,.09,i*.1);
-    refresh(line);
-    this.medics=new T.Group();this.root.add(this.medics);
-    for(const u of [-1,1])prop('person_15',this.medics,u,0,0,-Math.PI/2);
-    prop('camp_3',this.medics,0,.37,0);
-    const patient=prop('person_2',this.medics,.8,1.23,0);patient.rotation.z=Math.PI/2;
-    this.home={x,z};
-    this.sitting=[];
-    for(const side of [-1,1]){
-      const rig=createWW2Soldier('allied','rifleman');
-      this.sitting.push(rig);this.campGroup.add(rig.root);
-      const px=x+side*1.35,pz=z+3;
-      rig.root.position.set(px,this.h(px,pz),pz);rig.root.rotation.y=-side*Math.PI/2;
-      rig.hips.position.y=.51;
-      rig.leftHipPivot.rotation.x=rig.rightHipPivot.rotation.x=-1.38;
-      rig.leftKneePivot.rotation.x=rig.rightKneePivot.rotation.x=1.4;
-      rig.leftElbowPivot.rotation.x=rig.rightElbowPivot.rotation.x=-1.02;
-      put('room_0',side*1.35,3);
-    }
-    this.fire=w.batch(new T.OctahedronGeometry(),0xff8939,12);
-    this.campGroup.add(this.fire,line,this.medics);
-    this.writer=prop('ground_4',this.sitting[0].rightHand,0,0,0);this.writer.scale.setScalar(.54);
-    put('person_2',-10,2.55,3.14);
-    this.ambulance=w.add('ambulance',x-26,z-12,Math.PI/2);
-    this.steam=w.batch(new T.DodecahedronGeometry(.12),0xbeb7a6,8);
-    this.campGroup.add(this.steam,this.ambulance);
   }
   terrain(p){
     const cx=Math.round(p.x/6)*6,cz=Math.round(p.z/6)*6;
@@ -189,6 +153,38 @@ export class FieldAtmosphere{
       this.sky.tick(t,p,w.height,Math.cos(t*.075));this.skyAt=t+.075;
     }
     this.lens.tick(t,dt);
+    if(t>=(this.detailTime||0)){
+      this.detailTime=t+(this.low?.14:.06);
+      let n=0,lit=0;
+      const rain=w.d.weather==='rain',snow=w.d.weather==='snow',night=this.id===6||this.id===13;
+      const bits=this.weatherBits;
+      for(const team of [g.soldiers.allies,g.soldiers.enemies])for(const unit of team){
+        if(!unit.dead&&unit.position.distanceToSquared(p)<625)unit.rig?.weatherPose?.(t,rain);
+      }
+      for(const b of this.blocks){
+        const q=b.o.position;
+        if(!b.damage||b.stage>1||p.distanceToSquared(q)>2400)continue;
+        const size=b.o.geometry.boundingBox.max;
+        if(snow&&n<80)for(let j=-2;j<=2;j++){
+          stamp(bits,n++,q.x+j*.15,q.y+size.y*.45+.08*Math.cos(j),q.z+size.z+.09,.036,.54-.07*Math.abs(j),.05,0,ice);
+        }
+        if(night&&lit<32)stamp(this.glow,lit++,q.x,q.y+size.y*.45,q.z+size.z+.03,.65,.79,.07);
+        if(rain||snow)for(let j=0;j<8&&n<90;j++){
+          const u=(t*(rain?1.6:.48)+j*.37)%1;
+          stamp(bits,n++,q.x+size.x*(j/4-.9),q.y+(1-u)*size.y,q.z+size.z+.09+u*.4,.04,rain?.35:.065,.045,0,ice);
+        }
+      }
+      for(let i=0;i<8;i++){
+        const u=t*1.4+i*2.5,x=p.x+(i*9.7+t*.13)%10-5,z=p.z+(i*3.7)%10-5;
+        if(!snow)stamp(bits,n++,x,this.h(x,z)+.05+Math.max(0,Math.sin(u))*.28,z,.11,.022,.06,u,wood);
+        stamp(bits,n++,p.x+Math.cos(i*2.4+t*.11)*13,p.y+1+Math.sin(u)*2,p.z+Math.sin(i*2.4+t*.11)*14,.028,.032,.03,0,sand);
+      }
+      if(!night)for(let j=0;j<5;j++)for(const sign of [-1,1]){
+        const u=(t+j*2)%24;
+        stamp(bits,n++,p.x-30+u*3+sign*.23,p.y+10+j+Math.sin(t*7+j)*.1,p.z-27+j*2,.5,.06,.15,sign*.4,dark);
+      }
+      bits.count=n;this.glow.count=lit;refresh(bits);refresh(this.glow);
+    }
     if(t>this.streamAt){
       this.streamAt=t+.27;
       let silhouettes=0;
@@ -203,27 +199,6 @@ export class FieldAtmosphere{
         if(lod!==b.lod){b.lod=lod;b.o.geometry=geometry(b.key,b.stage,lod);}
       }
       this.imp.count=silhouettes;refresh(this.imp);
-    }
-    const {x,z}=this.home;
-    this.campGroup.visible=Math.hypot(p.x-x,p.z-z)<(this.low?56:94);
-    if(this.campGroup.visible){
-    for(let i=0;i<12;i++){
-      const s=.14+.08*Math.sin(i+t*7);
-      stamp(this.fire,i,x+.24*Math.cos(i),this.h(x,z+3)+s,z+3+.21*Math.sin(i),s,2*s,s,i);
-    }
-    refresh(this.fire);
-    this.sitting[0].rightShoulderPivot.rotation.x=-.56+.06*Math.sin(t*9);
-    this.sitting[1].head.rotation.y=Math.sin(t*.6)*.42;
-    const a=x+Math.sin(t*.15)*10;
-    this.medics.position.set(a,this.h(a,z-9)+Math.abs(Math.sin(t*6))*.043,z-9);
-    this.medics.rotation.y=Math.cos(t*.15)>0?0:Math.PI;
-    this.ambulance.position.x=x+t*2.6%68-34;this.ambulance.position.y=this.h(this.ambulance.position.x,z-12);
-    this.officers.forEach((o,i)=>o.rotation.y=i*3+.32*Math.sin(t+i));
-    for(let i=0;i<8;i++){
-      const r=(i/8+t*.55)%1;
-      stamp(this.steam,i,x-7+r*.58,this.h(x-7,z-4)+1+1.55*r,z-4,1-r*r,1.4-r,1-r);
-    }
-    refresh(this.steam);
     }
     for(let i=0;i<9;i++){
       const px=p.x+(i*8.7+t*2)%36-18,pz=p.z+i*9.4%30-19;
@@ -249,8 +224,7 @@ export class FieldAtmosphere{
     if(t>this.next){this.next=t+1.75+Math.random()*2;this.sound(p,t);}
   }
   sound(p,t){
-    const a=this.g.audio,near=p.distanceTo(this.medics.position)<38;
-    const k=near?1:this.id;
+    const a=this.g.audio,k=this.id;
     const tone=(f,e,d=.45,v=.04,delay=0)=>a._tone('sine',f,e,d,v,delay,'amb');
     const hiss=(f,d=.5,v=.05)=>a._noiseBurst(d,'bandpass',f,1.3,v,.015,0,'amb');
     const n=this.beat++;

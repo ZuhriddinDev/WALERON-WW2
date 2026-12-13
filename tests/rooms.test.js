@@ -69,13 +69,18 @@ for(const [mode,capacity] of Object.entries({coop:4,sandbox:4,world:4,team8:16,t
     extra.send(JSON.stringify(join));
     assert.equal((await once(extra,'close'))[0],1008);
     host.send({t:'start'});await peer.read('start');
-    peer.send({t:'state',p:[0,0,0,0]});
-    assert.equal((await host.read('state')).id,peer.id);
+    peer.send({t:'state',p:[4,2,4,0],ride:true});
+    const state=await host.read('state');
+    assert.equal(state.id,peer.id);
     if(mode==='coop'){
       host.send({t:'world',stage:1,units:[[3,4,5,100]]});
       assert.equal((await peer.read('world')).stage,1);
       peer.send({t:'hit',index:1});assert.equal((await host.read('hit')).index,1);
     }else if(mode==='world'){
+      assert.equal(state.ride,true);
+      peer.send({t:'flash',pitch:0});
+      const shot=await host.read('flash');
+      assert.equal(shot.hit,3);assert.equal(shot.points,1);
       peer.send({t:'letter',town:3});
       assert.equal((await host.read('map')).map.towns,8);
       assert.equal((await peer.read('map')).map.towns,8);

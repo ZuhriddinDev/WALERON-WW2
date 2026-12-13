@@ -40,7 +40,7 @@ function chart(hud){
 }
 
 export async function openDesk(hud,mode=false,link=null,next=1){
-  const touring=['camp','museum','world','album'].includes(mode);
+  const touring=mode==='world';
   const editor=Boolean(mode);
   let studio,record;
   if(document.querySelector('#operations'))return;
@@ -71,12 +71,8 @@ export async function openDesk(hud,mode=false,link=null,next=1){
   const reopen=id=>{close();openDesk(hud,id);};
   if(!editor){
     btn('Free World',()=>reopen('world'));
-    btn('Lager',()=>{close();openDesk(hud,'camp',null,Math.min(13,hud.unlockedMax||1));});
-    if(localStorage.wal_home)btn('Muzey',()=>reopen('museum'));
-    if(localStorage.wal_album)btn('15 / Toshkent',()=>reopen('album'));
   }
   function dossier(i=hud.selectedChapterId){close();hud.selectedChapterId=i;hud.openWarRoom();}
-  if(!editor&&localStorage.getItem('wal_home'))btn('14 / Uyga qaytish',()=>{close();openDesk(hud,'home');});
   if(!editor)btn(pick('Boblar','Chapters','Главы'),()=>dossier());
   try{await loadLife();if(touring)await loadCity();else if(editor)await loadAtmosphere();}catch{note.textContent='GLB / offline';return;}
   if(!root.isConnected)return;
@@ -86,7 +82,7 @@ export async function openDesk(hud,mode=false,link=null,next=1){
   renderer.setPixelRatio(Math.min(1.4,devicePixelRatio));
   const view=renderer.domElement;
   root.append(view);
-  if(['home','album'].includes(mode)){record=film(view,root,hud.audio);btn('Film Studio • F8',record.toggle);}
+  if(touring){record=film(view,root,hud.audio);btn('Film Studio • F8',record.toggle);}
   resize=()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);};
   resize();addEventListener('resize',resize);
   controls=new OrbitControls(camera,view);
@@ -148,15 +144,6 @@ export async function openDesk(hud,mode=false,link=null,next=1){
       o.position.set(x,y,-3.43);scene.add(o);paint(c,tex);
       return o;
     }
-    const fallen=localStorage.getItem('waleron_memorial')||'';
-    const plaque=frameAt(-3.75,1.75,1.94,1.45,c=>{
-      c.fillStyle='#292621';c.fillRect(0,0,512,356);
-      c.lineWidth=8;c.strokeStyle='#b38b48';c.strokeRect(7,7,498,342);
-      c.fillStyle='#f8d793';c.font='bold 32px Georgia';c.textAlign='center';
-      c.fillText(pick('XOTIRA','MEMORIAL','ПАМЯТЬ'),256,58);
-      c.font='24px monospace';
-      fallen.split(' • ').slice(-6).forEach((s,i)=>c.fillText(s,256,103+i*39));
-    });
     for(let i=0;i<3;i++){
       const photo=localStorage.getItem('wal_photo_'+i);
       const frame=frameAt(.02+i*.17,1.08+i*.68,.84,.59,(c,tex)=>{
@@ -195,11 +182,9 @@ export async function openDesk(hud,mode=false,link=null,next=1){
       note.textContent='HQ   /   '+hud.i18n.pick(hud.chapters[Math.min(12,hud.unlockedMax-1)].radioIntro);
     };
     btn('Radio',news);
-    btn(pick('Xotira','Memorial','Память'),()=>note.textContent=localStorage.getItem('waleron_memorial')||'—');
     click=()=>{
-      const hit=ray.intersectObjects([radio,map,plaque])[0];if(!hit)return;
+      const hit=ray.intersectObjects([radio,map])[0];if(!hit)return;
       if(hit.object===radio)return news();
-      if(hit.object===plaque){note.textContent=fallen||'—';return;}
       const i=pts.findIndex(([x,y])=>Math.hypot(hit.uv.x*1400-x,(1-hit.uv.y)*900-y)<52);
       if(i>=0)dossier(i+1);
     };

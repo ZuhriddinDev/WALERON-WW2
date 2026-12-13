@@ -39,3 +39,14 @@ test('the radio decision and rescues lead to three distinct outcomes',t=>{
   flags.delete('wal_commander');
   assert.equal(ending(),partial);
 });
+
+import {validateMap} from '../src/mapValidation.js';
+test('sandbox maps preserve old bounds and validate resized team spawns',()=>{
+  const catalog=['Nemis','Ittifoqchi'];
+  const map={version:2,time:'Kun',weather:'Ochiq',goal:'Sayohat',items:[],heights:Array(6561).fill(0),paint:Array(6561).fill(0)};
+  assert.equal(validateMap(map,catalog),map);
+  map.items=[['Nemis',1600,0,0],['Ittifoqchi',-1600,0,0]];
+  assert.throws(()=>validateMap(map,catalog));
+  map.size=3200;assert.equal(validateMap(map,catalog).size,3200);
+  for(const n of [63,4001,Infinity,NaN,80.5])assert.throws(()=>validateMap({...map,size:n},catalog));
+});

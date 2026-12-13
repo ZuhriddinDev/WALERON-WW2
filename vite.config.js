@@ -28,11 +28,21 @@ function copyGlbFoldersPlugin() {
   };
 }
 
+const rooms={name:'local-rooms',
+  async configureServer(vite){
+    const {spawn}=await import('node:child_process');
+    const child=spawn(process.execPath,['server.js'],{env:{...process.env,PORT:'18181'},stdio:'inherit',windowsHide:true});
+    vite.httpServer?.once('close',()=>child.kill());
+    process.once('exit',()=>child.kill());
+  }
+};
+rooms.configurePreviewServer=rooms.configureServer;
 export default defineConfig({
   server: {
     host: '127.0.0.1',
     port: 5173,
     cors: true,
+    proxy:{'/room':{target:'http://127.0.0.1:18181',ws:true}},
     fs: {
       strict: false,
     },
@@ -41,5 +51,5 @@ export default defineConfig({
     chunkSizeWarningLimit: 1200,
   },
   assetsInclude: ['**/*.glb', '**/*.gltf', '**/*.wasm'],
-  plugins: [copyGlbFoldersPlugin()],
+  plugins: [rooms,copyGlbFoldersPlugin()],
 });

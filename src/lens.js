@@ -20,7 +20,7 @@ export function lens(w){
   const stain=document.createElement('div');stain.style.cssText='position:absolute;inset:0;background:radial-gradient(ellipse,transparent 42%,#99643788);opacity:0';
   layer.append(stain);document.body.append(layer);
   const dir=new T.Vector3(),light=new T.Vector3();
-  let dust=0,next=0,exposure=1,mono=false;
+  let dust=0,next=0,exposure=1;
   return {
     dust(){dust=1;},
     tick(t,dt){
@@ -28,12 +28,13 @@ export function lens(w){
       if(t<next)return;
       next=t+.065;
       const scale=g.cameraFX=Number(localStorage.wal_fx??1);
-      mono=localStorage.wal_mono==='1';
+
       layer.style.opacity=scale;
       if(scale){
         texture.style.transform='translate('+Math.floor(Math.random()*18)+'px,'+Math.floor(Math.random()*18)+'px)';
         drops.forEach((o,i)=>{
           o.hidden=w.d.weather!=='rain';
+          o.style.width=g.activeVehicle?'8px':'5px';
           if(!o.hidden)o.style.transform='translateY('+((t*(4+i%7)+i*71)%113-7)+'vh)';
         });
         stain.style.opacity=dust;
@@ -42,7 +43,7 @@ export function lens(w){
       g.camera.getWorldDirection(dir);light.copy(g.sunLight.position).sub(g.sunLight.target.position).normalize();
       const sun=Math.max(0,dir.dot(light))**16;
       exposure=T.MathUtils.damp(exposure,1+scale*(indoor?.19:sun*.16),3,.065);
-      if(!g.player.dead)canvas.style.filter=(mono?'grayscale(1) contrast(1.06) ':'')+(exposure>1.012?'brightness('+exposure.toFixed(2)+')':'');
+      if(!g.player.dead)canvas.style.filter=(exposure>1.012?'brightness('+exposure.toFixed(2)+')':'');
     },
     dispose(){layer.remove();canvas.style.filter='';}
   };

@@ -27,16 +27,18 @@ export function lobby(g){
   };
   section.onchange=()=>{
     mode.replaceChildren();
-    for(const [value,title] of section.value==='friends'?[['coop','Kampaniya • 2–4'],['sandbox','Sandbox'],['world','Shared World']]:[['arena','10 vs 10'],['front','60 vs 60 • Katta front']])mode.add(new Option(title,value));
+    for(const [value,title] of section.value==='friends'?[['coop','Kampaniya • 2–4'],['sandbox','Sandbox'],['world','Free World • 1–4']]:[['arena','10 vs 10'],['front','60 vs 60 • Katta front']])mode.add(new Option(title,value));
     mode.onchange();
   };section.onchange();
   root.showModal();
   let link;
   function connect(packet){
     if(link)return;
-    msg.textContent='Ulanmoqda…';link=new Party(g);
+    if(packet.t==='join'&&!/^[0-9A-F]{8}$/.test(packet.code)){msg.textContent='8 belgili xona kodini kiriting.';return;}
+    msg.textContent='Ulanmoqda… Bepul server ishga tushishi bir daqiqa olishi mumkin.';link=new Party(g);
     link.connect(packet,()=>{
       msg.textContent='Kod  '+link.code+'   •   '+link.members.length+'   /   '+link.mode;
+      msg.textContent+=link.isHost?(link.mode==='coop'&&link.members.length<2?' • Kodni do‘stingizga yuboring.':' • Boshlashni bosing.'):' • Xona egasi boshlashini kuting.';
       start.hidden=!link.isHost;start.disabled=link.mode==='coop'&&link.members.length<2;
     },()=>{root.remove();},reason=>{
       link=null;msg.textContent=reason;start.hidden=true;
@@ -58,16 +60,21 @@ class Party{
   }
   get status(){return this.code+'   •   '+(this.team?'B':'A')+'   '+this.score.join(' : ')+'   •   WASD / Click';}
   connect(first,update,ready,fail){
-    const socket=this.ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/room');
+    const socket=this.ws=new WebSocket(location.hostname==='waleron-ww2.onrender.com'?'wss://waleron-ww2-online.onrender.com/room':(location.protocol==='https:'?'wss://':'ws://')+location.host+'/room');
     socket.onopen=()=>this.send(first);
-    socket.onclose=()=>{
+    socket.onclose=event=>{
+      if(!this.closed&&!this.started&&event.code===1006&&(this.retries||0)<6){
+        this.retries=(this.retries||0)+1;
+        setTimeout(()=>{if(!this.closed)this.connect(first,update,ready,fail);},2500*this.retries);
+        return;
+      }
       if(this.closed)return;
       this.leave();
       if(this.started){
         document.querySelector('#operations nav button')?.click();
         if(this.mode==='coop'&&!this.g.front?.finished&&this.g.state!=='CINEMATIC')this.g.returnToMainMenu();
       }
-      fail('Xona yopildi yoki server mavjud emas.');
+      fail(event.code===1008?'Xona kodi noto‘g‘ri, xona to‘lgan yoki bob boshlangan.':'Ulanish uzildi. Server uyg‘onishi uchun biroz kutib, qayta urinib ko‘ring.');
     };
     socket.onmessage=({data})=>{
       const m=JSON.parse(data),g=this.g;
@@ -77,7 +84,7 @@ class Party{
         case 'roster':
           this.members=m.members;this.score=m.score;
           for(const [id,o] of this.avatars)if(!m.members.some(a=>a[0]===id)){
-            o.removeFromParent();this.avatars.delete(id);this.states.delete(id);
+            o.userData.car?.removeFromParent();o.removeFromParent();this.avatars.delete(id);this.states.delete(id);
           }
           update();break;
         case 'start':
@@ -87,6 +94,7 @@ class Party{
           }else if(m.unit!=null)openDesk(g.hud,'battle',this).then(()=>{if(!this.closed)this.panel();});
           else openDesk(g.hud,this.mode==='world'?'world':this.mode==='sandbox'?'editor':'team',this).then(()=>this.panel());
           break;
+        case 'flash':this.onFlash?.(m);break;
         case 'frame':this.frame=m;break;
         case 'state':this.states.set(m.id,m);break;
         case 'voice':new Audio('data:audio/webm;base64,'+m.data).play().catch(()=>{});break;
@@ -170,7 +178,7 @@ class Party{
     const now=performance.now();
     if(now>=this.next){
       this.next=now+85;
-      this.send({t:'state',p:[p.x,p.y,p.z,yaw]});
+      this.send({t:'state',p:[p.x,p.y,p.z,yaw],ride:this.ride});
       if(this.isHost&&this.mode==='coop'){
         const g=this.g;
         this.send({t:'world',stage:g.front.stage,units:g.soldiers.enemies.slice(0,180).map(a=>[a.position.x,a.position.y,a.position.z,a.dead?0:a.hp])});
@@ -182,6 +190,14 @@ class Party{
       if(!o){
         o=createWW2Soldier(this.mode==='coop'||this.team===m.team?'allied':'axis').root;
         o.position.set(x,y,z);scene.add(o);this.avatars.set(id,o);
+      }
+      if(this.mode==='world'&&this.makeRide){
+        if(m.ride&&!o.userData.car)o.userData.car=this.makeRide();
+        if(o.userData.car){
+          o.userData.car.visible=!!m.ride;
+          o.userData.car.position.set(x,y-2.55,z);o.userData.car.rotation.y=a;
+        }
+        o.visible=!m.ride;
       }
       o.position.lerp(new T.Vector3(x,this.mode==='coop'?y:y-1.64,z),.45);o.rotation.y=a+Math.PI;
     }

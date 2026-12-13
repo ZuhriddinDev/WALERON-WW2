@@ -358,6 +358,12 @@ export function createWW2Soldier(faction = 'allied', role = 'rifleman') {
     leftShoulderPivot: leftArm.shoulderPivot,
     leftElbowPivot: leftArm.elbowPivot,
     leftHand: leftArm.hand,
+    weatherPose(t,wet){
+      const mat=wet?getMat(0x624632,.62,.03):bootMat;
+      leftLeg.boot.material=rightLeg.boot.material=mat;
+      chestMesh.scale.z=1+.026*Math.sin(t*4+root.id);
+      chestMesh.rotation.z=.014*Math.sin(t*3+root.id);
+    },
     leftHipPivot: leftLeg.hipPivot,
     leftKneePivot: leftLeg.kneePivot,
     rightHipPivot: rightLeg.hipPivot,

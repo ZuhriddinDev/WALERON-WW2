@@ -195,11 +195,6 @@ class WaleronWW2Game {
       onFlamePuff: (origin, dir, owner) => this.weapons.spawnFlameStreamPuff(origin, dir, owner),
       onExplosion: (pos, rad, dmg, src) => this.triggerExplosion(pos, rad, dmg, src),
       onAllyFallen: (unit) => {
-        const list=(localStorage.getItem('waleron_memorial')||'').split(' • ').filter(Boolean);
-        const names=['Viktor','Sergey','Anvar','Ivan','Sodiq','Pavel','Rustam','Yuriy'];
-        const index=this.soldiers.allies.indexOf(unit);
-        const entry='CH.'+this.currentChapter.id+'  '+names[index%names.length]+'  №'+(index+1);
-        if(!list.includes(entry))localStorage.setItem('waleron_memorial',[...list,entry].slice(-16).join(' • '));
         if (Math.random() < 0.35 && this.state === 'PLAYING') {
           const msg =
             this.i18n.lang === 'RU'
@@ -619,7 +614,7 @@ class WaleronWW2Game {
       const explore=this.director.world.explore;
       if(!e.repeat&&explore.input(code)){this.keys[code]=false;return;}
       if(explore.ride||explore.below)return;
-      if (code === 'KeyE' || code === 'KeyF') {
+      if (code === 'KeyE') {
         if (!e.repeat) this._tryInteract(false);
         return;
       }
@@ -1028,11 +1023,11 @@ class WaleronWW2Game {
     this.hud.showModal({
       title: this.i18n.t('missionComplete'),
       desc: `CH.${String(this.currentChapter.id).padStart(2, '0')} — ${this.i18n.pick(this.currentChapter.title)}`,
-      primaryLabel: 'Lager • Front xabarlari',
+      primaryLabel: 'Keyingi bob • '+nextId,
       onPrimary: () => {
         this.hud.hideModal();
         this.returnToMainMenu();
-        openDesk(this.hud,'camp',null,nextId);
+        this.loadAndStartChapter(nextId);
       },
     });
   }
@@ -1116,19 +1111,17 @@ class WaleronWW2Game {
       localStorage.removeItem(this.front.phaseKey);
       this.state = 'ENDED';
       this.hud.updateCountdown(null);
-      localStorage.setItem('wal_home','1');
+      localStorage.setItem('wal_complete','1');
       this.studio.stop();report(this);
       localStorage.setItem('wal_survivors',String(this.soldiers.allies.filter(a=>!a.dead).length));
       this._exitPointerLock();
       this.hud.showModal({
         title: this.i18n.t('victoryFinaleTitle'),
         desc: ending(),
-        primaryLabel: '14 / Uyga qaytish',
+        primaryLabel: 'Bosh menyu',
         onPrimary: () => {
           this.hud.hideModal();
           this.returnToMainMenu();
-          openDesk(this.hud,'home');
-          paper(document.body,13);
         },
       });
     }
@@ -1339,7 +1332,7 @@ class WaleronWW2Game {
       this.camera.fov=(this.player.fallFov||74)+t*8;
       this.camera.updateProjectionMatrix();
       const fade=THREE.MathUtils.smoothstep(age,1.6,2.78);
-      this.canvas.style.filter='saturate('+(1-.84*t)+') brightness('+(1-.35*t-.6*fade)+')';
+      this.canvas.style.filter='brightness('+(1-.35*t-.6*fade)+')';
       this.hud.updateBloodVignette(0,.5+.28*Math.sin(age*7)**2);
       if(age>=.89&&age-dt<.89)this.audio.playFallImpact();
       if (this.player.respawnTimer <= 0) {
@@ -1569,8 +1562,8 @@ class WaleronWW2Game {
         this.slowFrames=this.currentFps<39?this.slowFrames+1:0;
         this.fastFrames=this.currentFps>56?this.fastFrames+1:0;
         const ratio=this.renderer.getPixelRatio();
-        if(this.slowFrames>=4 && ratio>.72){
-          this.renderer.setPixelRatio(Math.max(.72,ratio-.14));
+        if(this.slowFrames>=3 && ratio>.6){
+          this.renderer.setPixelRatio(Math.max(.6,ratio-.14));
           this.slowFrames=0;
         }else if(this.fastFrames>=18 && ratio<this.maxRenderRatio){
           this.renderer.setPixelRatio(Math.min(this.maxRenderRatio,ratio+.07));
@@ -1677,7 +1670,7 @@ class WaleronWW2Game {
               ? this.i18n.t('promptPlantBomb')
               : this.i18n.t('promptObjectiveAction');
 
-            const holdingKey = Boolean(this.keys['KeyE'] || this.keys['KeyF']);
+            const holdingKey = Boolean(this.keys['KeyE']);
             if (holdingKey) {
               if (this._interactHoldTarget !== near) {
                 this._interactHoldTarget = near;

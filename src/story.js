@@ -3,10 +3,9 @@ import * as T from 'three';
 const flag=k=>localStorage.getItem('wal_'+k)==='1';
 const mark=k=>localStorage.setItem('wal_'+k,'1');
 export function ending(){
-  if(flag('broadcast')&&flag('civilians')&&flag('sailors')&&flag('commander'))
-    return 'Omon qolganlar tongi. Viktor va portdan qaytgan oilalar sizni vokzalda kutib oldi.';
-  if(flag('broadcast'))return 'Haqiqat efirda. Shtaynerning arxivi saqlandi, ammo safda bo‘sh joylar bor.';
-  return 'So‘nggi poyezd. Bunker jim. Qutqarilganlarning ismlari xotira daftarida qoldi.';
+  const result=flag('broadcast')?'Arxiv efirga uzatildi. Endi Shtaynerning jinoyatlari haqida hamma biladi.':'Arxiv bunker bilan birga yo‘qoldi.';
+  const survivors=flag('commander')&&flag('civilians')&&flag('sailors')?' Shahardan va portdan olib chiqilgan oilalar xavfsiz joyda.':'';
+  return 'Siz bunker qulashidan oldin chiqishga ulgurdingiz. Shtaynerning qo‘mondonlik markazi yo‘q qilindi. '+result+survivors+' Otryad bazaga qaytdi. Kampaniya yakunlandi. 13 / 13';
 }
 
 export class Story{
@@ -241,7 +240,7 @@ export class Story{
     }
     if(this.id===13&&p.z< -29&&!this.choice&&!this.once){
       this.once=true;this.choice=true;
-      this.cue('Arxivni butun dunyoga uzatasizmi?','SHTAYNER');
+      this.cue('Arxivni butun dunyoga uzatasizmi?','ALOQA MARKAZI');
     }
     if(this.choice){
       prompt='[H] Arxivni efirga uzatish  /  [J] Rad etish';
