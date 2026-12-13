@@ -202,7 +202,7 @@ export class Story{
     if(this.id===9&&p.z<128&&!this.once){
       this.once=true;this.cue('Uchish yo‘lagi ochildi!');
       for(let i=0;i<3;i++){
-        const obj=this.d.model('air_spitfire');
+        const obj=this.d.model('air_spit_new');
         if(i===0)this.d.cutaway('Aerodrom',()=>obj.position,4);
         this.d.tasks.push({obj,duration:14,step:r=>{
           const f=Math.max(0,r*1.28-i*.13);
@@ -224,7 +224,7 @@ export class Story{
         if(d<4&&h){
           this.rescued=true;prompt='';this.pilot.removeFromParent();
           this.cue('Uchuvchi xavfsiz joyda. Evakuatsiya boshlandi.','RADIO');
-          const obj=this.d.model('air_spitfire');
+          const obj=this.d.model('air_spit_new');
           this.d.tasks.push({obj,duration:14,step:r=>{
             obj.position.set(-26,1.8+35*Math.max(0,1-r*3)**2+180*Math.max(0,r-.6)**2,54+220*(.5-r)**3);
           }});

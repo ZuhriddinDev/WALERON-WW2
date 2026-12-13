@@ -1,3 +1,4 @@
+import { runningGear } from './runningGear.js';
 // src/vehicles.js
 // Full AI + Player Drivable WWII Tanks & Armored Vehicles (Tactical Patrol + Main Cannon + Coaxial MG),
 // Shared AI + Player Mountable MGs & Field Artillery, Offshore Warships,
@@ -61,7 +62,7 @@ export class VehicleAndAirManager {
   }
 
   clear() {
-    for (const v of this.vehicles) this.scene.remove(v.mesh);
+    for (const v of this.vehicles) {v.gear?.batch.dispose();this.scene.remove(v.mesh);}
     for (const a of this.aircraft) this.scene.remove(a.mesh,a.shade);
     this.prints.count=this.printIndex=0;
     for (const s of this.ships) this.scene.remove(s.mesh);
@@ -160,6 +161,7 @@ export class VehicleAndAirManager {
       1.0
     );
 
+    if(veh.drivable && (!isJeep || !wheels.length))veh.gear=runningGear(veh);
     groundShadow(mesh,cloned.dimensions.x*0.95,cloned.dimensions.z*0.83);
     if(veh.mountable&&!veh.drivable){
       this.registerEmplacement({assetKey,mesh,x,y,z,mountType:veh.mountable,colliderIndex:veh.colliderIndex});
@@ -290,6 +292,7 @@ export class VehicleAndAirManager {
     // Spin wheel/sprocket sub-meshes synced to travel speed
     veh.trackSpeed = absSpd + (veh.isJeep ? 0 : Math.abs(veh.turnVel) * halfWidth);
     if (veh.trackSpeed > 0.05) {
+      veh.gear?.update(dt);
       for (const wheel of veh.wheels) {
         const side = wheel.getWorldPosition(this._tmpCross).sub(position);
         const sideSign = Math.sign(side.x * cosY - side.z * sinY);
@@ -678,6 +681,7 @@ export class VehicleAndAirManager {
     for (let i = 0; i < this.vehicles.length; i++) {
       const v = this.vehicles[i];
       // Hide remote heavy GLBs beyond the battlefield haze without suspending simulation.
+      if(v.gear)v.gear.batch.visible=v.playerOccupied||v.mesh.position.distanceToSquared(playerPos)<65**2;
       v.mesh.visible = v.playerOccupied || v.mesh.position.distanceToSquared(playerPos) < 330 ** 2;
       if (v.destroyed) {
         if (!v.mesh.visible) continue;

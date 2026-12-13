@@ -293,6 +293,11 @@ export class AssetManager {
       } else {
         child.material = stylizeLowPolyMaterial(child.material, this.maxTextureDim, isWeapon, child.name, idx);
       }
+      if(spec.path.startsWith('models/fleet/') && child.geometry.attributes.color){
+        child.material.vertexColors=true;
+        child.material.color.set(0xffffff);
+        child.material.flatShading=true;
+      }
       child.castShadow = castShadows;
       child.receiveShadow = !isWeapon;
       // Never frustum-cull SkinnedMesh because procedural bone poses move vertices outside bind-pose bounds
@@ -311,7 +316,7 @@ export class AssetManager {
         rawScene.rotation.y = Math.PI / 2;
       }
       // Imported campaign vehicles face +Z after aligning their long axis.
-      if(spec.drivable)holder.rotation.y=Math.PI;
+      if(spec.drivable && !spec.reverseAxis)holder.rotation.y=Math.PI;
       aligned = holder;
     }
 

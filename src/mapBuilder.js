@@ -1346,7 +1346,7 @@ export class WW2MapBuilder {
         this.placeProp('map_equip_b', (rand() - 0.5) * 14, z - 10, rand() * 0.5);
       }
       this.placeProp('map_opel_blitz', 12, -62, 0.5);
-      this.vehicles.spawnVehicle({ assetKey: 'veh_t34_85', x: -10, z: 105, rotY: Math.PI, faction: 'allied', combatActive: true, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
+      this.vehicles.spawnVehicle({ assetKey: 'veh_t34_41', x: -10, z: 105, rotY: Math.PI, faction: 'allied', combatActive: true, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
       this.vehicles.spawnVehicle({ assetKey: 'veh_panzer2', x: 6, z: -78, rotY: 0, faction: 'axis', combatActive: true, hp: 280, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
 
       this.addBattlefieldFire(8, 22);
@@ -1395,7 +1395,7 @@ export class WW2MapBuilder {
       // South & North Bridgeheads
       this.placeProp('map_schilderhaus', -9, 34, 0);
       this.placeProp('map_schilderhaus', 9, -34, Math.PI);
-      this.placeProp('map_flak37', -14, -44, 0);
+      this.placeProp('map_flak_new', -14, -44, 0);
       this.placeProp('map_6pounder_at', 14, -46, 0);
       this.placeProp('map_field_bunker', 0, -122, 0);
       this.placeProp('map_small_bombed_farm', -28, 72, 0.4);
@@ -1406,8 +1406,8 @@ export class WW2MapBuilder {
         this.placeProp('map_equip_b', (rand() - 0.5) * 7, z, 0);
       }
 
-      this.vehicles.spawnVehicle({ assetKey: 'veh_m4_sherman', x: -12, z: 98, rotY: Math.PI, faction: 'allied', combatActive: true, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
-      this.vehicles.spawnVehicle({ assetKey: 'veh_panzer2', x: 0, z: -64, rotY: 0.2, faction: 'axis', combatActive: true, hp: 260, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
+      this.vehicles.spawnVehicle({ assetKey: 'veh_cromwell', x: -12, z: 98, rotY: Math.PI, faction: 'allied', combatActive: true, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
+      this.vehicles.spawnVehicle({ assetKey: 'veh_sd', x: 0, z: -64, rotY: 0.2, faction: 'axis', combatActive: true, hp: 260, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
       this.vehicles.spawnVehicle({ assetKey: 'veh_flak37', x: 18, z: -88, rotY: 0, faction: 'axis', combatActive: true, hp: 220, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
 
       this.vehicles.spawnAirChoreography(ch.airEvent || 'none', ['air_curtiss_p40', 'air_p40_warhawk'], ch.mapSize);
@@ -1424,14 +1424,14 @@ export class WW2MapBuilder {
 
       // Allied Tank Line (T-34/85, KV-1 F-34, KV-1 ZiS-5, KV-1E, 37mm M3)
       this.vehicles.spawnVehicle({ assetKey: 'veh_t34_85', x: -24, z: 105, rotY: Math.PI, faction: 'allied', combatActive: true, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
-      this.vehicles.spawnVehicle({ assetKey: 'veh_kv1_f34', x: 24, z: 102, rotY: Math.PI, faction: 'allied', combatActive: true, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
+      this.vehicles.spawnVehicle({ assetKey: 'veh_m10', x: 24, z: 102, rotY: Math.PI, faction: 'allied', combatActive: true, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
       this.vehicles.spawnVehicle({ assetKey: 'veh_kv1_zis5', x: -44, z: 85, rotY: Math.PI * 0.9, faction: 'allied', combatActive: true, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
       this.vehicles.spawnVehicle({ assetKey: 'veh_kv1e', x: 44, z: 82, rotY: -Math.PI * 0.9, faction: 'allied', combatActive: true, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
       this.vehicles.spawnVehicle({ assetKey: 'veh_37mm_m3', x: -10, z: 120, rotY: Math.PI, faction: 'allied', getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
 
       // Enemy Shtayner Armor Spearhead (Must be destroyed!)
-      this.vehicles.spawnVehicle({ assetKey: 'veh_panzer4', x: -18, z: -25, rotY: 0.15, faction: 'axis', combatActive: true, hp: 360, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
-      this.vehicles.spawnVehicle({ assetKey: 'veh_panzer4', x: 20, z: -68, rotY: -0.2, faction: 'axis', combatActive: true, hp: 360, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
+      this.vehicles.spawnVehicle({ assetKey: 'veh_jagd', x: -18, z: -25, rotY: 0.15, faction: 'axis', combatActive: true, hp: 360, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
+      this.vehicles.spawnVehicle({ assetKey: 'veh_wirbel', x: 20, z: -68, rotY: -0.2, faction: 'axis', combatActive: true, hp: 360, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
       this.vehicles.spawnVehicle({ assetKey: 'veh_panzer2', x: 14, z: 18, rotY: -0.1, faction: 'axis', combatActive: true, hp: 240, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
       this.vehicles.spawnVehicle({ assetKey: 'veh_panzer2', x: -14, z: -85, rotY: 0.25, faction: 'axis', combatActive: true, hp: 220, getTerrainHeight: (x, z) => this.getTerrainHeight(x, z) });
 
@@ -1607,7 +1607,7 @@ export class WW2MapBuilder {
         radius: 5.0,
       });
 
-      this.vehicles.spawnAirChoreography(ch.airEvent || 'none', ['air_spitfire', 'air_p40_warhawk', 'air_curtiss_p40', 'air_he111'], ch.mapSize);
+      this.vehicles.spawnAirChoreography(ch.airEvent || 'none', ['air_spit_new', 'air_p40_warhawk', 'air_curtiss_p40', 'air_he111'], ch.mapSize);
     }
 
     // ==================== CHAPTER 10: INDUSTRIAL NAVAL DOCKYARD ====================

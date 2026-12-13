@@ -42,6 +42,18 @@ export class WW2AudioEngine {
       this.sfxGain = this.ctx.createGain();
       this.sfxGain.gain.value = this.sfxVolume;
       this.sfxGain.connect(this.master);
+      this.steps=new Map();
+      this.stepIndex=0;
+      for(const surface of ['dirt','hard','water','snow','wood','metal']){
+        for(const n of [1,2]){
+          const key=surface+'_footstep.'+n;
+          fetch('/foley/default_'+key+'.ogg').then(r=>{
+            if(!r.ok)throw Error(r.status);
+            return r.arrayBuffer();
+          }).then(data=>this.ctx.decodeAudioData(data))
+            .then(buffer=>this.steps.set(key,buffer)).catch(()=>{}); // synthesized fallback
+        }
+      }
       this.roomReverb = this.ctx.createConvolver();
       const rate = this.ctx.sampleRate;
       const impulse = this.ctx.createBuffer(2, Math.floor(rate * 1.25), rate);
@@ -437,6 +449,17 @@ export class WW2AudioEngine {
   }
 
   playFootstep(surface = 'dirt', sprinting = false) {
+    const type=surface==='concrete'?'hard':surface==='mud'?'water':surface;
+    const buffer=this.steps?.get(type+'_footstep.'+(1+(this.stepIndex++%2)));
+    if(buffer){
+      const source=this.ctx.createBufferSource(),gain=this.ctx.createGain();
+      source.buffer=buffer;
+      source.playbackRate.value=(sprinting?1.09:.97)+Math.random()*.06;
+      gain.gain.value=sprinting?.42:.29;
+      source.connect(gain).connect(this.sfxGain);
+      source.start();
+      return;
+    }
     const freq=({snow:1900,concrete:1350,mud:480,wood:920}[surface]||760)*(.88+Math.random()*.24);
     if(surface==='mud')this._noiseBurst(.16,'lowpass',440,1,.09,.03);
     if(surface==='wood')this._tone('triangle',182,84,.12,.05);

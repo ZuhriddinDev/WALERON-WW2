@@ -540,7 +540,7 @@ export class SoldiersAIManager {
       const lateral=hitDir ? hitDir.x*Math.cos(yaw)-hitDir.z*Math.sin(yaw) : 0;
       const forward=hitDir ? hitDir.x*Math.sin(yaw)+hitDir.z*Math.cos(yaw) : 0;
       if(Math.abs(lateral)>.2)unit.deathSide=-Math.sign(lateral);
-      unit.deathStyle=isBlast?4:isHeadshot?3:Math.abs(lateral)>.66?2:forward>.1?1:0;
+      unit.deathStyle=isBlast?4:isHeadshot?3:Math.abs(lateral)>.66?2:forward>.1?1:unit.rig?.variant%2?5:0;
       unit.fallRate=(isBlast?1.88:2.13)+Math.random()*.42;
       unit.impactTime=0;
       if (hitDir) {
@@ -695,7 +695,7 @@ export class SoldiersAIManager {
     u.advanceZ=z+dz;
   }
 
-  _updateCrew(u,height) {
+  _updateCrew(u,height,dt) {
     const v=u.vehicle;
     if(v){
       if(!v.destroyed && !v.playerOccupied && !u.dead){
@@ -718,6 +718,34 @@ export class SoldiersAIManager {
     for(const ride of this.vehicles.vehicles){
       if(!ride.drivable || ride.faction!==u.faction || ride.playerOccupied || ride.driver || ride.destroyed)continue;
       if(u.position.distanceToSquared(ride.mesh.position)>9**2)continue;
+      if(u.rig && dt>0){
+        const pos=ride.mesh.position;
+        const dx=pos.x-u.position.x,dz=pos.z-u.position.z;
+        const yaw=Math.atan2(dx,dz);
+        u.group.rotation.y=yaw;
+        if(Math.hypot(dx,dz)>ride.dimensions.x*.5+1.2){
+          u.boardTime=0;
+          const step=dt*3.5;
+          const next=this.wasm.resolveEntityMovement(u.position.x+step*Math.sin(yaw),u.position.y+.1,u.position.z+step*Math.cos(yaw),.42,1.75);
+          if(Math.hypot(next.x-u.position.x,next.z-u.position.z)<step*.1)return false;
+          u.position.set(next.x,height(next.x,next.z),next.z);
+          this._animateSoldierRig(u,dt,true);
+          return true;
+        }
+        u.boardTime=(u.boardTime||0)+dt;
+        const t=u.boardTime/.65;
+        if(t<1){
+          this._animateSoldierRig(u,dt,false);
+          const style=u.rig.variant%4;
+          const lift=Math.sin(t*Math.PI);
+          u.rig.hips.position.y+=lift*.38;
+          u.rig.leftHipPivot.rotation.x=-lift*(1.15+.1*style);
+          u.rig.leftKneePivot.rotation.x=lift*1.4;
+          u.rig.rightShoulderPivot.rotation.x=-2.45*lift;
+          return true;
+        }
+      }
+      u.boardTime=0;
       this._board(u,ride);
       return true;
     }
@@ -800,7 +828,7 @@ export class SoldiersAIManager {
           if(u.remoteDt<.16)continue;
         }
         if(u.remoteDt){dt=Math.min(.2,u.remoteDt);u.remoteDt=0;}
-        if (!u.wounded&&!u.waiting&&!u.patient&&!u.carrier && this._updateCrew(u,getTerrainHeight))continue;
+        if (!u.wounded&&!u.waiting&&!u.patient&&!u.carrier && this._updateCrew(u,getTerrainHeight,dt))continue;
         if (u.spawnGrace > 0) u.spawnGrace = Math.max(0, u.spawnGrace - dt);
         u.timeSinceDamaged = (u.timeSinceDamaged ?? 99) + dt;
         // Allied field-bandage recovery + Officer/Medic Aura (+14 HP/s when within 14m of an alive Allied Officer!)

@@ -17,12 +17,13 @@ function copyGlbFoldersPlugin() {
     name: 'copy-glb-folders',
     closeBundle() {
       const rootDir = process.cwd();
+      const fleetSources = new Set(JSON.parse(fs.readFileSync('src/fleetSources.json','utf8')));
       const outDir = path.resolve(rootDir, 'dist');
       for (const folder of GLB_DIRS) {
         const src = path.resolve(rootDir, folder);
         const dest = path.resolve(outDir, folder);
         if (fs.existsSync(src)) {
-          fs.cpSync(src, dest, { recursive: true, force: true, filter: file => !fs.existsSync(path.join(rootDir, "public/models/front", path.basename(file))) });
+          fs.cpSync(src, dest, { recursive: true, force: true, filter: file => !fleetSources.has(path.relative(rootDir,file).split(path.sep).join("/")) && !fs.existsSync(path.join(rootDir, "public/models/front", path.basename(file))) });
         }
       }
     },

@@ -494,6 +494,17 @@ export function animateWW2Soldier(rig, u, dt, isMoving) {
       rig.leftKneePivot.rotation.set(1.45 * drop - 0.65 * t, 0, 0);
       rig.rightHipPivot.rotation.set(-0.68 * drop + 0.45 * t, 0, -0.22 * t);
       rig.rightKneePivot.rotation.set(1.30 * drop - 0.55 * t, 0, 0);
+    } else if (style === 5) {
+      rig.hips.position.y=.9-.68*t;
+      rig.root.rotation.set(.34*t,0,side*1.48*t);
+      rig.torso.rotation.set(.5*t,-side*.18*t,0);
+      rig.head.rotation.set(.18*t,side*.3*t,0);
+      rig.leftHipPivot.rotation.x=-1.1*t;
+      rig.rightHipPivot.rotation.x=-.6*t;
+      rig.leftKneePivot.rotation.x=1.35*t;
+      rig.rightKneePivot.rotation.x=.95*t;
+      rig.leftShoulderPivot.rotation.x=-.55*t;
+      rig.rightShoulderPivot.rotation.x=-.4*t;
     } else if (style === 4) {
       // Style 4: Explosion Blast Ragdoll Throw (flung arms & legs!)
       rig.hips.position.y = THREE.MathUtils.lerp(0.90, 0.18, t);
@@ -529,9 +540,12 @@ export function animateWW2Soldier(rig, u, dt, isMoving) {
 
   u.crouchLerp = THREE.MathUtils.lerp(u.crouchLerp || 0, u.crouching ? 1 : 0, Math.min(1, dt * 9));
   u.strideLerp = THREE.MathUtils.lerp(u.strideLerp || 0, isMoving ? 1 : 0, Math.min(1, dt * 11));
-  u.walkPhase += dt * (isMoving ? 10.2 : 2.1);
+  const style=rig.variant||0;
+  const running=isMoving && !u.crouching && !u.waiting && !u.patient && (u.fatigue||0)<.65 && !!u.cachedTargetPos;
+  const pace=running?12:8;
+  u.walkPhase += dt * (isMoving ? pace+(style%5)*.27 : 1.55+(style%8)*.11);
 
-  const swing = Math.sin(u.walkPhase) * 0.72 * u.strideLerp;
+  const swing = Math.sin(u.walkPhase) * (running?.82:.54) * u.strideLerp;
   const crouchThigh = -0.78 * u.crouchLerp;
   const crouchKnee = 1.32 * u.crouchLerp;
 
@@ -549,7 +563,7 @@ export function animateWW2Soldier(rig, u, dt, isMoving) {
   // Torso lean on sprint/crouch + stride twist + hit flinch + firing recoil jolt
   const flinch = u.flinchTimer > 0 ? -0.26 : 0;
   const recoil = u.recoilKick || 0;
-  const sprintLean = 0.14 * u.strideLerp + 0.22 * u.crouchLerp;
+  const sprintLean = (running?.22:.09) * u.strideLerp + 0.22 * u.crouchLerp;
   const aimPitch = THREE.MathUtils.clamp(u.aimPitch || 0, -0.35, 0.35);
   rig.torso.rotation.set(
     sprintLean + flinch - recoil * 1.2 + breath,
@@ -558,6 +572,14 @@ export function animateWW2Soldier(rig, u, dt, isMoving) {
   );
   rig.head.rotation.set(-sprintLean * 0.45 + aimPitch * 0.5, 0, 0);
 
+  const idle=(1-u.strideLerp)*(u.cachedTargetPos?0:1);
+  rig.head.rotation.y=idle*Math.sin(.54*u.walkPhase+style)*(.12+.035*(style%8));
+  rig.torso.rotation.z=.045*swing+idle*.035*Math.sin(.65*u.walkPhase);
+  rig.head.rotation.x+=(u.fatigue||0)*(.1+.04*(style%4));
+  if(u.patient){
+    rig.torso.rotation.x+=.26;
+    rig.torso.rotation.z+=.1+.03*(style%3);
+  }
   // 2-Handed Aiming Arms + Firing Recoil Kick + Subtle Walk Sway
   const bp = rig.basePose;
   const armSway = Math.sin(u.walkPhase * 2) * 0.035 * u.strideLerp + breath;

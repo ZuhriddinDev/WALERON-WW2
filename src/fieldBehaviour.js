@@ -16,10 +16,34 @@ export function fieldBehaviour(ai,u,units,index,dt,player,height){
   }
   if(u.waiting){pose(false,true);return true;}
   if(u.rest>0&&u.timeSinceDamaged>3&&u.cachedDist>40&&!u.wounded){
-    u.rest-=dt;pose(false,index%2===0);r.head.rotation.y=Math.sin(u.rest*2)*.68;return true;
+    u.rest-=dt;
+    pose(false,true);
+    const style=index%4,phase=u.rest*(1.8+style*.15);
+    r.hips.position.y=.42+style*.025;
+    r.leftHipPivot.rotation.x=-1.32;
+    r.rightHipPivot.rotation.x=-1.22-style*.06;
+    r.leftKneePivot.rotation.x=1.42;
+    r.rightKneePivot.rotation.x=1.2;
+    r.head.rotation.y=Math.sin(phase)*.48;
+    const friend=units.find(a=>a!==u&&!a.dead&&!a.vehicle&&p.distanceToSquared(a.position)<16);
+    if(friend){
+      const gesture=index%6;
+      r.head.rotation.x=.12*Math.sin(phase*2);
+      r.leftElbowPivot.rotation.x=-1-.35*Math.sin(phase+gesture);
+      r.leftShoulderPivot.rotation.z=.22+.08*gesture;
+    }
+    return true;
   }
   if(u.carrier){
-    if(!u.carrier.dead&&u.carrier.patient===u){pose(false,true);return true;}
+    if(!u.carrier.dead&&u.carrier.patient===u){
+      pose(false,true);
+      u.group.rotation.y=u.carrier.group.rotation.y;
+      r.torso.rotation.z=1.33;
+      r.hips.position.y=.91;
+      r.leftShoulderPivot.rotation.x=.3;
+      r.rightShoulderPivot.rotation.x=.4;
+      return true;
+    }
     u.carrier=null;
   }
   if(u.patient){
@@ -49,7 +73,17 @@ export function fieldBehaviour(ai,u,units,index,dt,player,height){
     }
   }
   if(u.wounded){
-    pose(false,true);r.torso.rotation.x=.65;r.head.rotation.x=.5;
+    pose(false,true);
+    const side=index%3-1;
+    r.hips.position.y=.18;
+    r.leftHipPivot.rotation.x=r.rightHipPivot.rotation.x=-1.42;
+    r.leftKneePivot.rotation.x=.26;
+    r.rightKneePivot.rotation.x=.38;
+    r.torso.rotation.x=-1.25;
+    r.torso.rotation.z=side*.28;
+    r.head.rotation.x=.46+.08*Math.sin(u.walkPhase);
+    r.leftShoulderPivot.rotation.x=-.1;
+    r.rightShoulderPivot.rotation.x=-.24;
     return true;
   }
   if(u.faction!=='axis'||u.isBoss||u.mannedEmplacement)return false;

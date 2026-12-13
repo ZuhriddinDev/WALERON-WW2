@@ -160,5 +160,17 @@ for(const {file,solid,chapter} of JSON.parse(chapterModels)){
       /tower|arch|clock|plant|chapel/.test(file)?'stone':'metal'};
   (CHAPTER_MODELS[chapter]??=[]).push(key);
 }
+const fleet = [
+  ['air_spit_new',11.2], ['map_flak_new',5.2],
+  ['veh_cromwell',6.8,'allied',true], ['veh_wirbel',5.8,'axis'],
+  ['veh_jagd',7,'axis',true], ['veh_m10',6.8,'allied',true],
+  ['veh_sd',6,'axis'], ['veh_t34_41',6.6,'allied',true],
+  ['veh_t34_85',7.4,'allied',true]
+];
+fleet.forEach(([key,targetSpan,faction,reverseAxis=false],i)=>{
+  const base=ASSET_MANIFEST[['air_spitfire','map_flak37'][i] || 'veh_t34_85'];
+  ASSET_MANIFEST[key]={...base,path:'models/fleet/'+i+'.glb',targetSpan,faction:faction??base.faction,reverseAxis};
+});
+
 export const ALL_ASSET_KEYS = Object.keys(ASSET_MANIFEST);
 export const TOTAL_GLB_COUNT = ALL_ASSET_KEYS.length;

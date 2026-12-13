@@ -1529,7 +1529,8 @@ class WaleronWW2Game {
       if (this.player.stepAccum >= 1.0) {
         this.player.stepAccum = 0;
         const surf = this.director.world.d.weather==='rain'?'mud':this.currentChapter.weather === 'snow' ? 'snow' : this.currentChapter.id === 13 && this.player.pos.z < -26 ? 'concrete' : 'dirt';
-        this.audio.playFootstep(surf, sprinting);
+        const deck=this.currentChapter.id===7?'metal':this.currentChapter.id===4 && Math.abs(this.player.pos.z)<8?'wood':surf;
+        this.audio.playFootstep(deck, sprinting);
       }
     }
 
@@ -1606,11 +1607,11 @@ class WaleronWW2Game {
       this.fpsAccum = 0;
       this.hud.updateTelemetry(this.currentFps);
       if(this.state==='PLAYING' && !document.hidden && !this.director?.shot){
-        this.slowFrames=this.currentFps<39?this.slowFrames+1:0;
-        this.fastFrames=this.currentFps>56?this.fastFrames+1:0;
+        this.slowFrames=this.currentFps<54?this.slowFrames+1:0;
+        this.fastFrames=this.currentFps>=59?this.fastFrames+1:0;
         const ratio=this.renderer.getPixelRatio();
         if(this.slowFrames>=3 && ratio>.6){
-          this.renderer.setPixelRatio(Math.max(.6,ratio-.14));
+          this.renderer.setPixelRatio(Math.max(.6,ratio-(this.currentFps<39?.15:.065)));
           this.slowFrames=0;
         }else if(this.fastFrames>=18 && ratio<this.maxRenderRatio){
           this.renderer.setPixelRatio(Math.min(this.maxRenderRatio,ratio+.07));
