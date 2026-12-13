@@ -75,10 +75,10 @@ export function lobby(g){
       msg.textContent='';
       msg.textContent+=link.isHost?(link.mode==='coop'&&link.members.length<2?' • Kodni do‘stingizga yuboring.':' • Boshlashni bosing.'):' • Xona egasi boshlashini kuting.';
       start.hidden=!link.isHost;start.disabled=link.mode==='coop'&&link.members.length<2;
-    },()=>{root.remove();},reason=>{
+    },()=>{root.close();root.remove();},reason=>{
       link=null;busy(false);el('setup').hidden=false;el('waiting').hidden=true;
       ping.textContent='● Ulanish tugadi';msg.textContent=reason;start.hidden=true;
-      if(!root.isConnected&&g.state==='MENU'){document.body.append(root);root.showModal();}
+      if(!root.isConnected&&g.state==='MENU'){root.removeAttribute('open');document.body.append(root);root.showModal();}
     });
   }
   quick.onclick=()=>connect({t:'quick',mode:mode.value,index:+arena.value,team:+side.value,timed:limit.selectedIndex===1});
@@ -108,6 +108,12 @@ class Party{
     socket.onopen=()=>this.send(first);
     socket.onclose=event=>{
       clearTimeout(timer);
+      if(!this.closed&&this.started&&this.token&&[1006,1012,1013].includes(event.code)&&(this.attempt||0)<5){
+        this.attempt=(this.attempt||0)+1;
+        if(this.label)this.label.textContent='Qayta ulanmoqda… '+this.attempt+'/5';
+        setTimeout(()=>{if(!this.closed)this.connect({t:'resume',token:this.token,code:this.code},update,ready,fail);},this.attempt*1300);
+        return;
+      }
       if(!this.closed&&!this.id&&[1006,1012,1013].includes(event.code)&&(this.retries||0)<4){
         this.retries=(this.retries||0)+1;
         setTimeout(()=>{if(!this.closed)this.connect(first,update,ready,fail);},2500*this.retries);
@@ -126,7 +132,12 @@ class Party{
     socket.onmessage=({data})=>{
       const m=JSON.parse(data),g=this.g;
       switch(m.t){
+        case 'resumed':
+          clearTimeout(timer);this.attempt=0;
+          if(this.label)this.label.textContent=this.code+' • Qayta ulandi ';
+          break;
         case 'joined':
+          this.token=m.token;
           clearTimeout(timer);
           this.id=m.id;this.code=m.code;this.mode=m.mode;this.team=m.team;this.chapter=m.chapter;this.isHost=m.host===m.id;break;
         case 'roster':
@@ -276,7 +287,7 @@ class Party{
   leave(){
     clearInterval(this.heartbeat);clearTimeout(this.timerJoin);this.closed=true;this.stopMic();clearTimeout(this.debounce);
     if(this.key)window.removeEventListener('keydown',this.key);
-    this.box?.remove();this.ws?.close();for(const a of this.avatars.values())a.removeFromParent();
+    this.box?.remove();this.ws?.close(1000,'Leave');for(const a of this.avatars.values())a.removeFromParent();
     if(this.g.link===this)this.g.link=null;
   }
 }

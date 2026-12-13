@@ -110,3 +110,17 @@ test('quick play joins the same live map and survives the creator leaving',async
   assert.equal(late.code,peer.code);
   assert.equal((await late.read('frame')).units.filter(u=>u[5]).length,2);
 });
+
+test('co-op recovers the host seat after a dropped connection',async t=>{
+  const host=await connect(t,{t:'create',mode:'coop'});
+  const peer=await connect(t,{t:'join',code:host.code});
+  host.send({t:'start'});await peer.read('start');
+  host.socket.terminate();
+  const socket=new WebSocket(url);t.after(()=>socket.terminate());
+  await once(socket,'open');
+  const message=once(socket,'message');
+  socket.send(JSON.stringify({t:'resume',token:host.token,code:host.code}));
+  assert.equal(JSON.parse((await message)[0]).t,'resumed');
+  socket.send(JSON.stringify({t:'world',units:[],stage:2}));
+  assert.equal((await peer.read('world')).stage,2);
+});

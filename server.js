@@ -41,7 +41,7 @@ const roster=r=>broadcast(r,{t:'roster',members:[...r.users].map(s=>[s.id,s.team
 const coords=a=>Array.isArray(a)&&a.length===4&&a.every(n=>Number.isFinite(n)&&Math.abs(n)<5000);
 wss.on('connection',s=>{
   if(wss.clients.size>256)return s.close(1013);
-  s.id=randomBytes(6).toString('hex');s.live=true;s.on('pong',()=>s.live=true);
+  s.id=randomBytes(6).toString('hex');s.missed=0;s.on('pong',()=>s.missed=0);
   s.on('error',()=>s.terminate());
   let r,last=0,start=Date.now(),count=0;
   s.on('message',raw=>{
@@ -51,6 +51,16 @@ wss.on('connection',s=>{
     let m;try{m=JSON.parse(raw);}catch{return s.close(1007);}
     if(!m||typeof m!=='object')return;
     if(!r){
+      if(m.t==='resume'){
+        const room=rooms.get(m.code);
+        const prev=room?.mode==='coop'&&room.running&&typeof m.token==='string'&&[...room.users].find(u=>u.token===m.token);
+        if(!prev)return s.close(1008,'Room missing');
+        r=room;clearTimeout(prev.expire);
+        r.users.delete(prev);r.users.add(s);
+        s.id=prev.id;s.team=prev.team;s.token=prev.token;
+        prev.terminate();
+        send(s,{t:'resumed'});roster(r);return;
+      }
       const quick=m.t==='quick'&&['arena','front'].includes(m.mode);
       const index=m.mode==='front'?4:Number.isInteger(m.index)&&m.index>=0&&m.index<4?m.index:0;
       if(quick)r=[...rooms.values()].find(room=>room.public&&room.index===index&&room.timed===(m.timed===true)&&!room.match.result&&room.users.size<caps[room.mode]);
@@ -80,7 +90,8 @@ wss.on('connection',s=>{
         if(r.match)r.match.join(s,now);
       }
       r.users.add(s);
-      send(s,{t:'joined',id:s.id,host:r.host,code:r.code,team:s.team,mode:r.mode,chapter:r.chapter});
+      if(r.mode==='coop')s.token=randomBytes(24).toString('hex');
+      send(s,{t:'joined',token:s.token,id:s.id,host:r.host,code:r.code,team:s.team,mode:r.mode,chapter:r.chapter});
       roster(r);
       if(r.running)send(s,{t:'start',map:r.map,index:r.index,unit:s.unit?.i});
       return;
@@ -127,7 +138,7 @@ wss.on('connection',s=>{
         broadcast(r,{t:'world',units:m.units,stage:m.stage,exit:m.exit,done:!!m.done},s);
       }
       if(s.id!==r.host&&m.t==='hit'&&Number.isInteger(m.index)&&now-(s.hit||0)>90){
-        s.hit=now;send([...r.users][0],{t:'hit',index:m.index});
+        s.hit=now;const host=[...r.users].find(u=>u.id===r.host);if(host)send(host,{t:'hit',index:m.index});
       }
     }
     if(r.mode.startsWith('team')&&m.t==='tag'&&s.p&&now-(s.tag||0)>400&&now>(s.wait||0)){
@@ -139,15 +150,22 @@ wss.on('connection',s=>{
       if(r.score[s.team]>=25){r.running=false;broadcast(r,{t:'win',team:s.team});r.score=[0,0];}
     }
   });
-  s.on('close',()=>{
-    if(!r)return;r.users.delete(s);
+  s.on('close',code=>{
+    if(!r||!r.users.has(s))return;
+    if(r.running&&r.mode==='coop'&&code===1006){
+      s.expire=setTimeout(drop,90000);s.expire.unref();return;
+    }
+    drop();
+  });
+  function drop(){
+    if(!r.users.delete(s))return;
     if(s.unit){s.unit.owner=null;s.unit.next=0;}
     if(r.public&&r.users.size&&s.id===r.host)r.host=r.users.values().next().value.id;
     if(s.id===r.host){rooms.delete(r.code);for(const u of r.users)u.close(1000,'Host left');}
     else roster(r);
-  });
+  }
 });
-setInterval(()=>{for(const s of wss.clients){if(!s.live)s.terminate();else{s.live=false;s.ping();}}},30000).unref();
+setInterval(()=>{for(const s of wss.clients){if(++s.missed>3)s.terminate();else s.ping();}},30000).unref();
 setInterval(()=>{
   const now=Date.now();
   for(const r of rooms.values()){
