@@ -3,6 +3,7 @@ import {AssetManager} from './assetManager.js';
 import {height,clamp} from './beach.js';
 
 export function body(scene,camera){
+  const baseFov=clamp(Number(localStorage.getItem('waleron_fov'))||74,55,100);
   const assets=new AssetManager(),models=[];
   const slots=['wpn_springfield','wpn_bren','wpn_kar98k','wpn_mp40'];
   const names=['Springfield','Bren','Kar98k','MP40'];
@@ -41,6 +42,7 @@ export function body(scene,camera){
   let phase=0,wet=false,wipe=0,reload=0,kick=0,breath=0,ads=0,climb=0;
   const capacity=[8,24];
   return {
+    heldModel(team){return models[team*2]?assets.cloneAsset(slots[team*2]):null;},
     reset(){this.index=0;this.ammo=capacity.slice();this.low=false;this.aim=false;reload=kick=ads=climb=wipe=phase=breath=0;wet=false;},
     key(code){
       if(code==='KeyZ')this.low=!this.low;
@@ -64,7 +66,7 @@ export function body(scene,camera){
       if(reload>0&&(reload-=dt)<=0){reload=0;this.ammo[this.index]=capacity[this.index];}
       climb=Math.max(0,climb-dt);wipe=Math.max(0,wipe-dt);kick=Math.max(0,kick-dt);
       ads+=((this.aim&&!reload&&!hidden?1:0)-ads)*Math.min(1,dt*13);
-      const fov=70-ads*18;
+      const fov=baseFov-ads*18;
       if(Math.abs(camera.fov-fov)>.02){camera.fov=fov;camera.updateProjectionMatrix();}
       group.visible=!hidden&&!this.low&&!inSea;hands.visible=!hidden&&!inSea;
       const h=camera.position.y-1.65;

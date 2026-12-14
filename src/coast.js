@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {runningGear} from './runningGear.js';
 import {AssetManager} from './assetManager.js';
 import {height,clamp} from './beach.js';
 
@@ -11,10 +12,14 @@ export function coastline(scene,boats,sun){
     while(queue.length){
       const key=queue.shift(),i=ids.indexOf(key);
       await assets.loadAsset(key);
-      const obj=assets.cloneAsset(key)?.object;
+      const clone=assets.cloneAsset(key),obj=clone?.object;
       if(!obj)continue;
       scene.add(obj);
       models[i]=obj;
+      if(i>=5&&i<11){
+        const drive={mesh:obj,dimensions:clone.dimensions,speed:0,turnVel:0};
+        obj.drive=drive;obj.gear=runningGear(drive);
+      }
       if(i<2){
         obj.rotation.y=Math.PI/2;
         obj.position.set(i?65:-65,-2,161+i*27);
@@ -83,6 +88,7 @@ export function coastline(scene,boats,sun){
     }
     for(const ramp of ramps)ramp.rotation.x=-1.86*clamp((battle-11)/1.9,0,1);
     game.engineDistance=Infinity;
+    game.flyers??=[];
     game.aircraft=models[2];
     game.ship=models[0];
     models.forEach((m,i)=>{
@@ -90,7 +96,7 @@ export function coastline(scene,boats,sun){
       if(i<5){
         const sign=i===3?-1:1;
         m.position.set(sign*((t*27+i*91)%380-190),(i===4&&!game.stage?10:32)+4*Math.sin(t*.5+i),(i===4&&!game.stage?129:55-i*19)+Math.sin(t*.14)*38);
-        m.position.z+=game.stage?game.goal.z:0;
+        m.position.z+=game.stage>3?game.goal.z:0;
         m.position.x+=game.goal.x;
         m.rotation.set(0,-sign*Math.PI/2,.14*Math.sin(t*.54+i));
         if(i===3&&battle>=40){
@@ -99,16 +105,44 @@ export function coastline(scene,boats,sun){
           m.rotation.z=.24*f;
           game.plane=m.position;
         }
-        const shadow=shadows[i-2];
+        const id=i-2;
+        const flyer=game.flyers[id]??={team:i===3?1:0,hp:3,pos:m.position};
+        const loss=game.airLosses[id];
+        if(i===3&&battle>=49&&!loss)flyer.grounded=true;
+        m.visible=true;
+        if(loss){
+          const age=battle-loss.start;
+          m.position.set(loss.x+sign*age*12,loss.y-4.9*age*age,loss.z);
+          m.rotation.z=age*3;
+          if(m.position.y<height(loss.z)){
+            if(!loss.landed){
+              loss.landed=true;game.blast={x:m.position.x,z:loss.z,start:battle};
+            }
+            m.visible=false;
+          }
+        }
+        const shadow=shadows[i-2];shadow.visible=m.visible;
         shadow.position.set(m.position.x+6,Math.max(-.1,height(m.position.z))+.19,m.position.z);
         game.engineDistance=Math.min(game.engineDistance,camera.position.distanceTo(m.position));
         return;
       }
       const a=game.support[i-5],p=a.p;
+      if(m.gear){
+        const dx=p.x-m.position.x,dz=p.z-m.position.z;
+        const dt=battle-(m.lastTime??battle);
+        const distance=Math.hypot(dx,dz);
+        a.speed=dt>0&&!a.destroyed?Math.min(9,distance/dt):0;
+        m.drive.speed=a.speed;
+        m.gear.batch.visible=camera.position.distanceToSquared(m.position)<75**2;
+        if(dt>0&&a.speed>.01){
+          m.gear.update(dt);m.rotation.y=Math.atan2(-dx,-dz);
+        }
+        m.lastTime=battle;
+      }
       m.rotation.z=a.destroyed?.46:0;
       m.position.set(p.x,height(p.z),p.z);
-      m.rotation.y=a.team?Math.PI:0;
-      m.rotation.x=a.post?0:(a.team?.15:-.15);
+      if(!m.gear)m.rotation.y=a.team?Math.PI:0;
+      m.rotation.x=a.post?0:Math.atan2(height(p.z-1)-height(p.z+1),2)*Math.cos(m.rotation.y);
     });
   };
 }

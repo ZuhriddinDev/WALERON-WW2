@@ -76,6 +76,12 @@ export class Beach {
     }
     u.thrown=damage>=22&&damage!==52;
     this.squads[Math.floor(u.id/10)].live--;
+    if(this.operation){
+      this.left[u.team]--;
+      u.rejoin=this.time+(u===this.player?3:24+u.id%12);
+      if(u===this.player)this.say('Safga qaytish · 3 s');
+      return;
+    }
     if(!--this.left[u.team])this.winner=1-u.team;
     else if(u===this.player)this.player=this.units.find(v=>v.team===u.team&&v.hp>0);
   }
@@ -96,10 +102,10 @@ export class Beach {
       this.paras=this.units.filter(u=>u.team===0&&u.hp&&u!==this.player&&!u.riding).slice(-3);
       this.paras.forEach((u,i)=>{u.p.set(-26+i*3,0,21);u.chute=32+i;});
     }
-    if(this.time>49&&!this.pilot){
+    if(this.time>49&&!this.pilot&&!this.airLosses?.[1]){
       this.pilot={x:28,z:-36};this.say('Uchuvchi yordam kutmoqda. F bilan qutqaring.');
     }
-    if(!this.stage&&this.time>=this.nextBlast){
+    if(this.stage<=(this.operation?3:0)&&this.time>=this.nextBlast){
       this.nextBlast=this.time+6+Math.random()*6;
       const gun=this.units.find(u=>u.post&&u.hp);
       const front=this.units.filter(u=>!u.team&&u.hp&&u.p.z>-42);
@@ -112,7 +118,7 @@ export class Beach {
     }
     for(const a of this.support){
       if(a.destroyed)continue;
-      if(this.stage && !a.post){
+      if(this.stage>(this.operation?3:0) && !a.post){
         a.p.x+=clamp(this.goal.x+(a.team?18:-18)+a.p.z%7-a.p.x,-dt*6,dt*6);
         a.p.z+=clamp(this.goal.z+22-a.p.z,-dt*6,dt*6);
       }else if(!a.post&&this.time>14)a.p.z=a.team?-65+Math.min(30,(this.time-14)*.6):58-Math.min(104,(this.time-14)*1.15);
@@ -144,7 +150,8 @@ export class Beach {
         continue;
       }
       const far=distance(u.p,this.player.p)>170**2;
-      const period=far?16:6;
+      const range=distance(u.p,this.player.p);
+      const period=range>250000?40:range>62500?24:range>10000?16:range>1600?8:4;
       if((this.tick+u.id)%period===0 || (u.target && !u.target.hp)){
         let best=Infinity;
         u.target=null;
@@ -158,7 +165,7 @@ export class Beach {
         if(!squad.focus?.hp||u.id%10===0)squad.focus=u.target;
         if(u.id%3===0&&squad.focus?.hp&&distance(u.p,squad.focus.p)<best+240)u.target=squad.focus;
         const push=clamp((this.time-25)/105,0,1);
-        if(this.stage){
+        if(this.stage>(this.operation?3:0)){
           u.post=false;
           u.goal.set(this.goal.x+(u.id%7-3)*2,0,this.goal.z+(u.id%9-4)*2);
           if(u.id%5===0&&distance(u.p,this.goal)>140**2&&!u.exitAt){
@@ -217,6 +224,11 @@ export class Beach {
         if(Math.random()<(u.team===this.side?1:1+this.difficulty*.18)*(u.post?.08:u.team?.205:.18))this.hit(u.target,13);
         if(this.winner!==undefined)return;
       }
+    }
+    if(this.operation){
+      if(this.time>=this.seconds)this.winner=1-this.side;
+      else this.progress(dt,balance);
+      return;
     }
     this.capture=clamp(this.capture+dt*(balance>0?1:-.5),0,12);
     if(this.capture>=12){

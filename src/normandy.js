@@ -6,15 +6,21 @@ import {studio} from './beachFilm.js';
 import {spacing} from './beachWorker.js';
 import {coastline} from './coast.js';
 import * as T from 'three';
-import {Beach,bounds,height,landing,clamp} from './beach.js';
+import {Operation,saveKey,beaches,coastX} from './operation.js';
+import {maps} from './paperMap.js';
+import {WW2AudioEngine} from './audio.js';
+import {createWW2Soldier,animateWW2Soldier,mountWeaponOnSoldierRig} from './soldierRig.js';
+import {bounds,height,landing,clamp} from './beach.js';
 
 const $=s=>document.querySelector(s);
-const panel=$('dialog'),hud=$('#hud'),view=$('canvas');
+const panel=$('#lobby'),hud=$('#hud'),view=$('canvas');
+const mapView=maps(),chart=$('#chart'),campaignAudio=new WW2AudioEngine();
 const renderer=new T.WebGLRenderer({canvas:view,antialias:false});
-const camera=new T.PerspectiveCamera(70,1,.06,440);
+const camera=new T.PerspectiveCamera(70,1,.06,520);
 camera.rotation.order='YXZ';
 function resize(){
-  renderer.setPixelRatio(Math.min(devicePixelRatio,1,1500/innerWidth));
+  const q=$('#quality').selectedIndex;
+  renderer.setPixelRatio(Math.min(devicePixelRatio,[.55,.72,.95,1,1.15,1.35][q],[850,1100,1440,1680,1920,2400][q]/innerWidth));
   renderer.setSize(innerWidth,innerHeight);
   camera.aspect=innerWidth/innerHeight;
   camera.updateProjectionMatrix();
@@ -26,6 +32,27 @@ scene.fog=new T.FogExp2(0xd9c4a6,.007);
 scene.add(new T.HemisphereLight(0xfff3dd,0x8c8178,1.85));
 const sun=new T.DirectionalLight(0xffcd90,2.25);
 sun.position.set(-50,45,-38);scene.add(sun);
+const signposts=[];
+function sign(text,x,z){
+  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=100;
+  const c=canvas.getContext('2d');
+  c.fillStyle='#eddfb9';c.fillRect(0,0,512,100);
+  c.strokeStyle='#602e22';c.lineWidth=8;c.strokeRect(7,7,498,86);
+  c.fillStyle='#352d20';c.textAlign='center';c.font='bold 42px Georgia';c.fillText(text,256,64,478);
+  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
+  const m=new T.Mesh(new T.BoxGeometry(5,1,.08),new T.MeshBasicMaterial({map}));
+  m.position.set(x,height(z)+2.18,z);scene.add(m);signposts.push(m);
+  const post=new T.Mesh(new T.BoxGeometry(.14,2.2,.14),new T.MeshLambertMaterial({color:0x503825}));
+  post.position.set(x,height(z)+1,z-.1);scene.add(post);signposts.push(post);
+}
+function villages(g){
+  for(const m of signposts){scene.remove(m);m.geometry.dispose();m.material.map?.dispose();m.material.dispose();}
+  signposts.length=0;
+  beaches.forEach((name,i)=>sign(name.toUpperCase()+' · PLAGE',coastX(i,g.map)+8,32));
+  sign('SAINT-AUBIN',-254,-605);sign('GARE · SNCF',151,-1416);sign('CENTRE VILLE',424,-2601);
+  sign('FERME',-744,-617);sign('PONT',-92,-975);sign('USINE',750,-1326);
+}
+const people=[];
 const film=studio(view),space=spacing();
 // Only the coastal slope needs fine vertical sampling. The inland plateau is flat.
 const width=bounds.east-bounds.west;
@@ -147,7 +174,7 @@ let lastBlast,keys={},sound,impact,engine,noise;
 const marks=[];
 function audio(){
   if(sound)return;
-  sound=new AudioContext();
+  campaignAudio.ensureInit();sound=campaignAudio.ctx;
   for(const [name,encoded] of Object.entries(window.samples)){
     const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
     sound.decodeAudioData(bytes.buffer).then(b=>{if(name==='boom')impact=b;else engine=b;});
@@ -176,12 +203,27 @@ function shot(){
     const depth=v.dot(dir);
     if(depth>0&&depth<best&&v.lengthSq()-depth*depth<(.92+depth*.006)**2){best=depth;target=u;}
   }
-  play(noise,.32);
+  campaignAudio.playGunshot('rifle',0);
+  if(!target&&game.flyers){
+    for(const [i,plane] of game.flyers.entries()){
+      if(!plane||plane.grounded||game.airLosses[i]||plane.team===game.side)continue;
+      v.copy(plane.pos).sub(camera.position);
+      const depth=v.dot(dir);
+      if(depth>0&&v.lengthSq()-depth*depth<25){
+        plane.hp--;
+        if(plane.hp<=0)game.airLosses[i]={start:game.time,x:plane.pos.x,y:plane.pos.y,z:plane.pos.z};
+        break;
+      }
+    }
+  }
   if(target){game.hit(target,52);$('#aim').style.color='#ff6847';}
   else $('#aim').style.color='white';
 }
 function pause(end=false){
   if(end){
+    if(game.winner===game.side){
+      try{localStorage.removeItem(saveKey);restore.hidden=true;}catch{}
+    }
     const image=view.toDataURL('image/jpeg',.88);
     $('#paper').hidden=false;
     $('#photo').src=$('#savePhoto').href=image;
@@ -196,19 +238,47 @@ function pause(end=false){
   if(document.pointerLockElement)document.exitPointerLock();
   $('#resume').hidden=end;
   $('#title').textContent=end?(game.winner===game.side?'G‘ALABA':'MAG‘LUBIYAT'):'TANAFFUS';
-  $('#reason').textContent=end?(game.capture>=12?'Uchala sektor egallandi':game.time>=game.seconds?'Vaqt tugadi':'Bir jamoa safdan chiqdi'):'';
+  $('#reason').textContent=end?(game.capture>=12?'Shahar markazi saqlandi':game.time>=game.seconds?'Vaqt tugadi':'Bir jamoa safdan chiqdi'):'';
   if(!panel.open)panel.showModal();
 }
 function resume(){
-  audio();film.resume();sound.resume();panel.close();paused=false;previous=performance.now();
+  audio();campaignAudio.ensureInit();film.resume();sound.resume();panel.close();paused=false;previous=performance.now();
   view.requestPointerLock?.()?.catch(()=>{});
 }
-$('#size').onchange=()=>$('#reason').textContent='5 × 5 km · 3 sektor · '+(Number($('#size').value)*2-1)+' bot';
-$('#start').onclick=()=>{
-  game=new Beach($('#side').selectedIndex,Number($('#duration').value),Number($('#size').value),
+$('#size').onchange=()=>$('#reason').textContent='5 × 5 km · 7 bosqich · Siz va '+(Number($('#size').value)*2-1)+' bot';
+const sensitivity=.0025*(Number(localStorage.getItem('waleron_sens'))||1);
+const preferred=localStorage.getItem('waleron_quality');
+if(preferred)$('#quality').selectedIndex=({LOW:1,MEDIUM:2,HIGH:3,ULTRA:4})[preferred]??2;
+const restore=$('#continue');
+function readSave(){
+  try{return Operation.restore(localStorage.getItem(saveKey));}catch{return null;}
+}
+function updateSave(){
+  const saved=readSave();
+  restore.hidden=!saved;
+  if(saved)restore.textContent='Davom etish · '+(saved.stage+1)+'/7 · '+saved.goal.name;
+}
+updateSave();
+restore.onclick=()=>{const saved=readSave();if(saved)start(saved);};
+$('#start').onclick=()=>start(null);
+function start(saved){
+  game=saved||new Operation($('#side').selectedIndex,Number($('#duration').value),Number($('#size').value),
     $('#map').selectedIndex,$('#difficulty').selectedIndex,$('#weather').selectedIndex);
-  audio();actor.reset();$('#paper').hidden=true;
-  game.perf=$('#perf').checked;
+  villages(game);audio();actor.reset();$('#paper').hidden=true;
+  if(saved){
+    $('#quality').selectedIndex=game.quality;
+    $('#side').selectedIndex=game.side;$('#size').value=game.size;
+    $('#map').selectedIndex=game.map;$('#duration').value=String(game.seconds);
+    $('#weather').selectedIndex=game.weather;$('#difficulty').selectedIndex=game.difficulty;
+  }
+  game.quality=$('#quality').selectedIndex;
+  game.perf=game.quality<=1;
+  document.body.classList.add('active');
+  game.checkpoint=()=>{
+    try{localStorage.setItem(saveKey,game.snapshot());updateSave();}
+    catch{game.radio='Brauzer saqlashga ruxsat bermadi';game.until=game.time+5;}
+  };
+  if(!saved)game.checkpoint();
   resize();
   flash.intensity=0;
   if(game.perf)renderer.setPixelRatio(Math.min(.75,renderer.getPixelRatio()));
@@ -217,20 +287,35 @@ $('#start').onclick=()=>{
   film.begin(Number($('#length').value),$('#format').selectedIndex===1,sound);
   yaw=game.side?Math.PI:0;pitch=game.side?-.13:.08;
   acc=next=burst=marks.length=0;
-  intro=6;document.body.classList.add('intro');
+  intro=game.stage===0?6:0;document.body.classList.toggle('intro',!!intro);
   $('#aim').style.color='white';
   resume();
 };
 $('#resume').onclick=resume;
 panel.oncancel=e=>e.preventDefault();
-onkeydown=e=>{if(!paused&&!e.repeat){film.key(e.code,camera);if(!intro)actor.key(e.code);}if(e.code==="Space"&&!paused)intro=0;keys[e.code]=true;if(e.code==='Escape'&&!paused)pause();};
+function closeChart(){
+  chart.close();resume();
+}
+$('#return').onclick=closeChart;
+chart.oncancel=e=>{e.preventDefault();closeChart();};
+onkeydown=e=>{
+  if(e.code==='KeyM'&&!e.repeat){
+    if(chart.open)closeChart();
+    else if(!paused){
+      paused=true;keys={};fire=false;actor.aim=false;film.pause(false);sound.suspend();
+      document.exitPointerLock?.();mapView(game,true);chart.showModal();
+    }
+    return;
+  }
+  if(paused)return;
+  if(!paused&&!e.repeat){film.key(e.code,camera);if(!intro)actor.key(e.code);}if(e.code==="Space"&&!paused)intro=0;keys[e.code]=true;if(e.code==='Escape'&&!paused)pause();};
 onkeyup=e=>keys[e.code]=false;
 onblur=()=>{if(!paused)pause();};
 document.onpointerlockchange=()=>{if(!document.pointerLockElement&&!paused)pause();};
 view.oncontextmenu=e=>e.preventDefault();
 view.onmousedown=e=>{if(!paused&&e.button===0)fire=true;if(!paused&&e.button===2)actor.aim=true;};
 onmouseup=e=>{if(e.button===0)fire=false;if(e.button===2)actor.aim=false;};
-onmousemove=e=>{if(!paused&&!intro){yaw-=e.movementX*.0025;pitch=clamp(pitch-e.movementY*.0025,-1.3,1.3);}};
+onmousemove=e=>{if(!paused&&!intro){yaw-=e.movementX*sensitivity;pitch=clamp(pitch-e.movementY*sensitivity,-1.3,1.3);}};
 function draw(t){
   const p=game.player.p,sea=landing(t);
   boats.position.z=sea;
@@ -243,10 +328,15 @@ function draw(t){
     camera.position.set(-36+f*49,24+Math.sin(f*Math.PI)*9,221-105*f);
     camera.lookAt(0,4,111-141*f);
   }
-  actor.draw(game,film.frozen?0:delta,keys,yaw,intro>0||film.external,game.aboard,()=>play(noise,.045));
+  actor.draw(game,film.frozen?0:delta,keys,yaw,intro>0||film.external||!game.player.hp,game.aboard,()=>play(noise,.045));
+  if(!game.player.hp){
+    camera.position.y+=Math.min(7,(game.time-game.player.fell)*3);
+    camera.rotation.x=-.95;
+  }
   if(!intro)film.move(camera,keys,delta,game);
+  mapView(game);
   terrain(game,camera.position);
-  flag.position.set(game.goal.x,height(game.goal.z),game.goal.z);
+  flag.position.set(game.taskPoint.x,height(game.taskPoint.z),game.taskPoint.z);
   environment(game,camera,t+6-intro,t);
   const underwater=!game.aboard&&p.z>85&&keys.KeyC&&!film.external;
   if(!game.aboard&&t>=13&&Math.hypot(p.x-89,p.z-84)<180&&!game.radio)game.say("Transport kemasi · sharqiy qirg‘oq · E");
@@ -254,6 +344,34 @@ function draw(t){
   $('#radio').textContent=game.until>t?'◉  '+game.radio:'';
   effects.count=canopy.count=0;
   const fx=(...a)=>put(effects,...a);
+  const goal=game.goal;
+  if(game.stage===2||game.stage===4){
+    const wounded=game.stage===2;
+    for(let i=game.rescued;i<(wounded?2:3);i++){
+      const x=goal.x+i*3-2,z=goal.z+2,h=height(z);
+      fx(wounded?0x565636:0x884f37,x,h+(wounded?.28:.85),z,.55,wounded?.44:1.58,wounded?1.42:.4);
+      fx(0xc49370,x,h+(wounded?.4:1.76),z+(wounded?.85:0),.38,.39,.37);
+      fx(0xeeeecc,x,h+2.35,z,.75,.58,.1);fx(0xc93222,x,h+2.35,z+.08,.43,.12,.12);
+      fx(0xc93222,x,h+2.35,z+.08,.12,.43,.12);
+    }
+  }
+  if(game.evacTime&&t-game.evacTime<40){
+    const elapsed=t-game.evacTime;
+    for(let k=0;k<3;k++){
+      const x=game.goals[4].x+k*2+elapsed*.65,z=game.goals[4].z-elapsed*1.5;
+      fx(0x946a49,x,18.8,z,.46,1.43,.4);
+      fx(0xbd926d,x,19.68,z,.31,.38,.35);
+    }
+  }
+  if(game.stage>=5){
+    const station=game.goals[5];
+    for(let i=0;i<5;i++){
+      const z=game.trainZ+i*13;
+      fx(i?0x76372a:0x232724,station.x,20.1,z,3.6,3.55,12);
+      fx(0x282821,station.x,22,z,3.86,.34,12.2);
+      for(let j=-2;j<=2;j++)fx(0xa7bac0,station.x,20.9,z+j*2,3.7,.9,1.3);
+    }
+  }
   game.tracks??=[];
   if(!afloat&&p.z>13&&p.z<68&&(!game.tracks.length||Math.hypot(p.x-game.tracks.at(-1).x,p.z-game.tracks.at(-1).z)>.8)){
     game.tracks.push({x:p.x,z:p.z});if(game.tracks.length>64)game.tracks.shift();
@@ -287,13 +405,28 @@ function draw(t){
       if(keys.KeyF){game.saved=true;game.until=0;game.say('Uchuvchi qutqarildi!');}
     }
   }
-  if(game.plane)for(let i=0;i<9;i++)fx(0x302e29,game.plane.x+i,game.plane.y+i+1,-38,1,1,1,i+t);
+  for(const [id,loss] of game.airLosses.entries()){
+    if(!loss||loss.landed)continue;
+    const loc=game.flyers?.[id]?.pos;
+    if(loc)for(let i=0;i<7;i++)fx(0x3c3731,loc.x+i*.6,loc.y+i,loc.z,1,1,1,i+t);
+  }
+  if(game.plane&&!game.airLosses[1])for(let i=0;i<9;i++)fx(0x302e29,game.plane.x+i,game.plane.y+i+1,-38,1,1,1,i+t);
+  if(game.time>15&&!paused){
+    let closest=Infinity,speed=0;
+    for(const a of game.support)if(!a.destroyed&&!a.post){
+      const d=Math.hypot(a.p.x-p.x,a.p.z-p.z);
+      if(d<closest){closest=d;speed=a.speed||0;}
+    }
+    campaignAudio.updateSpatialVehicleAudio(delta,closest,speed/7,0,speed*.1);
+  }
   if(!paused&&engine&&t>(game.hum||0)&&game.engineDistance<155){
     play(engine,.18*(1-game.engineDistance/155));game.hum=t+7;
   }
+  for(const r of people)if(r)r.root.visible=false;
+  let detailCount=0;
   timer.value=t;legs.count=stains.count=men.count=0;
   for(const u of game.units){
-    if((u===game.player&&!film.external)||u.riding||Math.abs(u.p.z-camera.position.z)>350||Math.abs(u.p.x-camera.position.x)>350)continue;
+    if((u===game.player&&u.hp&&!film.external)||u.riding||Math.hypot(u.p.z-camera.position.z,u.p.x-camera.position.x)>500)continue;
     const {x,z}=u.p,y=!u.team&&t<13?.45:height(z)+Math.max(0,(u.chute||0)-t)*5;
     if(u.chute>t&&u.hp)put(canopy,0xe0d4b0,x,y+4,z,2.6,1.35,2.6);
     if(z>63)u.wet=t+16;
@@ -318,7 +451,26 @@ function draw(t){
       if(blood.checked)put(stains,0x641a16,x,y+.055,z,.85*fall,.045,.53*fall);
       continue;
     }
-    if((x-camera.position.x)**2+(z-camera.position.z)**2>(game.perf?45:95)**2){
+    const range=Math.hypot(x-camera.position.x,z-camera.position.z);
+    if(range<40&&detailCount<[1,3,6,9,12,16][game.quality]){
+      const k=detailCount++*2+u.team;
+      if(!people[k]){
+        const rig=createWW2Soldier(u.team?'axis':'allied');scene.add(rig.root);people[k]=rig;
+      }
+      const r=people[k];
+      if(!r.equipped){
+        const held=actor.heldModel(u.team);
+        if(held){r.root.rotation.y=0;mountWeaponOnSoldierRig(r,held);r.equipped=true;}
+      }
+      r.root.visible=true;r.root.position.set(x,y,z);
+      r.root.rotation.y=Math.atan2(u.goal.x-x,u.goal.z-z);
+      r.detail(range>22?1:0);u.walkPhase??=u.id;
+      animateWW2Soldier(r,u,delta,u.bot.velocity.squaredLength()>.04);
+      if(u.team===game.side)put(men,0x61ded9,x,y+2.12,z,.23,.13,.15);
+      continue;
+    }
+    if(range>250){put(men,cloth,x,y+.84,z,.63,1.68,.63);continue;}
+    if(range>100){
       put(men,cloth,x,y+.86,z,.64,1.68,.42);
       put(men,0x303527,x,y+1.72,z,.45,.27,.43);continue;
     }
@@ -344,7 +496,7 @@ function draw(t){
   plume.visible=false;
   if(game.blast){
     const {x,z,start}=game.blast,age=t-start;
-    if(game.blast!==lastBlast){play(impact,.55);lastBlast=game.blast;}
+    if(game.blast!==lastBlast){campaignAudio.playExplosion(1,Math.hypot(x-p.x,z-p.z));lastBlast=game.blast;}
     plume.visible=age<1.2;
     plume.position.set(x,height(z)+.4,z);sparkAge.value=age;
     flash.position.set(x,height(z)+2,z);
@@ -370,14 +522,18 @@ function draw(t){
   }
   flush(lines);
   const left=Math.max(0,Math.ceil(game.seconds-t));
-  hud.textContent='ITTIFOQ '+game.left[0]+'    •    '+(isFinite(left)?Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):'∞')+'    •    NEMIS '+game.left[1]+'    |    HP '+game.player.hp;
+  hud.textContent='ITTIFOQ '+game.left[0]+'    •    '+(isFinite(left)?Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):'∞')+'    •    NEMIS '+game.left[1]+'    |    HP '+Math.ceil(game.player.hp);
   hud.textContent+='  |  '+(film.external?'KAMERA · B / F8':actor.label(game));
   $('#aim').hidden=film.external;
-  const dx=game.goal.x-p.x,dz=game.goal.z-p.z;
+  const dx=game.taskPoint.x-p.x,dz=game.taskPoint.z-p.z;
   const angle=Math.atan2(-dx,-dz)-yaw;
   const arrow=Math.cos(angle)>.94?'↑':Math.sin(angle)>0?'←':'→';
   $('#task').textContent=afloat?'Qirg‘oqqa '+Math.ceil(13-t)+' s':
-    (game.stage+1)+'/3  '+game.goal.name+' '+arrow+' '+Math.round(Math.hypot(dx,dz))+' m · '+(game.side?'Himoya':'Egallash')+' '+Math.round(game.capture/12*100)+'%';
+    (game.stage+1)+'/7 · '+game.goal.name+' '+arrow+' '+Math.round(Math.hypot(dx,dz))+' m · '+game.objective+' '+Math.round(game.capture/12*100)+'%';
+  if(game.marker)$('#task').textContent+=' · ◆ '+Math.round(Math.hypot(game.marker.x-p.x,game.marker.z-p.z))+' m';
+  if(game.grace>t)$('#task').textContent+=' · Himoya '+Math.ceil(game.grace-t)+' s';
+  if(game.stage===2||game.stage===4)$('#task').textContent+=' · '+game.rescued+'/'+(game.stage===2?2:3);
+  if(!game.player.hp)$('#task').textContent='Safga qaytish · '+Math.ceil(game.player.rejoin-t)+' s';
   renderer.render(scene,camera);film.write(game,intro,delta);
 
 }
@@ -402,7 +558,7 @@ function frame(now){
   }
   const p=game.player.p;
   if(film.frozen){draw(game.time);return;}
-  if(!film.external&&(game.side||game.time>=13)){
+  if(game.player.hp&&!film.external&&(game.side||game.time>=13)){
     const x=+!!keys.KeyD-!!keys.KeyA,z=+!!keys.KeyS-!!keys.KeyW;
     const speed=dt*(actor.low?1.65:keys.ShiftLeft?8:5)/Math.max(1,Math.hypot(x,z));
     const oldX=p.x,oldZ=p.z;
@@ -419,6 +575,7 @@ function frame(now){
     game.walked+=Math.hypot(p.x-oldX,p.z-oldZ);
     if(fire&&game.time>=next&&actor.use()){shot();next=game.time+(actor.index?.135:.35);}
   }
+  game.interact=keys.KeyF&&!film.external;
   acc+=dt;
   while(acc>=.05){game.step(.05,trace);acc-=.05;}
   if(game.tick%2===0)space(game);

@@ -1,5 +1,7 @@
 import {WasmPhysicsEngine} from './wasmEngine.js';
 import * as T from 'three';
+import village from './village.json' with {type:'json'};
+import {coastX,beaches} from './operation.js';
 import lod from './coastLod.json' with {type:'json'};
 import {bounds,height} from './beach.js';
 
@@ -15,6 +17,17 @@ export function landscape(scene,batch,put,flush){
     geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
     geo.computeVertexNormals();meshes.set(key,geo);
   }
+  for(const [key,data] of Object.entries(village)){
+    const xyz=[],rgb=[],tint=new T.Color();
+    for(let i=0;i<data.length;i+=4){
+      xyz.push(data[i],data[i+1],data[i+2]);
+      tint.setHex(data[i+3]);rgb.push(tint.r,tint.g,tint.b);
+    }
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+    geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+    geo.computeVertexNormals();meshes.set(key,geo);
+  }
   let previous='',prevGame;
   function populate(cell,x,z,level,g){
     const set=cell.set;
@@ -22,7 +35,8 @@ export function landscape(scene,batch,put,flush){
     for(const m of set.values()){m.count=0;m.visible=false;}
     function piece(key,...args){
       if(!set.has(key)){
-        const m=batch(key==='box'?380:100,meshes.get(key));
+        const m=batch(key==='box'?640:128,meshes.get(key));
+        if(village[key])m.material.vertexColors=true;
         if(typeof key==='number'){
           m.wind={value:0};
           m.material.onBeforeCompile=shader=>{
@@ -53,20 +67,51 @@ export function landscape(scene,batch,put,flush){
         piece(key,c,a+dx+(fallen?3:0),y+(fallen?1:ruined?dy*.29:dy),b+dz,w,ruined?h*.33:h,d,fallen?1.45:ruined?.16:0);
       }
     }
-    const map=g.map;
+    const center=x*100+50;
+    const downtown=g.goals.slice(4).some(v=>Math.abs(center-v.x)<110&&Math.abs(z*100+50-v.z)<115);
+    const rail=Math.abs(center-g.goals[5].x)<64&&Math.abs(z*100+50-g.goals[5].z)<435;
+    let map=g.map;
+    for(let i=0;i<beaches.length;i++){
+      const coast=coastX(i,g.map);
+      if(Math.abs(center-coast)<280)map=i;
+      if(z===-1&&coast>=x*100&&coast<(x+1)*100&&i!==g.map){
+        for(let j=-3;j<=3;j++){
+          piece('box',0x625e53,coast+j*13,19,-80,10,2,7);
+          piece('box',0x433f35,coast+j*13,21,-80,10,1,7);
+        }
+      }
+    }
+    if(z<-1&&!downtown&&!rail){
+      const b=z*100+50;
+      if((x-z)%5===0)piece('mill',0xffffff,center-27,18,b-16,1,1,1);
+      if((x+z)%2===0)for(let j=-2;j<=2;j++){
+        piece('orchard',0xffffff,center+6*j,18,b+17,1,1,1);
+        piece('vine',0xffffff,center+24,18,b+j*3,1,1,1);
+      }
+      for(const a of g.goals.slice(3)){
+        const before=g.goals[g.goals.indexOf(a)-1];
+        if(b>before.z||b<a.z)continue;
+        const slope=(a.x-before.x)/(a.z-before.z);
+        for(let k=-5;k<5;k++){
+          const bz=b+k*10,ax=before.x+(bz-before.z)*slope;
+          if(Math.abs(center-ax)<50)piece('box',0x988574,ax,18.02,bz,14,.06,11);
+        }
+      }
+    }
     for(let j=0;j<(map===4?78:33);j++){
       const a=x*100+rand()*100,b=z*100+rand()*100;
+      if(rail&&Math.abs(a-g.goals[5].x)<9)continue;
       if(b>15||Math.abs(a)<15&&b>-100||g.goals.some(goal=>(goal.x-a)**2+(goal.z-b)**2<22**2))continue;
       if(b<-96 && j< (map===3?10:3))object(a,b,false);
       else if(map===1&&j%3===0)piece('box',0x52756a,a,height(b),b,5,.07,3);
       else object(a,b,true);
     }
-    if(z===-1&&map===0&&Math.abs(x)>0)for(let j=0;j<9;j++){
+    if(z===-1&&map===0&&Math.abs(center-coastX(0,g.map))>70)for(let j=0;j<9;j++){
       const a=x*100+j*12;
       if(Math.abs(a)>85)piece('box',0x826e52,a,10,-42,8,12+rand()*6,10,.16);
     }
     if(z===0&&map===2)piece('box',0x786048,x*100+34,1,74,4,1,24);
-    if(z<=-2){
+    if(z<=-2&&!downtown&&!rail){
       const a=x*100+50,b=z*100+50;
       piece('box',0xb9984e,a,height(b),b,30,.08,19);
       for(let k=0;k<10;k++){
@@ -82,14 +127,33 @@ export function landscape(scene,batch,put,flush){
       for(let j=-2;j<=2;j++)piece('box',0x614b39,g.road*32+j*3,19,-153,2,1,2,.32*j);
       cell.walls.push({a:g.road*32,b:-153},{a:g.road*32+4,b:-153},{a:g.road*32-4,b:-153});
     }
-    for(const goal of g.goals.slice(1)){
+    if(x===-8&&z===-7){object(-760,-630,false);piece('mill',0xffffff,-735,18,-624,1,1,1);}
+    if(x===-1&&z===-10){
+      piece('box',0x365b6d,-100,18.05,-995,165,.16,18);
+      piece('box',0x705538,-100,18.22,-995,12,.3,25);
+    }
+    if(x===7&&z===-14){
+      piece('box',0x82432d,760,23,-1350,48,10,36);
+      for(let k=0;k<3;k++)piece('box',0x623f30,748+k*10,31,-1350,4,26,4);
+    }
+    if(rail&&x===Math.floor(g.goals[5].x/100)){
+      for(const s of [-1,1])piece('box',0x393737,g.goals[5].x+s,18.2,z*100+50,.13,.15,50);
+      for(let k=0;k<40;k++)piece('box',0x51412f,g.goals[5].x,18.11,z*100+2.5*k,2,.11,.26);
+    }
+    for(const goal of g.goals.slice(4)){
       if(Math.floor(goal.x/100)!==x||Math.floor(goal.z/100)!==z)continue;
       for(let j=0;j<10;j++)object(goal.x+(j%2?28:-28),goal.z+Math.floor(j/2)*21-40,false);
-      if(goal===g.goals[2]){
+      piece('car',0xffffff,goal.x-15,18,goal.z,1,1,1);
+      piece('bike',0xffffff,goal.x+11,18,goal.z+6,1,1,1);
+      for(let j=0;j<16;j++)piece('box',0x8f8776,goal.x,18.01,goal.z+j*5-40,20,.06,2.47);
+      if(goal===g.goals[6]){
+        for(let j=-2;j<=2;j++)if(j!==0)object(goal.x+j*13,goal.z-38,false);
         piece('box',0xc2ae8c,goal.x,28,goal.z-36,5,10,5);
         piece('roof',0x4a4740,goal.x,42,goal.z-36,8,6,8);
-      }else{
-        for(const sign of [-1,1])piece('box',0x403830,goal.x+sign,18.15,goal.z,.1,.1,80);
+      }else if(goal===g.goals[5]){
+        piece('box',0x9b5538,goal.x-14,21,goal.z,11,6,37);
+        piece('roof',0x43494b,goal.x-14,25,goal.z,10,2,28);
+
         if(map===0)for(let j=0;j<3;j++)piece('box',0x763829,goal.x+40+j*6,31,goal.z,2,13,2);
         if(map===4||map===2){
           piece('box',0x45747e,goal.x,18.1,goal.z,96,.12,14);
