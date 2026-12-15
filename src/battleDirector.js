@@ -27,17 +27,11 @@ export class BattleDirector {
     this.fog=g.scene.fog.density;
     this.world=new LivingWorld(this);
     if(!g.link)this.startShot('arrival');
-    g.soldiers.radio=(msg)=>{
-      if(this.clock<this.quietUntil)return;
-      this.radio('FUNK 01',msg);
-      this.replyAt=this.clock+4.2;
-    };
   }
 
   radio(name,msg){
     if(this.clock<this.quietUntil)return;
     this.quietUntil=this.clock+4;
-    this.g.audio.playRadioBeep();
     this.g.hud.showRadio(name,msg,4);
   }
 
@@ -71,7 +65,6 @@ export class BattleDirector {
     this.bars.textContent='CH. '+String(g.currentChapter.id).padStart(2,'0')+'    /    '+g.i18n.pick(g.currentChapter.title)+'    ·    SPACE';
     g.hud.elHud.append(this.bars);
     if(kind==='arrival'){
-      g.hud.showRadio('KOMANDIR',g.front.stage ? g.front.label : g.i18n.pick(g.currentChapter.radioIntro),7);
       this.event('flight');
     }
   }
@@ -220,11 +213,6 @@ export class BattleDirector {
     this.world.update(dt);
     if(!this.reunited)reunion(this);
     if(this.reunited)for(const u of g.soldiers.allies)u.serviceId??=this.nextServiceId++;
-    if(this.clock>10&&this.greeting){this.radio(...this.greeting);this.greeting=null;}
-    if(this.clock>=this.replyAt){
-      this.radio('FUNK 02','Qabul qildim. Aloqada qoling.');
-      this.replyAt=undefined;
-    }
     this.animate(dt);
     if(this.clock>=this.next && g.mission.bunkerStage!=='ESCAPE'){
       if(!this.bag.length)this.bag=['flight','convoy','drop','flight','collapse','rescue'];

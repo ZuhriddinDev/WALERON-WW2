@@ -70,10 +70,6 @@ export async function openDesk(hud,mode=false,link=null,next=1){
   btn('← '+exit,close);
   const reopen=id=>{close();openDesk(hud,id);};
   if(!editor){
-    btn(pick('Normandiya','Normandy','Нормандия')+'  •  50 × 50',()=>{
-      close();
-      location.assign('/normandy.html');
-    });
     btn('Free World',()=>reopen('world'));
   }
   function dossier(i=hud.selectedChapterId){close();hud.selectedChapterId=i;hud.openWarRoom();}
@@ -167,7 +163,6 @@ export async function openDesk(hud,mode=false,link=null,next=1){
       });frame.rotation.z=(i-1)*.075;
     }
     place('books',-1.95,1.02,.78);place('paper',-1.94,1.02,.12);
-    const radio=place('radio',-1.85,1.02,-.83);
     place('lamp',1.93,1.02,-.41);
     const light=new T.PointLight(0xffa13c,7,7);
     light.position.set(1.75,1.72,-.4);scene.add(light);
@@ -185,14 +180,8 @@ export async function openDesk(hud,mode=false,link=null,next=1){
       for(let i=0;i<160;i++)drops.setMatrixAt(i,mat.makeTranslation(-4+i*7.31%5,5-(i*.837+t*6)%5,-4-i%9*.22));
       drops.instanceMatrix.needsUpdate=true;
     };
-    const news=()=>{
-      hud.audio.playRadioBeep();
-      note.textContent='HQ   /   '+hud.i18n.pick(hud.chapters[Math.min(12,hud.unlockedMax-1)].radioIntro);
-    };
-    btn('Radio',news);
     click=()=>{
-      const hit=ray.intersectObjects([radio,map])[0];if(!hit)return;
-      if(hit.object===radio)return news();
+      const hit=ray.intersectObject(map)[0];if(!hit)return;
       const i=pts.findIndex(([x,y])=>Math.hypot(hit.uv.x*1400-x,(1-hit.uv.y)*900-y)<52);
       if(i>=0)dossier(i+1);
     };

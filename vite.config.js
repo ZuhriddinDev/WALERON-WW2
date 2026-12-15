@@ -1,4 +1,3 @@
-import {normandy} from './normandy-build.js';
 import {gzipSync} from 'node:zlib';
 import { defineConfig } from 'vite';
 import fs from 'node:fs';
@@ -60,5 +59,5 @@ export default defineConfig({
     chunkSizeWarningLimit: 1650,
   },
   assetsInclude: ['**/*.glb', '**/*.gltf', '**/*.wasm'],
-  plugins: [rooms,copyGlbFoldersPlugin(),normandy()],
+  plugins: [rooms,copyGlbFoldersPlugin()],
 });
